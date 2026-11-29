@@ -50,10 +50,29 @@ def test_a_batch_file_gets_the_command_interpreter_only_with_words_it_passes_on_
     bat = tmp_path / "tool.bat"
     bat.write_text("@echo off\r\n")
     env = {"PATH": "", "COMSPEC": "C:/Windows/System32/cmd.exe"}
-    assert agent_lookup.start_argv([str(bat), "--version", "a & b"], env, "win32") == ["C:/Windows/System32/cmd.exe", "/c", str(bat), "--version", "a & b"]
-    for word in ("two\nlines", "say \"hi\" & more", "100%", "%PATH%", "a&b", "x|y", "^", "tab\x7f", "nul\x00"):
+    assert agent_lookup.start_argv([str(bat), "--version", "plain words", "a=b,c:d/e.f"], env, "win32") == [
+        "C:/Windows/System32/cmd.exe", "/c", str(bat), "--version", "plain words", "a=b,c:d/e.f"]
+    for word in ("two\nlines", "say \"hi\"", "100%", "%PATH%", "x|y", "^", "tab\x7f", "nul\x00", "bell\x07", "esc\x1b"):
         with pytest.raises(agent_lookup.UnsafeWords):
             agent_lookup.start_argv([str(bat), word], env, "win32")
+
+
+@pytest.mark.parametrize("char", list("&|<>^()!%\""))
+def test_the_command_interpreter_refuses_its_special_characters_quoted_or_not(tmp_path, char):
+    bat = tmp_path / "tool.bat"
+    bat.write_text("@echo off\r\n")
+    env = {"PATH": "", "COMSPEC": "cmd.exe"}
+    for word in (f"a{char}b", f"a {char} b", f"{char}", f"with space {char}"):
+        with pytest.raises(agent_lookup.UnsafeWords, match="standard input or a file"):
+            agent_lookup.start_argv([str(bat), "--flag", word], env, "win32")
+
+
+def test_a_refused_word_is_an_os_error_with_a_plain_message(tmp_path):
+    bat = tmp_path / "tool.bat"
+    bat.write_text("@echo off\r\n")
+    with pytest.raises(OSError) as err:
+        agent_lookup.start_argv([str(bat), "a & b"], {"PATH": "", "COMSPEC": "cmd.exe"}, "win32")
+    assert isinstance(err.value, agent_lookup.UnsafeWords) and "&" in str(err.value)
 
 
 def test_a_batch_file_named_with_trailing_dots_spaces_or_a_stream_name_is_still_a_batch_file(tmp_path):
@@ -67,15 +86,21 @@ def test_a_batch_file_named_with_trailing_dots_spaces_or_a_stream_name_is_still_
     assert agent_lookup.start_argv([str(tmp_path / "tool.exe"), "a&b"], env, "win32") == [str(tmp_path / "tool.exe"), "a&b"]
 
 
-def test_a_quoted_program_path_allows_no_special_character_in_any_word(tmp_path):
+def test_a_quoted_program_path_allows_no_other_quoted_word(tmp_path):
     folder = tmp_path / "with space"
     folder.mkdir()
     bat = folder / "tool.bat"
     bat.write_text("@echo off\r\n")
     env = {"PATH": "", "COMSPEC": "cmd.exe"}
-    assert agent_lookup.start_argv([str(bat), "plain words"], env, "win32") == ["cmd.exe", "/c", str(bat), "plain words"]
+    assert agent_lookup.start_argv([str(bat), "--version", "plain"], env, "win32") == ["cmd.exe", "/c", str(bat), "--version", "plain"]
+    for word in ("plain words", "", "a\tb", "a & b"):
+        with pytest.raises(agent_lookup.UnsafeWords):
+            agent_lookup.start_argv([str(bat), word], env, "win32")
+    at = tmp_path / "at @ space"
+    at.mkdir()
+    (at / "tool.bat").write_text("@echo off\r\n")
     with pytest.raises(agent_lookup.UnsafeWords):
-        agent_lookup.start_argv([str(bat), "a & b"], env, "win32")
+        agent_lookup.start_argv([str(at / "tool.bat"), "--version"], env, "win32")
 
 
 def test_a_shim_whose_node_cannot_be_found_falls_back_to_the_checked_interpreter(npm_folder):

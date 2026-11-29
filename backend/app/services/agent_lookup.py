@@ -46,7 +46,8 @@ MARK = "__FORM_AGENT_LOOKUP__"
 HOW = {"setting": "your setting", "override": "the development override", "path": "the engine's PATH", "folder": "a known install folder", "shell": "your shell's PATH"}
 RETRY_SECONDS = 60.0
 CMD_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
-CMD_SPECIAL = frozenset("&|<>^()!")
+CMD_REFUSED = frozenset("&|<>^()!%\"")
+CMD_STDIN_HINT = "; pass long text through standard input or a file if the program can read one"
 SHIM_TARGET = re.compile(r'"%~?dp0%?\\([^"%\r\n]+)"\s*%\*')
 SCRIPT_ENDINGS = (".js", ".cjs", ".mjs")
 BATCH_ENDING = re.compile(r"\.(cmd|bat)(?:::\$data)?[. ]*$", re.IGNORECASE)
@@ -401,26 +402,33 @@ def shim_target(path: str | os.PathLike, env: dict | None = None) -> list[str] |
     return None
 
 
+def _needs_quotes(word: str) -> bool:
+    return not word or " " in word or "\t" in word
+
+
 def cmd_safe(words: list[str]) -> list[str]:
-    """The words, when the command interpreter passes each one on as it is once quoted the standard way: no control
-    characters (a line break ends its command), no % or double quote anywhere, and its own special characters only in a
-    word that gets quotes (one with a space or a tab). When the program's own path gets quotes the interpreter takes off
-    the first and the last, so then no word may hold one. Raises UnsafeWords otherwise."""
-    quoted = [" " in word or "\t" in word or not word for word in words]
-    for word, kept in zip(words, quoted):
+    """The words, when the command interpreter passes each one on as it is. Quotes do not protect a word there (a batch
+    file reads its words again through %*), so a control character or any of & | < > ^ ( ) ! % " is refused in every
+    word, quoted or not. When the program's own path gets quotes (it holds a space) the interpreter keeps them only when
+    they are the line's only quotes and hold no @, so then no other word may need quotes. Raises UnsafeWords otherwise."""
+    for word in words:
         if CMD_CONTROL.search(word):
-            raise UnsafeWords("a line break or control character cannot be passed through the command interpreter")
-        if "%" in word or '"' in word:
-            raise UnsafeWords("a % or a double quote cannot be passed through the command interpreter")
-        if CMD_SPECIAL.intersection(word) and (quoted[0] or not kept):
-            raise UnsafeWords("a special character of the command interpreter cannot be passed in an unquoted word")
+            raise UnsafeWords("a line break or control character cannot be passed through the command interpreter" + CMD_STDIN_HINT)
+        found = sorted(CMD_REFUSED.intersection(word))
+        if found:
+            raise UnsafeWords("the characters " + " ".join(found) + " cannot be passed through the command interpreter" + CMD_STDIN_HINT)
+    if _needs_quotes(words[0]):
+        if "@" in words[0]:
+            raise UnsafeWords("a program path with a space and an @ cannot be started through the command interpreter")
+        if any(_needs_quotes(word) for word in words[1:]):
+            raise UnsafeWords("a word with a space cannot be passed through the command interpreter when the program path has one" + CMD_STDIN_HINT)
     return words
 
 
 def start_argv(cmd: list, env: dict | None = None, platform: str | None = None) -> list[str]:
     """How a program is started, the same for a tab, Chat and a check: through the person's login shell on macOS and Linux
     (exec, so the process is the program), directly on Windows. A .cmd shim is started as the program it names; any
-    other .cmd or .bat gets the command interpreter in front, and only with words it passes on unchanged."""
+    other .cmd or .bat gets the command interpreter in front, and only with words it passes on unchanged (cmd_safe)."""
     words = [str(c) for c in cmd]
     env = os.environ if env is None else env
     if windows(platform):
