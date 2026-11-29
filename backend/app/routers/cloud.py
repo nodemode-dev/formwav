@@ -437,13 +437,11 @@ def import_file(name: str, body: ImportInput) -> dict:
         except CloudError as failure:
             raise HTTPException(502, str(failure)) from failure
         if into.suffix.lower() == ".fmw":
-            stem, n = into.stem, 1
-            while projects._path(stem).exists():  # never over a session already here
-                n += 1
-                stem = f"{into.stem} ({n})"
             projects.projects_dir().mkdir(parents=True, exist_ok=True)
-            projects._path(stem).write_bytes(into.read_bytes())
-            return {"project": stem}
+            try:
+                return {"project": projects.adopt(into, into.stem, move=True)}
+            except projects.ProjectError as failure:
+                raise HTTPException(415, str(failure)) from failure
         try:
             return {"media": media.import_audio(body.name, into.read_bytes())}
         except media.MediaError as failure:

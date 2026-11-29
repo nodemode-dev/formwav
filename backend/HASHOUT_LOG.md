@@ -140,6 +140,15 @@ backend/
 
 ---
 
+## routers/cloud.py · a session imported from the cloud is checked and named like an uploaded one (unreleased, after v2.31.1) {#cloud-import-adopt}
+
+- refers-to: routers/cloud.py :: `import_file`; services/projects.py :: `adopt` (read); tests/test_cloud.py
+- kind: fix
+- logged: unreleased, after v2.31.1
+
+Before: a `.fmw` from Google Drive or Dropbox took the cloud file's own stem as the session name, so a name outside `projects.NAME` (an `&` or a `[`) raised ProjectError, a bare 500; and any file ending in `.fmw` was written into the sessions folder unchecked, where it then did not show in the list.
+
+Now it goes through `projects.adopt`, as an upload and Open file do: the file is checked to be a formwav session (415 with the reason otherwise, nothing written), the name is cleaned the same way, and "name (2)" and on is taken when a different session has it (the same file twice reuses its copy).
 ## services/mcp_stdio.py, routers/claude.py · the stdio relay waits as long as the engine can hold a call (unreleased, after v2.31.1) {#stdio-relay-wait}
 
 - refers-to: services/mcp_stdio.py :: `WAIT`, `relay`; routers/claude.py :: `Bridge.WAIT`, `Bridge.call`; tests/test_mcp_stdio_wait.py

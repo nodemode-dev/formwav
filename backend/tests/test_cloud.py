@@ -4,6 +4,7 @@ import os
 import threading
 import time
 import wave
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -54,7 +55,7 @@ class Fake(BaseHTTPRequestHandler):
             ]
             self._reply({"files": files, "nextPageToken": "p2"})
         else:
-            self._reply(raw=_tone())
+            self._reply(raw=state.get("download") or _tone())
 
     def do_PUT(self):
         state = self.server.state
@@ -174,10 +175,32 @@ def test_importing_brings_media_in_and_opens_a_session_as_a_project(fake):
     assert fake["gets"][-1][:2] == ("/google/api/drive/v3/files/f1", {"alt": ["media"]})
     dropbox = client.post("/api/cloud/dropbox/import", json={"id": "/Media/tone.wav", "name": "tone.wav"}).json()
     assert dropbox["media"]["name"] == "tone.wav" and fake["downloaded"] == {"path": "/Media/tone.wav"}
+    fake["download"] = _saved("first")
     first = client.post("/api/cloud/google/import", json={"id": "f1", "name": "Interview.fmw"}).json()
+    fake["download"] = _saved("second")
     second = client.post("/api/cloud/google/import", json={"id": "f1", "name": "Interview.fmw"}).json()
     assert first == {"project": "Interview"} and second == {"project": "Interview (2)"}
     assert projects._path("Interview").is_file() and projects._path("Interview (2)").is_file()
+
+
+def _saved(title):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr("manifest.json", json.dumps({"format": projects.FORMAT, "formatVersion": projects.FORMAT_VERSION}))
+        z.writestr("session.json", json.dumps({"title": title, "sampleRate": 48000, "tracks": [], "media": {}}))
+    return out.getvalue()
+
+
+def test_a_cloud_session_is_checked_and_named_like_an_uploaded_one(fake):
+    _connect("google")
+    before = sorted(p.name for p in projects.projects_dir().glob("*")) if projects.projects_dir().exists() else []
+    refused = client.post("/api/cloud/google/import", json={"id": "f1", "name": "Mix.fmw"})
+    assert refused.status_code == 415
+    assert sorted(p.name for p in projects.projects_dir().glob("*")) == before
+    fake["download"] = _saved("odd name")
+    named = client.post("/api/cloud/google/import", json={"id": "f1", "name": "[final] Mix & Master.fmw"})
+    assert named.status_code == 200
+    assert projects._path(named.json()["project"]).is_file()
 
 
 def _session(content):
