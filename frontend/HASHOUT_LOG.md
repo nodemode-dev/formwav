@@ -192,6 +192,12 @@ frontend/
 
 ---
 
+## ui/prefs.ts, i18n/added/device-microphone (25 files, 1 string each) · the Devices row offers a microphone only (unreleased, after v2.31.1) {#device-microphone}
+
+A device paired in Settings > Devices on this network now reaches pairing and the recording room only (backend/HASHOUT_LOG.md {#device-capture-only}), so it can no longer work as a remote. The Devices row's text is now "Pair a phone or tablet as a microphone; off until you turn it on", with its translation in a new file per language; the old string's entries in `i18n/added/home-prefs` are left as they are. `backend/tests/test_device_reach.py` checks the row's words and that every language has them.
+
+---
+
 ## dock/ (3 files), ui/agents.ts, i18n/*.json · the shared dock is module 2.2.1, and the Settings button's tooltip names Antigravity (unreleased, after v2.28.0) {#family-dock-2-2-1}
 
 The shared panel module is 2.2.1: every file of `src/dock/` was copied unchanged from FormVis commit 23b01889 (`git show 23b01889:frontend/src/dock/[file]`); three differ from 2.2.0 (MANIFEST.json, CONTRACT.md, strings.ts: the guide's two sentences now say that Codex, Cursor and Antigravity each get a button when they are installed). FormWav carries no translation of the panel's own sentences, so no table gains them. backend/tests/test_dock_manifest.py expects 2.2.1. The Settings button's tooltip in `ui/agents.ts` is the key of the 25 language tables, so the key and each table's value changed together: "Claude Code, Codex, Cursor, Antigravity, Claude Desktop" (the four agent programs in the family's order, then Claude Desktop); in Japanese and Chinese with the ideographic comma their lines already use. No native speaker has read them. The table check is tests/e2e/test_interface.py :: test_every_string_on_screen_has_a_translation_in_all_twenty_five_languages_and_english_comes_back_whole.

@@ -210,3 +210,21 @@ def test_a_paired_device_opens_no_websocket(paired):
             pass
         assert closed.value.code == 4403, path
 
+
+
+def test_the_devices_row_offers_a_microphone_in_every_language():
+    from conftest import ROOT
+
+    prefs = (ROOT / "frontend/src/ui/prefs.ts").read_text(encoding="utf-8")
+    row = next(line for line in prefs.splitlines() if '"Devices on this network"' in line)
+    text = row.split('"Devices on this network", "', 1)[1].split('"', 1)[0]
+    assert "microphone" in text and "remote" not in text
+    tables = sorted((ROOT / "frontend/src/i18n").glob("*.json"))
+    assert len(tables) == 25
+    import json
+
+    for table in tables:
+        merged = {}
+        for added in sorted((ROOT / "frontend/src/i18n/added").glob(f"*/{table.name}")):
+            merged.update(json.loads(added.read_text(encoding="utf-8")))
+        assert merged.get(text), table.name
