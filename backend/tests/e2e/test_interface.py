@@ -1637,3 +1637,21 @@ def test_a_prores_picture_plays_through_its_proxy_with_thumbnails_an_offset_and_
     page.wait_for_function("Math.abs(document.querySelector('.fw-picture-video').currentTime - 1.0) <= 0.03")
     assert page.text_content("[data-picture-tc]").endswith("00:00:03:00") and page.is_visible("[data-picture-tc]")
     assert _clean(page) == {"errors": [], "shift": 0, "shifts": []}
+
+
+def test_preferences_about_shows_the_third_party_notices_on_opening_without_a_shift(page, app_url):
+    _open(page, app_url)
+    page.click('.fw-title-tools [data-action="settings"]')
+    page.click('[data-prefs-tab="about"]')
+    box = page.locator("[data-prefs-notices]")
+    text = page.locator("[data-prefs-notices-text]")
+    assert text.get_attribute("translate") == "no" and text.text_content() == ""
+    before = page.evaluate("window.__fw.shifts")
+    box.locator("summary").click()
+    page.wait_for_function("document.querySelector('[data-prefs-notices-text]').textContent.length > 100000")
+    height = text.bounding_box()["height"]
+    assert "python: fastapi 0.115.14" in text.text_content() and "crate: tauri " in text.text_content()
+    assert page.locator("[data-prefs-notices-state]").evaluate("(e) => getComputedStyle(e).visibility") == "hidden"
+    page.wait_for_timeout(300)
+    assert text.bounding_box()["height"] == height and page.evaluate("window.__fw.shifts") == before
+    assert _clean(page)["errors"] == []

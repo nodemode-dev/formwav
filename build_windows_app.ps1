@@ -70,6 +70,7 @@ Run ".venv-package\Scripts\pyinstaller.exe" ($Windowed + @("--clean", "--noconfi
   "--collect-all", "uvicorn", "--collect-all", "formwav_dsp", "--collect-all", "app", "--collect-all", "keyring", "--hidden-import", "app.main", "--collect-all", "winpty",
   "--add-data", "..\frontend\dist;frontend_dist",
   "--add-data", "..\native\formwav-nyquist\runtime;nyquist_runtime",
+  "--add-data", "..\THIRD-PARTY-NOTICES.txt;.",
   "desktop_entry.py"))
 $Check = Start-Process -FilePath "dist\formwav-engine.exe" -ArgumentList "--selfcheck" -Wait -PassThru -NoNewWindow -RedirectStandardOutput "dist\selfcheck.out" -RedirectStandardError "dist\selfcheck.err"
 Get-Content "dist\selfcheck.out", "dist\selfcheck.err" | Write-Host

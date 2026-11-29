@@ -1,0 +1,9 @@
+{
+"About": "Tietoja",
+"Licences": "Lisenssit",
+"Third-party notices": "Kolmansien osapuolten ilmoitukset",
+"The full licence texts of the third-party software inside formwav": "formwavin sisältämien kolmansien osapuolten ohjelmistojen täydet lisenssitekstit",
+"Show the licence texts": "Näytä lisenssitekstit",
+"Loading the notices…": "Ladataan ilmoituksia…",
+"The notices could not be loaded; THIRD-PARTY-NOTICES.txt beside the app holds the same text": "Ilmoituksia ei voitu ladata; sovelluksen vieressä oleva THIRD-PARTY-NOTICES.txt sisältää saman tekstin"
+}

@@ -79,6 +79,7 @@ def selfcheck() -> int:
 
     info["formwav"] = VERSION
     info["dist_bundled"] = os.path.isfile(os.path.join(resource_dir(), "frontend_dist", "index.html"))
+    info["notices_bundled"] = os.path.isfile(os.path.join(resource_dir(), "THIRD-PARTY-NOTICES.txt"))
     info["data_dir"] = str(user_data_dir())
     info["ffmpeg_on_path"] = bool(shutil.which("ffmpeg"))
     # the core's native features (native audio output, MIDI input for the desktop app's WebView, which has no Web
@@ -106,6 +107,9 @@ def selfcheck() -> int:
         return 1
     if engine_error:
         print(f"selfcheck: the engine could not be imported: {engine_error[:400]}", file=sys.stderr)
+        return 1
+    if getattr(sys, "frozen", False) and not info["notices_bundled"]:
+        print("selfcheck: THIRD-PARTY-NOTICES.txt was not frozen into the engine (--add-data)", file=sys.stderr)
         return 1
     if not (info["native_output"] and info["midi_input"]):
         print("selfcheck: the audio core was built without its native features (maturin --features python,native)", file=sys.stderr)

@@ -1,0 +1,9 @@
+{
+"About": "关于",
+"Licences": "许可证",
+"Third-party notices": "第三方声明",
+"The full licence texts of the third-party software inside formwav": "formwav 所含第三方软件的完整许可证文本",
+"Show the licence texts": "显示许可证文本",
+"Loading the notices…": "正在加载声明…",
+"The notices could not be loaded; THIRD-PARTY-NOTICES.txt beside the app holds the same text": "无法加载声明；应用旁的 THIRD-PARTY-NOTICES.txt 包含相同的文本"
+}

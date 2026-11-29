@@ -1,0 +1,9 @@
+{
+"About": "Névjegy",
+"Licences": "Licencek",
+"Third-party notices": "Harmadik felek közleményei",
+"The full licence texts of the third-party software inside formwav": "A formwavban található harmadik féltől származó szoftverek teljes licencszövegei",
+"Show the licence texts": "Licencszövegek megjelenítése",
+"Loading the notices…": "Közlemények betöltése…",
+"The notices could not be loaded; THIRD-PARTY-NOTICES.txt beside the app holds the same text": "A közleményeket nem sikerült betölteni; az alkalmazás mellett lévő THIRD-PARTY-NOTICES.txt ugyanezt a szöveget tartalmazza"
+}

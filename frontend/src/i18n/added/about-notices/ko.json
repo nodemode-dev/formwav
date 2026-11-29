@@ -1,0 +1,9 @@
+{
+"About": "정보",
+"Licences": "라이선스",
+"Third-party notices": "타사 고지",
+"The full licence texts of the third-party software inside formwav": "formwav에 포함된 타사 소프트웨어의 전체 라이선스 텍스트",
+"Show the licence texts": "라이선스 텍스트 보기",
+"Loading the notices…": "고지를 불러오는 중…",
+"The notices could not be loaded; THIRD-PARTY-NOTICES.txt beside the app holds the same text": "고지를 불러올 수 없습니다. 앱 옆의 THIRD-PARTY-NOTICES.txt에 같은 내용이 있습니다"
+}
