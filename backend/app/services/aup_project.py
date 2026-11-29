@@ -74,17 +74,19 @@ class _Aliases:
     def read(self, path: str, start: int, count: int, channel: int) -> np.ndarray:
         import subprocess
         import tempfile
+        from pathlib import Path
 
         name = path.replace("\\", "/").rsplit("/", 1)[-1]
         if name not in self.decoded:
             if name not in self.files:
                 raise media.MediaError(f"this project reads audio from {name} in place (an aliased file, outside its _data folder); add {name} to the zip beside the .aup and import again")
-            with tempfile.NamedTemporaryFile(suffix="." + name.rsplit(".", 1)[-1]) as tmp:
-                tmp.write(self.files[name])
-                tmp.flush()
-                probe = subprocess.run([media._tool("ffprobe"), "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels", "-of", "csv=p=0", tmp.name], capture_output=True, text=True, timeout=60)
+            ending = "".join(ch for ch in name.rsplit(".", 1)[-1] if ch.isalnum())[:12] if "." in name else ""
+            with tempfile.TemporaryDirectory(prefix="formwav-aup-") as scratch:
+                held = Path(scratch) / ("audio." + ending if ending else "audio")
+                held.write_bytes(self.files[name])
+                probe = subprocess.run([media._tool("ffprobe"), "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels", "-of", "csv=p=0", str(held)], capture_output=True, text=True, timeout=60)
                 channels = int((probe.stdout.strip() or "0").split(",")[0] or 0)
-                pcm = subprocess.run([media._tool("ffmpeg"), "-v", "error", "-nostdin", "-i", tmp.name, "-f", "f32le", "-acodec", "pcm_f32le", "-"], capture_output=True, timeout=600)
+                pcm = subprocess.run([media._tool("ffmpeg"), "-v", "error", "-nostdin", "-i", str(held), "-f", "f32le", "-acodec", "pcm_f32le", "-"], capture_output=True, timeout=600)
             if probe.returncode != 0 or channels < 1 or pcm.returncode != 0:
                 raise media.MediaError(f"could not read {name}, the audio this project reads in place")
             self.decoded[name] = np.frombuffer(pcm.stdout, dtype="<f4").reshape(-1, channels)

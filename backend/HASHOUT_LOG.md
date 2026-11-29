@@ -140,6 +140,16 @@ backend/
 
 ---
 
+## services/aup_project.py · audio an .aup reads in place is decoded from a closed file (unreleased, after v2.31.1) {#aup-aliases-closed-file}
+
+- refers-to: services/aup_project.py :: `_Aliases.read`; tests/test_aup_aliases.py
+- kind: fix
+- logged: unreleased, after v2.31.1
+
+Before: an aliased file was written to a delete-on-close NamedTemporaryFile and ffprobe and ffmpeg were given its path while it was open. On Windows such a file cannot be opened by another program, so these imports always failed there with "could not read X".
+
+Now it is written whole to `audio.<ending>` in a TemporaryDirectory (the ending keeps letters and digits only) and closed before ffprobe and ffmpeg read it; the folder goes when they are done. Tested on macOS only.
+
 ## routers/cloud.py · a session imported from the cloud is checked and named like an uploaded one (unreleased, after v2.31.1) {#cloud-import-adopt}
 
 - refers-to: routers/cloud.py :: `import_file`; services/projects.py :: `adopt` (read); tests/test_cloud.py
