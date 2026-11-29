@@ -140,6 +140,15 @@ backend/
 
 ---
 
+## services/mcp_stdio.py, routers/claude.py · the stdio relay waits as long as the engine can hold a call (unreleased, after v2.31.1) {#stdio-relay-wait}
+
+- refers-to: services/mcp_stdio.py :: `WAIT`, `relay`; routers/claude.py :: `Bridge.WAIT`, `Bridge.call`; tests/test_mcp_stdio_wait.py
+- kind: fix
+- logged: unreleased, after v2.31.1
+
+Before: the desktop build's stdio relay (Claude Desktop, Cursor, Codex) gave up on POST /mcp after 180 seconds with no bytes, while the engine holds a tools/call for up to `Consent.LIMIT` (120 s) and then `Bridge.call`'s 600 s. The timeout is an OSError, so a long separation, render or effect was answered "formwav is not running ... open the formwav app" while the call went on in the window; a retry applied the edit twice.
+
+Now `Bridge.WAIT` (600 s) names the bridge's wait, and the relay waits `WAIT` = 780 s, above the two together (a test holds it). A timeout that still happens answers -32001 "formwav gave no answer in 780 seconds and may still be working on this call: look at the formwav window before trying it again"; a refused connection still says formwav is not running.
 ## services/agent_lookup.py, services/winpty_relay.py, routers/terminal.py, ../scripts/agents.py · on Windows a .cmd shim starts its own program, and the command interpreter gets only plain words (unreleased, after v2.31.1) {#windows-cmd-words}
 
 - refers-to: services/agent_lookup.py :: `start_argv`, `shim_target`, `cmd_safe`, `UnsafeWords`; services/winpty_relay.py :: `runnable`; routers/terminal.py :: `claudecode_open`, `terminal_agent`, the Windows socket; ../scripts/agents.py :: `LOOKUP_HASHES`; tests/test_windows_start.py
