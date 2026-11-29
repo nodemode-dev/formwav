@@ -140,6 +140,18 @@ backend/
 
 ---
 
+## ../src-tauri/src/main.rs, ../src-tauri/Cargo.toml · on Windows and Linux a second launch opens its session in the running window (unreleased, after v2.31.1) {#single-instance}
+
+- refers-to: ../src-tauri/src/main.rs :: `main`, `second_launch`, `session_argument`, `open_session`; ../src-tauri/Cargo.toml; ../LICENSES.md
+- kind: fix
+- logged: unreleased, after v2.31.1
+
+Before: the shell registers the .fmw file type, but only macOS routed an opened file into the running window (RunEvent::Opened). On Windows and Linux, opening a session while formwav ran started a second shell, its engine found the data folder's lock held (startup.claim: Busy, exit 2), and the person got "another copy of its engine holds its data folder" instead of the session. A second launch from the Start menu or a launcher showed the same.
+
+Now tauri-plugin-single-instance (MIT or Apache-2.0; on Linux it talks over D-Bus through zbus, MIT; entered in LICENSES.md) is the shell's first plugin on Windows and Linux. A second launch ends at once and hands its arguments and folder to the running copy: `session_argument` takes the first argument after the program that ends in .fmw (made absolute against the second launch's folder) and `open_session` loads it in the main window as a launch with that file would; with none, the main window is restored and focused. macOS is unchanged.
+
+Checked here: `cargo check --locked` and `cargo test --locked` on macOS (the new test of `session_argument` among 5), and the plugin's registration compiled once on macOS with its cfg widened for the check and then put back. Not run on Windows or Linux.
+
 ## services/aup_project.py · audio an .aup reads in place is decoded from a closed file (unreleased, after v2.31.1) {#aup-aliases-closed-file}
 
 - refers-to: services/aup_project.py :: `_Aliases.read`; tests/test_aup_aliases.py

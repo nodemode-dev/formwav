@@ -49,7 +49,6 @@ fn with_open(base: &Url, path: Option<&str>) -> Url {
     url
 }
 
-#[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
 fn open_session(handle: &tauri::AppHandle, path: String) {
     let base = handle.state::<Session>().base.lock().unwrap().clone();
     match (base, handle.get_webview_window("main")) {
@@ -59,6 +58,25 @@ fn open_session(handle: &tauri::AppHandle, path: String) {
         }
         _ => {
             handle.state::<Session>().pending.lock().unwrap().replace(path);
+        }
+    }
+}
+
+fn session_argument(argv: &[String], cwd: &str) -> Option<String> {
+    let arg = argv.iter().skip(1).find(|arg| arg.ends_with(".fmw"))?;
+    let path = std::path::Path::new(arg);
+    Some(if path.is_absolute() || cwd.is_empty() { arg.clone() } else { std::path::Path::new(cwd).join(path).to_string_lossy().into_owned() })
+}
+
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+fn second_launch(handle: &tauri::AppHandle, argv: Vec<String>, cwd: String) {
+    match session_argument(&argv, &cwd) {
+        Some(path) => open_session(handle, path),
+        None => {
+            if let Some(window) = handle.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
         }
     }
 }
@@ -97,6 +115,8 @@ fn main() {
     reveal::mark_launch();
     let launched_with = std::env::args().nth(1).filter(|arg| arg.ends_with(".fmw"));
     let builder = tauri::Builder::default();
+    #[cfg(any(windows, target_os = "linux"))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(second_launch));
     #[cfg(target_os = "macos")]
     let builder = builder.menu(|handle| menu::build(handle)).on_menu_event(menu::on_event);
     let app = builder
@@ -293,4 +313,25 @@ fn main() {
         }
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::session_argument;
+
+    fn words(list: &[&str]) -> Vec<String> {
+        list.iter().map(|w| w.to_string()).collect()
+    }
+
+    #[test]
+    fn a_second_launch_names_the_session_it_was_given() {
+        let here = std::env::temp_dir();
+        let cwd = here.to_string_lossy().into_owned();
+        let absolute = here.join("Mix.fmw").to_string_lossy().into_owned();
+        assert_eq!(session_argument(&words(&["formwav", &absolute]), &cwd), Some(absolute.clone()));
+        assert_eq!(session_argument(&words(&["formwav", "Mix.fmw"]), &cwd), Some(absolute));
+        assert_eq!(session_argument(&words(&["formwav"]), &cwd), None);
+        assert_eq!(session_argument(&words(&["formwav.fmw"]), &cwd), None);
+        assert_eq!(session_argument(&words(&["formwav", "notes.txt"]), &cwd), None);
+    }
 }
