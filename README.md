@@ -139,6 +139,7 @@ formwav loads extensions made to the Form Extension Contract: installed through 
 
 - **One mixer:** the Rust core (`native/formwav-dsp`) runs as WebAssembly in the browser and as a Python module in the engine.
 - **Local first:** the interface and the engine bind 127.0.0.1; nothing listens on the network unless you turn it on.
+- **Paired devices record, and nothing more:** a phone or computer paired in Settings > Devices on this network opens the recording room, records on its own microphone and sends the take. Everything else (sessions, effects, code, providers and models) is used from the formwav window only.
 - **26 languages:** English by default, with 25 more interface languages.
 
 ## Download
