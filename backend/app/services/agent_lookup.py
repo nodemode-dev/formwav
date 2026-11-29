@@ -49,6 +49,7 @@ CMD_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 CMD_SPECIAL = frozenset("&|<>^()!")
 SHIM_TARGET = re.compile(r'"%~?dp0%?\\([^"%\r\n]+)"\s*%\*')
 SCRIPT_ENDINGS = (".js", ".cjs", ".mjs")
+BATCH_ENDING = re.compile(r"\.(cmd|bat)(?:::\$data)?[. ]*$", re.IGNORECASE)
 
 _lock = threading.RLock()
 _shell: dict = {}
@@ -423,9 +424,10 @@ def start_argv(cmd: list, env: dict | None = None, platform: str | None = None) 
     words = [str(c) for c in cmd]
     env = os.environ if env is None else env
     if windows(platform):
-        if not words[0].lower().endswith((".cmd", ".bat")):
+        ending = BATCH_ENDING.search(words[0])
+        if not ending:
             return words
-        direct = shim_target(words[0], env) if words[0].lower().endswith(".cmd") else None
+        direct = shim_target(words[0], env) if ending.group(1).lower() == "cmd" else None
         if direct:
             return [*direct, *words[1:]]
         return [env.get("COMSPEC") or "cmd.exe", "/c", *cmd_safe(words)]

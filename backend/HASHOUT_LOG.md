@@ -171,6 +171,7 @@ Now it is written whole to `audio.<ending>` in a TemporaryDirectory (the ending 
 Before: a `.fmw` from Google Drive or Dropbox took the cloud file's own stem as the session name, so a name outside `projects.NAME` (an `&` or a `[`) raised ProjectError, a bare 500; and any file ending in `.fmw` was written into the sessions folder unchecked, where it then did not show in the list.
 
 Now it goes through `projects.adopt`, as an upload and Open file do: the file is checked to be a formwav session (415 with the reason otherwise, nothing written), the name is cleaned the same way, and "name (2)" and on is taken when a different session has it (the same file twice reuses its copy).
+
 ## services/mcp_stdio.py, routers/claude.py · the stdio relay waits as long as the engine can hold a call (unreleased, after v2.31.1) {#stdio-relay-wait}
 
 - refers-to: services/mcp_stdio.py :: `WAIT`, `relay`; routers/claude.py :: `Bridge.WAIT`, `Bridge.call`; tests/test_mcp_stdio_wait.py
@@ -180,20 +181,22 @@ Now it goes through `projects.adopt`, as an upload and Open file do: the file is
 Before: the desktop build's stdio relay (Claude Desktop, Cursor, Codex) gave up on POST /mcp after 180 seconds with no bytes, while the engine holds a tools/call for up to `Consent.LIMIT` (120 s) and then `Bridge.call`'s 600 s. The timeout is an OSError, so a long separation, render or effect was answered "formwav is not running ... open the formwav app" while the call went on in the window; a retry applied the edit twice.
 
 Now `Bridge.WAIT` (600 s) names the bridge's wait, and the relay waits `WAIT` = 780 s, above the two together (a test holds it). A timeout that still happens answers -32001 "formwav gave no answer in 780 seconds and may still be working on this call: look at the formwav window before trying it again"; a refused connection still says formwav is not running.
+
 ## services/agent_lookup.py, services/winpty_relay.py, routers/terminal.py, ../scripts/agents.py · on Windows a .cmd shim starts its own program, and the command interpreter gets only plain words (unreleased, after v2.31.1) {#windows-cmd-words}
 
 - refers-to: services/agent_lookup.py :: `start_argv`, `shim_target`, `cmd_safe`, `UnsafeWords`; services/winpty_relay.py :: `runnable`; routers/terminal.py :: `claudecode_open`, `terminal_agent`, the Windows socket; ../scripts/agents.py :: `LOOKUP_HASHES`; tests/test_windows_start.py
 - kind: fix
 - logged: unreleased, after v2.31.1
 
-Before: on Windows a program found as a `.cmd` or `.bat` (Claude Code installed with npm is `claude.cmd`) was started as `cmd.exe /c <program> <words>`. Python quotes each word for the C runtime's rules, which the command interpreter does not follow: a double quote in a word flipped its quote state, so `&`, `|` and `%NAME%` in the rest were read as its own syntax, and a line break ended the command. Chat's prompt always carries one (the "Looking at" context follows a blank line), so on such an install the context and every flag after the prompt were lost.
+Before: on Windows a program found as a `.cmd` or `.bat` (Claude Code installed with npm is `claude.cmd`) was started as `cmd.exe /c <program> <words>`. Python quotes each word for the C runtime's rules, which the command interpreter does not follow, so a word holding a double quote, a `%` or one of the interpreter's special characters did not always reach the program as typed, and a line break ended the command. Chat's prompt always carries one (the "Looking at" context follows a blank line), so on such an install the context and every flag after the prompt were lost.
 
 Now, the shared finder is version 1.0.2 (its hash recorded in `LOOKUP_HASHES`):
 - `shim_target` reads a package manager's `.cmd` shim, takes the program it names (`"%dp0%\...\cli.js" %*` or the older `"%~dp0\..."`), and answers `node.exe` beside the shim or first on PATH with that script, or a program of its own (`.exe`) directly. `start_argv` starts that, with every word passed on as it is and no command interpreter in between.
 - Any other `.cmd` or `.bat`, or a shim whose target or node is not there, still gets `COMSPEC /c`, through `cmd_safe`: a control character (line break included), `%` or a double quote in any word is refused, and `& | < > ^ ( ) !` only pass in a word that gets quotes (one with a space or a tab). When the program's own path gets quotes the interpreter takes off the first and the last quote of the line, so then none of those characters pass in any word. A refusal is `UnsafeWords`, an OSError: Chat shows "Claude Code could not run: ...", `/api/claudecode/open` and `/api/terminal/agent` answer 422, the Windows terminal socket says it and closes.
+- A program path counts as a `.cmd` or `.bat` by `BATCH_ENDING`, in any case and also when trailing dots or spaces or a `::$DATA` stream name follow the ending, since Windows still starts such a path as a batch file.
 - `winpty_relay.runnable` is `start_argv` for Windows, so the terminal path follows the same rules.
 
-macOS and Linux start as before. Tested on macOS with the platform passed as win32 (tests/test_windows_start.py, 8 tests): not run on Windows itself here.
+macOS and Linux start as before. Tested on macOS with the platform passed as win32 (tests/test_windows_start.py, 9 tests): not run on Windows itself here.
 
 ## ../build_windows_app.ps1 · the engine freeze gets its arguments one by one again (v2.31.1) {#windows-freeze-args}
 

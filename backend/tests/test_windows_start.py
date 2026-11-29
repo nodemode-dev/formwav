@@ -56,6 +56,17 @@ def test_a_batch_file_gets_the_command_interpreter_only_with_words_it_passes_on_
             agent_lookup.start_argv([str(bat), word], env, "win32")
 
 
+def test_a_batch_file_named_with_trailing_dots_spaces_or_a_stream_name_is_still_a_batch_file(tmp_path):
+    bat = tmp_path / "tool.bat"
+    bat.write_text("@echo off\r\n")
+    env = {"PATH": "", "COMSPEC": "cmd.exe"}
+    for name in (f"{bat}.", f"{bat}. .", str(tmp_path / "tool.BAT"), f"{bat}::$DATA", str(tmp_path / "tool.CmD..")):
+        assert agent_lookup.start_argv([name, "--version"], env, "win32") == ["cmd.exe", "/c", name, "--version"]
+        with pytest.raises(agent_lookup.UnsafeWords):
+            agent_lookup.start_argv([name, "a&b"], env, "win32")
+    assert agent_lookup.start_argv([str(tmp_path / "tool.exe"), "a&b"], env, "win32") == [str(tmp_path / "tool.exe"), "a&b"]
+
+
 def test_a_quoted_program_path_allows_no_special_character_in_any_word(tmp_path):
     folder = tmp_path / "with space"
     folder.mkdir()
