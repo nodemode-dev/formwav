@@ -36,6 +36,8 @@ PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26")
 
 
 class Bridge:
+    WAIT = 600.0
+
     def __init__(self) -> None:
         self.tools: list[dict] = []
         self.pending: asyncio.Queue | None = None
@@ -64,7 +66,7 @@ class Bridge:
         self.waiting[cid] = fut
         await self.queue().put({"id": cid, "name": name, "arguments": arguments, "who": who})
         try:
-            return await asyncio.wait_for(fut, timeout=600)
+            return await asyncio.wait_for(fut, timeout=self.WAIT)
         finally:
             self.waiting.pop(cid, None)
 

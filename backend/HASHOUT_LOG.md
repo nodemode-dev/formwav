@@ -140,6 +140,64 @@ backend/
 
 ---
 
+## ../src-tauri/src/main.rs, ../src-tauri/Cargo.toml · on Windows and Linux a second launch opens its session in the running window (unreleased, after v2.31.1) {#single-instance}
+
+- refers-to: ../src-tauri/src/main.rs :: `main`, `second_launch`, `session_argument`, `open_session`; ../src-tauri/Cargo.toml; ../LICENSES.md
+- kind: fix
+- logged: unreleased, after v2.31.1
+
+Before: the shell registers the .fmw file type, but only macOS routed an opened file into the running window (RunEvent::Opened). On Windows and Linux, opening a session while formwav ran started a second shell, its engine found the data folder's lock held (startup.claim: Busy, exit 2), and the person got "another copy of its engine holds its data folder" instead of the session. A second launch from the Start menu or a launcher showed the same.
+
+Now tauri-plugin-single-instance (MIT or Apache-2.0; on Linux it talks over D-Bus through zbus, MIT; entered in LICENSES.md) is the shell's first plugin on Windows and Linux. A second launch ends at once and hands its arguments and folder to the running copy: `session_argument` takes the first argument after the program that ends in .fmw (made absolute against the second launch's folder) and `open_session` loads it in the main window as a launch with that file would; with none, the main window is restored and focused. macOS is unchanged.
+
+Checked here: `cargo check --locked` and `cargo test --locked` on macOS (the new test of `session_argument` among 5), and the plugin's registration compiled once on macOS with its cfg widened for the check and then put back. Not run on Windows or Linux.
+
+## services/aup_project.py · audio an .aup reads in place is decoded from a closed file (unreleased, after v2.31.1) {#aup-aliases-closed-file}
+
+- refers-to: services/aup_project.py :: `_Aliases.read`; tests/test_aup_aliases.py
+- kind: fix
+- logged: unreleased, after v2.31.1
+
+Before: an aliased file was written to a delete-on-close NamedTemporaryFile and ffprobe and ffmpeg were given its path while it was open. On Windows such a file cannot be opened by another program, so these imports always failed there with "could not read X".
+
+Now it is written whole to `audio.<ending>` in a TemporaryDirectory (the ending keeps letters and digits only) and closed before ffprobe and ffmpeg read it; the folder goes when they are done. Tested on macOS only.
+
+## routers/cloud.py · a session imported from the cloud is checked and named like an uploaded one (unreleased, after v2.31.1) {#cloud-import-adopt}
+
+- refers-to: routers/cloud.py :: `import_file`; services/projects.py :: `adopt` (read); tests/test_cloud.py
+- kind: fix
+- logged: unreleased, after v2.31.1
+
+Before: a `.fmw` from Google Drive or Dropbox took the cloud file's own stem as the session name, so a name outside `projects.NAME` (an `&` or a `[`) raised ProjectError, a bare 500; and any file ending in `.fmw` was written into the sessions folder unchecked, where it then did not show in the list.
+
+Now it goes through `projects.adopt`, as an upload and Open file do: the file is checked to be a formwav session (415 with the reason otherwise, nothing written), the name is cleaned the same way, and "name (2)" and on is taken when a different session has it (the same file twice reuses its copy).
+
+## services/mcp_stdio.py, routers/claude.py · the stdio relay waits as long as the engine can hold a call (unreleased, after v2.31.1) {#stdio-relay-wait}
+
+- refers-to: services/mcp_stdio.py :: `WAIT`, `relay`; routers/claude.py :: `Bridge.WAIT`, `Bridge.call`; tests/test_mcp_stdio_wait.py
+- kind: fix
+- logged: unreleased, after v2.31.1
+
+Before: the desktop build's stdio relay (Claude Desktop, Cursor, Codex) gave up on POST /mcp after 180 seconds with no bytes, while the engine holds a tools/call for up to `Consent.LIMIT` (120 s) and then `Bridge.call`'s 600 s. The timeout is an OSError, so a long separation, render or effect was answered "formwav is not running ... open the formwav app" while the call went on in the window; a retry applied the edit twice.
+
+Now `Bridge.WAIT` (600 s) names the bridge's wait, and the relay waits `WAIT` = 780 s, above the two together (a test holds it). A timeout that still happens answers -32001 "formwav gave no answer in 780 seconds and may still be working on this call: look at the formwav window before trying it again"; a refused connection still says formwav is not running.
+
+## services/agent_lookup.py, services/winpty_relay.py, routers/terminal.py, ../scripts/agents.py · on Windows a .cmd shim starts its own program, and the command interpreter gets only plain words (unreleased, after v2.31.1) {#windows-cmd-words}
+
+- refers-to: services/agent_lookup.py :: `start_argv`, `shim_target`, `cmd_safe`, `UnsafeWords`; services/winpty_relay.py :: `runnable`; routers/terminal.py :: `claudecode_open`, `terminal_agent`, the Windows socket; ../scripts/agents.py :: `LOOKUP_HASHES`; tests/test_windows_start.py
+- kind: fix
+- logged: unreleased, after v2.31.1
+
+Before: on Windows a program found as a `.cmd` or `.bat` (Claude Code installed with npm is `claude.cmd`) was started as `cmd.exe /c <program> <words>`. Python quotes each word for the C runtime's rules, which the command interpreter does not follow, so a word holding a double quote, a `%` or one of the interpreter's special characters did not always reach the program as typed, and a line break ended the command. Chat's prompt always carries one (the "Looking at" context follows a blank line), so on such an install the context and every flag after the prompt were lost.
+
+Now, the shared finder is version 1.0.2 (its hash recorded in `LOOKUP_HASHES`):
+- `shim_target` reads a package manager's `.cmd` shim, takes the program it names (`"%dp0%\...\cli.js" %*` or the older `"%~dp0\..."`), and answers `node.exe` beside the shim or first on PATH with that script, or a program of its own (`.exe`) directly. `start_argv` starts that, with every word passed on as it is and no command interpreter in between.
+- Any other `.cmd` or `.bat`, or a shim whose target or node is not there, still gets `COMSPEC /c`, through `cmd_safe`. Quotes do not protect a word there, since a batch file reads its words again through `%*`, so a control character (line break included) or any of `& | < > ^ ( ) ! % "` is refused in every word, quoted or not, with no exception for words holding a space. When the program's own path gets quotes (it holds a space) the interpreter keeps them only when they are the line's only quotes and hold no `@`, so then no other word may need quotes and such a path may not hold an `@`. The message says to pass long text through standard input or a file if the program can read one. A refusal is `UnsafeWords`, an OSError: Chat shows "Claude Code could not run: ...", `/api/claudecode/open` and `/api/terminal/agent` answer 422, the Windows terminal socket says it and closes.
+- A program path counts as a `.cmd` or `.bat` by `BATCH_ENDING`, in any case and also when trailing dots or spaces or a `::$DATA` stream name follow the ending, since Windows still starts such a path as a batch file.
+- `winpty_relay.runnable` is `start_argv` for Windows, so the terminal path follows the same rules.
+
+macOS and Linux start as before. Tested on macOS with the platform passed as win32 (tests/test_windows_start.py, 20 tests): not run on Windows itself here.
+
 ## ../build_windows_app.ps1 · the engine freeze gets its arguments one by one again (v2.31.1) {#windows-freeze-args}
 
 - refers-to: ../build_windows_app.ps1 :: `$Windowed`, the PyInstaller `Run` line; ../formwav.bat, ../formwav_oc_install.bat, oc_install.bat, ../frontend/oc_install.bat (read)

@@ -12,6 +12,7 @@ import urllib.request
 from pathlib import Path
 
 PORT_FILE = "engine-port"
+WAIT = 780.0
 
 
 def data_dir() -> Path:
@@ -37,11 +38,13 @@ def relay(line: str, target: str) -> str | None:
         return json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "not JSON"}})
     req = urllib.request.Request(target, data=line.encode(), method="POST", headers={"content-type": "application/json", "accept": "application/json", "x-formwav-local": "1"})
     try:
-        with urllib.request.urlopen(req, timeout=180) as res:
+        with urllib.request.urlopen(req, timeout=WAIT) as res:
             body = res.read().decode()
     except (urllib.error.URLError, OSError) as err:
         if not isinstance(msg, dict) or msg.get("id") is None:
             return None
+        if isinstance(err, TimeoutError) or isinstance(getattr(err, "reason", None), TimeoutError):
+            return json.dumps({"jsonrpc": "2.0", "id": msg.get("id"), "error": {"code": -32001, "message": f"formwav gave no answer in {WAIT:g} seconds and may still be working on this call: look at the formwav window before trying it again"}})
         return json.dumps({"jsonrpc": "2.0", "id": msg.get("id"), "error": {"code": -32000, "message": f"formwav is not running at {target} ({err}): open the formwav app, then try again"}})
     return body.strip() or None
 

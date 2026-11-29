@@ -9,6 +9,7 @@ formwav is Apache-2.0 (LICENSE, NOTICE). This ledger covers what the desktop app
 | Tauri (tauri, tauri-build) | 2 | MIT or Apache-2.0 | the shell |
 | tauri-plugin-shell | 2 | MIT or Apache-2.0 | the shell: starts the engine sidecar |
 | tauri-plugin-dialog | 2 | MIT or Apache-2.0 | the shell: the engine-failure message |
+| tauri-plugin-single-instance, with zbus and its async crates on Linux | 2 | MIT or Apache-2.0 (zbus, zvariant, endi, uds_windows: MIT) | the shell on Windows and Linux: a second launch hands its .fmw to the running window |
 | regex | 1 | MIT or Apache-2.0 | the shell: reads the engine's port |
 | PyInstaller bootloader | 6.22.3 | GPL-2.0-or-later with the bootloader exception, which allows distributing the frozen program under any licence | the engine sidecar |
 | CPython | 3.12 | PSF-2.0 | the engine sidecar |
