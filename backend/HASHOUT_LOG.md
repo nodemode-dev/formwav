@@ -140,6 +140,21 @@ backend/
 
 ---
 
+## services/agent_lookup.py, services/winpty_relay.py, routers/terminal.py, ../scripts/agents.py · on Windows a .cmd shim starts its own program, and the command interpreter gets only plain words (unreleased, after v2.31.1) {#windows-cmd-words}
+
+- refers-to: services/agent_lookup.py :: `start_argv`, `shim_target`, `cmd_safe`, `UnsafeWords`; services/winpty_relay.py :: `runnable`; routers/terminal.py :: `claudecode_open`, `terminal_agent`, the Windows socket; ../scripts/agents.py :: `LOOKUP_HASHES`; tests/test_windows_start.py
+- kind: fix
+- logged: unreleased, after v2.31.1
+
+Before: on Windows a program found as a `.cmd` or `.bat` (Claude Code installed with npm is `claude.cmd`) was started as `cmd.exe /c <program> <words>`. Python quotes each word for the C runtime's rules, which the command interpreter does not follow: a double quote in a word flipped its quote state, so `&`, `|` and `%NAME%` in the rest were read as its own syntax, and a line break ended the command. Chat's prompt always carries one (the "Looking at" context follows a blank line), so on such an install the context and every flag after the prompt were lost.
+
+Now, the shared finder is version 1.0.2 (its hash recorded in `LOOKUP_HASHES`):
+- `shim_target` reads a package manager's `.cmd` shim, takes the program it names (`"%dp0%\...\cli.js" %*` or the older `"%~dp0\..."`), and answers `node.exe` beside the shim or first on PATH with that script, or a program of its own (`.exe`) directly. `start_argv` starts that, with every word passed on as it is and no command interpreter in between.
+- Any other `.cmd` or `.bat`, or a shim whose target or node is not there, still gets `COMSPEC /c`, through `cmd_safe`: a control character (line break included), `%` or a double quote in any word is refused, and `& | < > ^ ( ) !` only pass in a word that gets quotes (one with a space or a tab). When the program's own path gets quotes the interpreter takes off the first and the last quote of the line, so then none of those characters pass in any word. A refusal is `UnsafeWords`, an OSError: Chat shows "Claude Code could not run: ...", `/api/claudecode/open` and `/api/terminal/agent` answer 422, the Windows terminal socket says it and closes.
+- `winpty_relay.runnable` is `start_argv` for Windows, so the terminal path follows the same rules.
+
+macOS and Linux start as before. Tested on macOS with the platform passed as win32 (tests/test_windows_start.py, 8 tests): not run on Windows itself here.
+
 ## ../build_windows_app.ps1 · the engine freeze gets its arguments one by one again (v2.31.1) {#windows-freeze-args}
 
 - refers-to: ../build_windows_app.ps1 :: `$Windowed`, the PyInstaller `Run` line; ../formwav.bat, ../formwav_oc_install.bat, oc_install.bat, ../frontend/oc_install.bat (read)

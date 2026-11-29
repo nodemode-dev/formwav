@@ -22,9 +22,9 @@ def shell() -> list[str]:
 
 
 def runnable(argv: list[str]) -> list[str]:
-    if argv and argv[0].lower().endswith((".cmd", ".bat")):
-        return [os.environ.get("COMSPEC", "cmd.exe"), "/c", *argv]
-    return argv
+    from . import agent_lookup
+
+    return agent_lookup.start_argv(argv, os.environ, "win32") if argv else argv
 
 
 async def relay(ws: WebSocket, argv: list[str], cwd: str, env: dict[str, str]) -> None:

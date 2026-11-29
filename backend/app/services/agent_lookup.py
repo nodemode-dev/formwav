@@ -26,7 +26,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 PROGRAMS: dict = {
     "claude": {"title": "Claude Code", "names": ("claude",), "setting": "claudeBin",
                "install": "curl -fsSL https://claude.ai/install.sh | bash", "install_windows": "irm https://claude.ai/install.ps1 | iex",
@@ -45,6 +45,10 @@ WINDOWS_ENDINGS = (".exe", ".cmd", ".bat")
 MARK = "__FORM_AGENT_LOOKUP__"
 HOW = {"setting": "your setting", "override": "the development override", "path": "the engine's PATH", "folder": "a known install folder", "shell": "your shell's PATH"}
 RETRY_SECONDS = 60.0
+CMD_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+CMD_SPECIAL = frozenset("&|<>^()!")
+SHIM_TARGET = re.compile(r'"%~?dp0%?\\([^"%\r\n]+)"\s*%\*')
+SCRIPT_ENDINGS = (".js", ".cjs", ".mjs")
 
 _lock = threading.RLock()
 _shell: dict = {}
@@ -359,13 +363,72 @@ def _quote(word: str, fish: bool) -> str:
     return "'" + word.replace("'", "'\"'\"'") + "'"
 
 
+class UnsafeWords(OSError):
+    """A word the command interpreter would read as its own syntax rather than pass on as it is."""
+
+
+def _node_for(shim: Path, env: dict) -> str | None:
+    beside = shim.parent / "node.exe"
+    if beside.is_file():
+        return str(beside)
+    for folder in (env.get("PATH") or "").split(os.pathsep):
+        if folder and (Path(folder) / "node.exe").is_file():
+            return str(Path(folder) / "node.exe")
+    return None
+
+
+def shim_target(path: str | os.PathLike, env: dict | None = None) -> list[str] | None:
+    """The program a package manager's .cmd shim starts (a node script, or a program of its own), so it can be started
+    directly with no command interpreter in between. None when the file is not such a shim or its target is not there."""
+    env = os.environ if env is None else env
+    shim = Path(path)
+    try:
+        text = shim.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    hits = SHIM_TARGET.findall(text)
+    if not hits:
+        return None
+    target = shim.parent.joinpath(*[part for part in re.split(r"[\\/]", hits[-1]) if part])
+    if not target.is_file():
+        return None
+    if target.suffix.lower() == ".exe":
+        return [str(target)]
+    if target.suffix.lower() in SCRIPT_ENDINGS:
+        node = _node_for(shim, env)
+        return [node, str(target)] if node else None
+    return None
+
+
+def cmd_safe(words: list[str]) -> list[str]:
+    """The words, when the command interpreter passes each one on as it is once quoted the standard way: no control
+    characters (a line break ends its command), no % or double quote anywhere, and its own special characters only in a
+    word that gets quotes (one with a space or a tab). When the program's own path gets quotes the interpreter takes off
+    the first and the last, so then no word may hold one. Raises UnsafeWords otherwise."""
+    quoted = [" " in word or "\t" in word or not word for word in words]
+    for word, kept in zip(words, quoted):
+        if CMD_CONTROL.search(word):
+            raise UnsafeWords("a line break or control character cannot be passed through the command interpreter")
+        if "%" in word or '"' in word:
+            raise UnsafeWords("a % or a double quote cannot be passed through the command interpreter")
+        if CMD_SPECIAL.intersection(word) and (quoted[0] or not kept):
+            raise UnsafeWords("a special character of the command interpreter cannot be passed in an unquoted word")
+    return words
+
+
 def start_argv(cmd: list, env: dict | None = None, platform: str | None = None) -> list[str]:
     """How a program is started, the same for a tab, Chat and a check: through the person's login shell on macOS and Linux
-    (exec, so the process is the program), directly on Windows with the command interpreter in front of a .cmd or .bat."""
+    (exec, so the process is the program), directly on Windows. A .cmd shim is started as the program it names; any
+    other .cmd or .bat gets the command interpreter in front, and only with words it passes on unchanged."""
     words = [str(c) for c in cmd]
     env = os.environ if env is None else env
     if windows(platform):
-        return [env.get("COMSPEC") or "cmd.exe", "/c", *words] if words[0].lower().endswith((".cmd", ".bat")) else words
+        if not words[0].lower().endswith((".cmd", ".bat")):
+            return words
+        direct = shim_target(words[0], env) if words[0].lower().endswith(".cmd") else None
+        if direct:
+            return [*direct, *words[1:]]
+        return [env.get("COMSPEC") or "cmd.exe", "/c", *cmd_safe(words)]
     shell = login_shell(env, platform)
     fish = Path(shell).name == "fish"
     return [shell, "-l", "-c", "exec " + " ".join(_quote(w, fish) for w in words)]

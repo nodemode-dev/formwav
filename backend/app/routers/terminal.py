@@ -24,7 +24,7 @@ from pydantic import BaseModel
 
 from ..core import window_key
 from ..core.config import cors_origins
-from ..services import claude_code, terminals
+from ..services import agent_lookup, claude_code, terminals
 
 router = APIRouter()
 
@@ -97,7 +97,7 @@ async def terminal(ws: WebSocket) -> None:
             token, mcp_file = claude_code.issue(f"http://{ws.headers.get('host')}")
             argv = claude_code.shell_wrapped(claude_code.argv(resume=ws.query_params.get("resume") or None, mcp_file=mcp_file))
             cwd = str(claude_code.workdir())
-        except FileNotFoundError as err:
+        except (FileNotFoundError, agent_lookup.UnsafeWords) as err:
             claude_code.revoke(token)
             await ws.send_bytes(f"\r\n{err}\r\n".encode())
             await ws.close()
@@ -236,6 +236,8 @@ async def claudecode_open(request: Request, body: ClaudeBody | None = None) -> d
         return terminals.open_claude(f"http://{request.headers.get('host')}", body.prompt, body.resume, body.cols, body.rows).describe()
     except FileNotFoundError as err:
         raise HTTPException(status_code=424, detail=str(err)) from None
+    except agent_lookup.UnsafeWords as err:
+        raise HTTPException(status_code=422, detail=str(err)) from None
     except terminals.Unavailable as err:
         raise HTTPException(status_code=501, detail=str(err)) from None
 
@@ -251,6 +253,8 @@ async def terminal_agent(request: Request, body: AgentBody) -> dict:
         return terminals.open_agent(body.kind, f"http://{request.headers.get('host')}", body.cols, body.rows).describe()
     except FileNotFoundError as err:
         raise HTTPException(status_code=424, detail=str(err)) from None
+    except agent_lookup.UnsafeWords as err:
+        raise HTTPException(status_code=422, detail=str(err)) from None
     except terminals.Unavailable as err:
         raise HTTPException(status_code=501, detail=str(err)) from None
 
