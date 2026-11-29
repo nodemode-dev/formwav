@@ -161,3 +161,52 @@ def test_the_desktop_keeps_every_route_group(paired, ran):
     assert desk.get("/api/projects").status_code == 200
     assert desk.post("/api/projects/open-file", json={"path": "/tmp/elsewhere.fmw"}).status_code == 200
     assert ran == ["open-file"]
+
+
+def _through_network(method, path, cookie):
+    """A request as the network listener hands it on, the path exactly as sent (no client tidies it first)."""
+    import asyncio
+
+    messages = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        messages.append(message)
+
+    scope = {
+        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": method, "scheme": "http", "path": path,
+        "raw_path": path.encode("latin-1"), "query_string": b"", "root_path": "", "client": ("192.168.1.20", 50000),
+        "server": ("192.168.1.10", 8978), "formwav.remote": True,
+        "headers": [(b"host", b"192.168.1.10:8978"), (b"cookie", f"{remote.COOKIE}={cookie}".encode()), (b"x-formwav-local", b"1"),
+                    (b"origin", b"http://192.168.1.10:8978"), (b"access-control-request-method", b"POST")],
+    }
+    asyncio.run(app(scope, receive, send))
+    start = next(m for m in messages if m["type"] == "http.response.start")
+    return start["status"], dict(start.get("headers") or []).get(b"location")
+
+
+def test_a_paired_device_reaches_nothing_beside_the_capture_routes(paired):
+    cookie = paired.cookies[remote.COOKIE]
+    assert _through_network("GET", "/api/room", cookie)[0] == 200
+    near = [
+        ("GET", "/api/room/"), ("get", "/api/room"), ("HEAD", "/api/room"), ("OPTIONS", "/api/room/take"),
+        ("PUT", "/api/room/take"), ("GET", "/api/room/../cloud"), ("GET", "/api/room/%2e%2e/cloud"),
+        ("GET", "/api/room/take"), ("POST", "/api/room"), ("HEAD", "/room"), ("POST", "/room"),
+    ]
+    for method, path in near:
+        assert _through_network(method, path, cookie) == (403, None), (method, path)
+    for path in ("/room/", "/API/room", "/api\\cloud", "//api/cloud", "/room/../index.html", "/static\\..\\index.html"):
+        assert _through_network("GET", path, cookie) == (303, b"/room"), path
+
+
+def test_a_paired_device_opens_no_websocket(paired):
+    from starlette.websockets import WebSocketDisconnect
+
+    origin = {"origin": "http://192.168.1.20:8978", "cookie": f"{remote.COOKIE}={paired.cookies[remote.COOKIE]}"}
+    for path in ("/api/audio/native", "/api/terminal", "/api/room"):
+        with pytest.raises(WebSocketDisconnect) as closed, paired.websocket_connect(path, headers=origin):
+            pass
+        assert closed.value.code == 4403, path
+
