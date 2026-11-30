@@ -8,15 +8,69 @@ export function mountFileMenu(host: HTMLElement): void {
   for (const root of host.querySelectorAll<HTMLElement>(".fw-menu")) mountMenu(root);
 }
 
+const MENU_SHARE = 0.75, MENU_PAD = 4;
+const barFloor = (): number => {
+  const r = document.querySelector(".fw-topbar")?.getBoundingClientRect();
+  return r && r.height > 0 ? r.bottom + MENU_PAD : MENU_PAD;
+};
+
 /** One menu of the menu bar (File, Edit, View, Transport, Settings) or of a panel (the editor's More). */
 export function mountMenu(root: HTMLElement): void {
   const button = root?.querySelector<HTMLButtonElement>(".fw-menu-btn");
   const pop = root?.querySelector<HTMLElement>(".fw-menu-pop");
   if (!root || !button || !pop) return;
   const items = () => [...pop.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]:not(:disabled)')];
+  const rows = document.createElement("div");
+  rows.className = "fw-menu-list";
+  rows.setAttribute("role", "none");
+  const pill = document.createElement("div");
+  pill.className = "fw-menu-more";
+  pill.setAttribute("aria-hidden", "true");
+  pill.innerHTML = `<svg viewBox="0 0 12 8"><path d="M1.5 1.5 6 6l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  rows.append(...pop.childNodes);
+  pop.append(rows, pill);
+  const showMore = (instant = false) => {
+    const more = !pop.hidden && rows.scrollHeight - rows.clientHeight - rows.scrollTop > 1;
+    if (instant) pop.classList.add("fw-no-fade");
+    pop.classList.toggle("fw-has-more", more);
+    if (instant) {
+      void getComputedStyle(pill).opacity;
+      pop.classList.remove("fw-no-fade");
+    }
+  };
+  const adopt = () => {
+    const kids = [...pop.childNodes].filter((n) => n !== rows && n !== pill);
+    const placed = rows.parentNode === pop && pill.parentNode === pop;
+    if (placed && !kids.length) return;
+    if (rows.parentNode !== pop) rows.replaceChildren(...kids);
+    else {
+      const after = kids.findIndex((n) => rows.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING);
+      rows.prepend(...(after < 0 ? kids : kids.slice(0, after)));
+      if (after >= 0) rows.append(...kids.slice(after));
+    }
+    if (!placed) pop.append(rows, pill);
+    if (!pop.hidden) showMore();
+  };
+  new MutationObserver(adopt).observe(pop, { childList: true });
+  new MutationObserver(() => {
+    if (!pop.hidden) showMore();
+  }).observe(rows, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+  rows.addEventListener("scroll", () => showMore(), { passive: true });
+  const fit = () => {
+    const r = pop.getBoundingClientRect();
+    const room = r.top >= button.getBoundingClientRect().bottom ? window.innerHeight - r.top - MENU_PAD : r.bottom - barFloor();
+    pop.style.maxHeight = `${Math.max(0, Math.min(Math.floor(window.innerHeight * MENU_SHARE), Math.floor(room)))}px`;
+  };
   const setOpen = (open: boolean, focusFirst = false) => {
     if (pop.hidden === !open) return;
-    pop.hidden = !open;
+    if (open) {
+      pop.style.visibility = "hidden";
+      pop.hidden = false;
+      rows.scrollTop = 0;
+      fit();
+      showMore(true);
+      pop.style.visibility = "";
+    } else pop.hidden = true;
     button.setAttribute("aria-expanded", String(open));
     if (open && focusFirst) items()[0]?.focus();
   };
@@ -49,5 +103,11 @@ export function mountMenu(root: HTMLElement): void {
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !pop.hidden) setOpen(false);
+  });
+  window.addEventListener("resize", () => {
+    if (!pop.hidden) {
+      fit();
+      showMore();
+    }
   });
 }
