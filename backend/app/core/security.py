@@ -91,8 +91,9 @@ class LocalOnly:
         reason = None
         through_network = bool(scope.get("formwav.remote"))
         if through_network:
-            # The network listener (routers/remote.py, off by default), marked by its own server: only paired devices,
-            # and the pairing page itself, get through. The loopback listener's checks below are unchanged.
+            # The network listener (routers/remote.py, off by default), marked by its own server: pairing, and for a
+            # paired device the recording room's capture routes (remote.DEVICE_PATHS), get through and nothing else.
+            # The loopback listener's checks below are unchanged.
             from ..routers import remote
 
             if not remote.admitted(scope, headers):
@@ -110,7 +111,10 @@ class LocalOnly:
         if reason is None and scope["type"] == "http" and scope["method"] in _MUTATING and scope["path"].startswith("/api/") and headers.get(LOCAL_HEADER) != "1":
             reason = f"a change needs the {LOCAL_HEADER} header"
         if reason and through_network and scope["type"] == "http" and scope["method"] == "GET" and not scope["path"].startswith("/api/"):
-            await send({"type": "http.response.start", "status": 303, "headers": [(b"location", b"/pair"), (b"content-length", b"0")]})
+            from ..routers import remote
+
+            location = b"/room" if remote.paired(headers) else b"/pair"
+            await send({"type": "http.response.start", "status": 303, "headers": [(b"location", location), (b"content-length", b"0")]})
             await send({"type": "http.response.body", "body": b""})
             return
         if reason:

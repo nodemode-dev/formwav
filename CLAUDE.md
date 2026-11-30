@@ -46,7 +46,8 @@ Invariants worth repeating, because breaking them is silent:
   and exports (`native/formwav-dsp/src/plugin.rs`); the browser's WebAssembly passes it by. The engine loads only a
   CLAP plug-in its scan found (`services/plugins.live_insert`).
 - The engine binds 127.0.0.1. Only Settings > Devices on this network opens a listener, off by default, for paired
-  devices; keep it that way. Its link for guests from anywhere (also off by default) opens a second one on 127.0.0.1
+  devices, which reach pairing and the recording room and nothing else (`remote.DEVICE_PATHS`, the same set as
+  `remote.GUEST_PATHS`); keep it that way. Its link for guests from anywhere (also off by default) opens a second one on 127.0.0.1
   only, for the user's cloudflared to tunnel to, and it admits pairing and the recording room and nothing else
   (`remote.GUEST_PATHS`); never widen that set. In the desktop app the page may call only the named commands
   `app_ready`, `set_window_title`, `text_edit` and `set_menu` (the macOS menu bar's labels, ids and shortcuts, which the
