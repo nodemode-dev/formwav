@@ -92,3 +92,26 @@ def test_the_installers_carry_the_notices(path):
                                               ("build_windows_app.ps1", '"--add-data", "..\\THIRD-PARTY-NOTICES.txt;."')])
 def test_the_frozen_engine_carries_the_notices(script, line):
     assert line in (ROOT / script).read_text()
+
+
+def test_packages_that_publish_no_licence_file_carry_the_vendored_texts():
+    bare = [s for s in notices.previous() if not s.files and s.kind in ("python", "crate", "npm")]
+    assert all(notices.notices_texts.folder(str(ROOT), s.kind, s.name, s.version) is None for s in bare)
+    filled = [s for s in notices.previous() if "vendored in scripts/licence_texts/" in s.note]
+    assert ("crate", "objc2", "0.6.4") in {(s.kind, s.name, s.version) for s in filled}
+    for section in filled:
+        names = [name for name, _body in section.files]
+        assert names[-1] == "SOURCE.txt" and len(names) >= 2
+        assert "upstream files from https://" in section.note or "reconstructed from SPDX" in section.note
+
+
+def test_the_vendored_texts_name_their_origin(tmp_path):
+    folder = tmp_path / "scripts" / "licence_texts" / "crate" / "demo-1.0.0"
+    folder.mkdir(parents=True)
+    (folder / "LICENSE").write_text("MIT text\n", encoding="utf-8")
+    (folder / "SOURCE.txt").write_text("Upstream licence files.\nRepository: https://example.invalid/demo\nRef: abc123\n"
+                                       "Files:\n  LICENSE: https://example.invalid/demo/blob/abc123/LICENSE\n", encoding="utf-8")
+    files, note = notices.notices_texts.fill(str(tmp_path), "crate", "demo", "1.0.0")
+    assert [name for name, _body in files] == ["LICENSE", "SOURCE.txt"]
+    assert "upstream files from https://example.invalid/demo at abc123" in note
+    assert notices.notices_texts.fill(str(tmp_path), "crate", "demo", "2.0.0") is None

@@ -1,0 +1,9 @@
+reconstructed from SPDX MIT and Apache-2.0, holders from authors in the crate's Cargo.toml
+
+No licence file exists upstream for this package. wuwbobo2021/jni-min-helper has no tags and no licence file on its default branch; the crate has no .cargo_vcs_info.json.
+Declared licence: MIT OR Apache-2.0
+Copyright holders named in the metadata: wuwbobo2021, Thomas Epperson
+Standard text: spdx/license-list-data v3.29.0
+  LICENSE-MIT: https://github.com/spdx/license-list-data/blob/v3.29.0/text/MIT.txt
+  LICENSE-APACHE: https://github.com/spdx/license-list-data/blob/v3.29.0/text/Apache-2.0.txt
+The MIT and ISC texts have the holders filled into their copyright line; the Apache-2.0, MPL-2.0 and CC0-1.0 texts carry no holder field and are unchanged.

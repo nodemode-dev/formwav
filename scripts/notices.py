@@ -9,7 +9,8 @@
 Sources: the Python packages frozen into the engine (backend/requirements_desktop.txt and what they require on macOS,
 Linux and Windows, their licence files from importlib.metadata), the PyInstaller bootloader and the Python runtime, the
 npm packages built into the window (production dependencies of frontend/package-lock.json), the Rust crates
-(scripts/notices_crates.py), the vendored code and data and the helpers' shared libraries (scripts/notices_bundled.py)
+(scripts/notices_crates.py), the licence texts vendored for packages that publish none (scripts/notices_texts.py,
+scripts/licence_texts/), the vendored code and data and the helpers' shared libraries (scripts/notices_bundled.py)
 and the FFmpeg build the engine downloads. A Python package not installed where the file is written keeps its section
 from the previous file, so writing on one system does not drop another system's packages."""
 
@@ -34,6 +35,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import notices_bundled  # noqa: E402
 import notices_crates  # noqa: E402
+import notices_texts  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(REPO, "THIRD-PARTY-NOTICES.txt")
@@ -196,6 +198,9 @@ def _python_source(dist: md.Distribution) -> str:
 
 def python_section(name: str, dist: md.Distribution, note: str = "") -> Section:
     files = _python_files(dist)
+    vendored = None if files else notices_texts.fill(REPO, "python", name, dist.version)
+    if vendored:
+        files, note = vendored[0], " ".join(part for part in (note, vendored[1]) if part)
     note = note or ("" if files else "The distribution carries no licence file; its licence is given above.")
     return Section("python", name, dist.version, _python_licence(dist), _python_source(dist), files, note)
 
@@ -234,8 +239,11 @@ def crate_sections(offline: bool) -> List[Section]:
     sections = []
     for crate in notices_crates.locked_crates(REPO):
         info = notices_crates.describe(crate, metadata)
-        note = CRATE_NOTES.get(info["state"], "")
-        sections.append(Section("crate", crate[0], crate[1], info["licence"], info["source"], info["files"], note))
+        files, note = info["files"], CRATE_NOTES.get(info["state"], "")
+        vendored = None if files else notices_texts.fill(REPO, "crate", crate[0], crate[1])
+        if vendored:
+            files, note = vendored
+        sections.append(Section("crate", crate[0], crate[1], info["licence"], info["source"], files, note))
     return sections
 
 
@@ -359,6 +367,14 @@ def previous(path: str = OUT) -> List[Section]:
     return parse(Path(path).read_text(encoding="utf-8")) if os.path.isfile(path) else []
 
 
+def _vendored_texts(section: Section) -> Section:
+    """A kept section that carries no licence file, given the texts vendored for it when there are some."""
+    vendored = None if section.files else notices_texts.fill(REPO, section.kind, section.name, section.version)
+    if not vendored:
+        return section
+    return Section(section.kind, section.name, section.version, section.licence, section.source, *vendored)
+
+
 def generate(offline: bool, wheels: Optional[str]) -> List[Section]:
     finder = Finder(wheels)
     missing: Set[str] = set()
@@ -370,7 +386,7 @@ def generate(offline: bool, wheels: Optional[str]) -> List[Section]:
         current.append(python_section(BOOTLOADER, boot, "Only the bootloader ships: it starts the frozen engine. The "
                                                         "licence's bootloader exception allows that under any licence."))
     have = {s.name for s in current}
-    kept = [s for s in old if s.kind == "python" and s.name not in have]
+    kept = [_vendored_texts(s) for s in old if s.kind == "python" and s.name not in have]
     for section in kept:
         print(f"kept from the previous file (not installed here): {section.name} {section.version}", file=sys.stderr)
     for name in sorted(missing | ({BOOTLOADER} if boot is None else set())):
