@@ -98,6 +98,7 @@ frontend/
 
 ## Table of contents
 
+- [Menus at most three quarters of the window, inside it (v2.32.0)](#menu-cap)
 - [Preferences > About, the third-party notices](#prefs-about-notices)
 - [Plug-in names untranslated, dialogs centred (v2.26.3)](#qa-fixes-2-26-3)
 - [ui/editor-layout.ts, ui/toast.ts, styles/editor-family.css, ui/dock.ts, ui/prefs.ts · the editor as approved, toasts, real Preferences controls (v2.25.0)](#editor-family)
@@ -192,6 +193,21 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## ui/file-menu.ts, styles/canvas.css, styles/editor-family.css · a menu is at most three quarters of the window and ends inside it (v2.32.0) {#menu-cap}
+
+- refers-to: ui/file-menu.ts :: `MENU_SHARE`, `MENU_PAD`, `barFloor`, `mountMenu` > `fit`, `setOpen`, the window's `resize`; styles/canvas.css :: `.fw-topbar .fw-menu-pop`; styles/editor-family.css :: `.fw-dock-more > .fw-menu-pop`
+- kind: fix
+- logged: v2.32.0 · 2026-11-30
+
+The menu bar's menus are placed by CSS alone (`.fw-menu-pop`, `inset-block-start: calc(100% + 6px)` under their button), so they never covered the bar, but their cap was a fixed `calc(100vh - 64px)`: in a short window a long menu (View, Track) ran nearly to the window's bottom edge and filled the whole height. The editor's More menu opens upward from the dock with `calc(100vh - 140px)`, which could reach over the menu bar when the dock sits high. `mountMenu` now sets an inline `max-height` while the menu is still `visibility: hidden`, before it paints: three quarters of `innerHeight`, and no more than the room to the window's bottom less 4 px (a menu opening down) or the room up to 4 px under the menu bar (`.fw-topbar`, or the window's top when the bar is not shown; a menu opening up, which is the More menu). Which way it opens is read from where the hidden menu sits against its button. An open menu takes the cap again when the window is resized; its rows are never rebuilt. Removed:
+
+```css
+.fw-topbar .fw-menu-pop { inline-size: max-content; min-inline-size: 232px; max-inline-size: 420px; max-block-size: calc(100vh - 64px); overflow-y: auto; padding: 6px; gap: 1px; }
+.fw-dock-more > .fw-menu-pop { inset-block-start: auto; inset-block-end: calc(100% + 6px); max-block-size: calc(100vh - 140px); overflow-y: auto; }
+```
+
+The `max-block-size` went from both rules; `overflow-y: auto` stays in this step. formwav opens no menu at a point (no right-click or other pointer-placed menu: the media list's right-click opens the Move to a folder dialog, and the saved-sessions and theme popovers open under the menu bar), so nothing else needed the floor.
 
 ## ui/prefs-about.ts, ui/prefs.ts, styles/prefs.css, i18n/added/about-notices · Preferences > About shows the third-party notices (unreleased, after v2.31.1) {#prefs-about-notices}
 

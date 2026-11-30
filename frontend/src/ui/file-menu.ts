@@ -8,15 +8,31 @@ export function mountFileMenu(host: HTMLElement): void {
   for (const root of host.querySelectorAll<HTMLElement>(".fw-menu")) mountMenu(root);
 }
 
+const MENU_SHARE = 0.75, MENU_PAD = 4;
+const barFloor = (): number => {
+  const r = document.querySelector(".fw-topbar")?.getBoundingClientRect();
+  return r && r.height > 0 ? r.bottom + MENU_PAD : MENU_PAD;
+};
+
 /** One menu of the menu bar (File, Edit, View, Transport, Settings) or of a panel (the editor's More). */
 export function mountMenu(root: HTMLElement): void {
   const button = root?.querySelector<HTMLButtonElement>(".fw-menu-btn");
   const pop = root?.querySelector<HTMLElement>(".fw-menu-pop");
   if (!root || !button || !pop) return;
   const items = () => [...pop.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]:not(:disabled)')];
+  const fit = () => {
+    const r = pop.getBoundingClientRect();
+    const room = r.top >= button.getBoundingClientRect().bottom ? window.innerHeight - r.top - MENU_PAD : r.bottom - barFloor();
+    pop.style.maxHeight = `${Math.max(0, Math.min(Math.floor(window.innerHeight * MENU_SHARE), Math.floor(room)))}px`;
+  };
   const setOpen = (open: boolean, focusFirst = false) => {
     if (pop.hidden === !open) return;
-    pop.hidden = !open;
+    if (open) {
+      pop.style.visibility = "hidden";
+      pop.hidden = false;
+      fit();
+      pop.style.visibility = "";
+    } else pop.hidden = true;
     button.setAttribute("aria-expanded", String(open));
     if (open && focusFirst) items()[0]?.focus();
   };
@@ -49,5 +65,8 @@ export function mountMenu(root: HTMLElement): void {
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !pop.hidden) setOpen(false);
+  });
+  window.addEventListener("resize", () => {
+    if (!pop.hidden) fit();
   });
 }
