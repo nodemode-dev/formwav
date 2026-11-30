@@ -1,0 +1,9 @@
+{
+"About": "О программе",
+"Licences": "Лицензии",
+"Third-party notices": "Уведомления третьих сторон",
+"The full licence texts of the third-party software inside formwav": "Полные тексты лицензий стороннего программного обеспечения в formwav",
+"Show the licence texts": "Показать тексты лицензий",
+"Loading the notices…": "Загрузка уведомлений…",
+"The notices could not be loaded; THIRD-PARTY-NOTICES.txt beside the app holds the same text": "Не удалось загрузить уведомления; тот же текст есть в файле THIRD-PARTY-NOTICES.txt рядом с приложением"
+}

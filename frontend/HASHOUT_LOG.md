@@ -98,6 +98,7 @@ frontend/
 
 ## Table of contents
 
+- [Preferences > About, the third-party notices](#prefs-about-notices)
 - [Plug-in names untranslated, dialogs centred (v2.26.3)](#qa-fixes-2-26-3)
 - [ui/editor-layout.ts, ui/toast.ts, styles/editor-family.css, ui/dock.ts, ui/prefs.ts · the editor as approved, toasts, real Preferences controls (v2.25.0)](#editor-family)
 - [ui/prefs.ts, ui/prefs-models.ts, ui/native-menu.ts, ui/home.ts, ui/title-tools.ts, ui/commands.ts, ui/desktop.ts · the family redesign (v2.25.0)](#family-redesign)
@@ -192,6 +193,13 @@ frontend/
 
 ---
 
+## ui/prefs-about.ts, ui/prefs.ts, styles/prefs.css, i18n/added/about-notices · Preferences > About shows the third-party notices (unreleased, after v2.31.1) {#prefs-about-notices}
+
+- refers-to: ui/prefs-about.ts (new) :: `aboutMarkup`, `mountAbout`; ui/prefs.ts :: `SECTIONS` (about, the twelfth), `cards.about`; styles/prefs.css :: `.fw-prefs-notices`, `.fw-prefs-notices-text`; i18n/added/about-notices/*.json (25 languages)
+- kind: feature
+- logged: unreleased, after v2.31.1
+
+Preferences ends with an About section (the info icon) holding one group, Licences: a row naming the third-party notices and a closed disclosure, Show the licence texts. The first time it opens, the window fetches THIRD-PARTY-NOTICES.txt from the engine (`GET /api/notices`, about 1.7 MB, so not with Preferences) into a text box of fixed 320 px height that scrolls inside itself; the status line above it (Loading the notices…) keeps its place when the text arrives, so nothing moves. A failed fetch says so in that line and is tried again at the next opening. The licence texts are marked `translate="no"`; the section's seven strings are in all 25 languages. Colours, spacing and type come from tokens.
 ## ui/prefs.ts, i18n/added/device-microphone (25 files, 1 string each) · the Devices row offers a microphone only (unreleased, after v2.31.1) {#device-microphone}
 
 A device paired in Settings > Devices on this network now reaches pairing and the recording room only (backend/HASHOUT_LOG.md {#device-capture-only}), so it can no longer work as a remote. The Devices row's text is now "Pair a phone or tablet as a microphone; off until you turn it on", with its translation in a new file per language; the old string's entries in `i18n/added/home-prefs` are left as they are. `backend/tests/test_device_reach.py` checks the row's words and that every language has them.

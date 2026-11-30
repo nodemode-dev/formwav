@@ -57,6 +57,7 @@ pyinstaller --clean --noconfirm --onefile --name formwav-engine \
   --hidden-import app.main \
   --add-data "../frontend/dist:frontend_dist" \
   --add-data "../native/formwav-nyquist/runtime:nyquist_runtime" \
+  --add-data "../THIRD-PARTY-NOTICES.txt:." \
   desktop_entry.py
 ./dist/formwav-engine --selfcheck
 deactivate

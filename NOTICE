@@ -75,7 +75,9 @@ It includes third-party components under their own licences:
 - The desktop shell links cssparser, selectors, dtoa-short and option-ext
   (MPL-2.0) unmodified, their source at crates.io, and r-efi under MIT; the Linux
   AppImage carries WebKitGTK, GTK and GLib (LGPL-2.1-or-later) as shared libraries.
-  LICENSES.md lists every bundled component.
+  LICENSES.md lists every bundled component, and THIRD-PARTY-NOTICES.txt
+  holds the full licence text of each (written by scripts/notices.py, shipped
+  beside the app and shown in Preferences > About).
 
 Every dependency, its licence and where it runs are listed in the planning
 record kept beside the repository; the ones that ship are named above.

@@ -215,6 +215,9 @@ jobs:
         run: |
           python -m compileall -q -x '[/\\]\.?venv' backend/app backend/formwav_mcp backend/tests
           ruff check --select E9,F63,F7,F82 --target-version py312 --extend-exclude .venv-ear backend
+      # THIRD-PARTY-NOTICES.txt must name every package, crate, library and binary the app ships, on each system
+      - name: third-party notices cover what ships
+        run: python scripts/notices.py --check
       - name: tests
         working-directory: backend
         run: python -m pytest tests -q -rs

@@ -66,6 +66,8 @@ backend/
 
 ## Table of contents
 
+- [THIRD-PARTY-NOTICES.txt: the full licence texts of what ships](#third-party-notices)
+- [The shared finder 1.1.0](#agent-lookup-1-1-0)
 - [QA fixes: cloud names, short tempo, Vamp absent (v2.26.3)](#qa-fixes-2-26-3)
 - [services/secrets.py, services/models_disk.py, routers/models.py, services/providers.py, routers/agent.py · keys and models in Preferences (v2.25.0)](#keys-and-models)
 - [routers/extensions.py, services/formext_host.py, core/security.py, formwav_mcp, formwav_cli.py · the extension host's engine side (v2.24.0)](#extension-host)
@@ -140,6 +142,43 @@ backend/
 
 ---
 
+## ../scripts/notices.py, routers/health.py, desktop_entry.py, the build scripts, ../src-tauri/tauri.conf.json · THIRD-PARTY-NOTICES.txt holds the full licence text of everything the app ships (unreleased, after v2.31.1) {#third-party-notices}
+
+- refers-to: ../scripts/notices.py :: `generate`, `check`, `render`, `parse`, `requirement_roots`, `python_closure`, `Finder`; ../scripts/notices_crates.py :: `ROOTS`, `locked_crates`, `describe`; ../scripts/notices_bundled.py :: `VENDORED`, `LIBRARIES`, `LINUX_ONLY`; routers/health.py :: `notices_path`, `notices`; desktop_entry.py :: `selfcheck`; ../build_macos_app, ../build_linux_app, ../build_windows_app.ps1; ../src-tauri/tauri.conf.json :: `bundle.resources`; ../.github/workflows/checks.yml; tests/test_notices.py
+- kind: feature
+- logged: unreleased, after v2.31.1
+
+Before: LICENSES.md and NOTICE named every bundled component and its licence, but the app carried none of their licence texts (copyright lines, conditions, disclaimers), which most of those licences ask a binary distribution to include.
+
+Now `THIRD-PARTY-NOTICES.txt` at the repository root holds them, written by `python3 scripts/notices.py` and checked by `python3 scripts/notices.py --check` (the engine job runs the check on all three systems, before the tests):
+- Python: the packages of `requirements_desktop.txt` and what they require on macOS, Linux or Windows, extras followed (uvicorn's `standard`), their licence files read through importlib.metadata. maturin and PyInstaller only build the engine; PyInstaller has a section of its own because its bootloader starts the frozen engine. A package installed only on another system is read from wheels (`--wheels DIR`, downloaded with `pip download --no-deps --platform ...`), and a later write on a system without it keeps the section from the previous file. The Python runtime's `LICENSE.txt` is included.
+- npm: the production packages of `frontend/package-lock.json` (the fonts and xterm.js), their licence files from node_modules.
+- Rust: every registry crate reachable in the lock files of the desktop shell, the audio core and the plug-in host (`notices_crates.ROOTS`), with each crate's licence files from the local cargo registry and its licence and repository from cargo metadata. A lock file lists every feature's and build script's dependencies, so a few crates that only build the app are in it too; a crate that publishes no licence file says so, with its SPDX id and repository.
+- Vendored: libnyquist, the Vamp host SDK, the CMU Pronouncing Dictionary (their licence files from the repository) and the two VocalSet recordings (CC BY 4.0, attribution and changes).
+- Libraries: libsndfile with FLAC, Ogg, Vorbis, Opus, mpg123 and LAME, portaudio, lilv, serd, sord, sratom and zix, the shared libraries the helpers load, their licence files read from the build machine's Homebrew kegs; WebKitGTK, GTK and GLib of the Linux AppImage by licence and source.
+- FFmpeg: not bundled; its section points to the formai-binaries release, whose THIRD-PARTY-NOTICES.txt and LGPL-2.1 text the engine downloads beside the build.
+
+Texts identical across components are printed once at the end and referred to by number (about 1.7 MB in all). `--check` compares names and versions with the requirements pins, the installed closure, the npm lock, the crate lock files, the vendored table, the library names and the FFmpeg record, both ways (a component that ships without a notice, a notice for one that no longer ships).
+
+The file ships twice: beside the app as an installer resource, with LICENSE, NOTICE and LICENSES.md, and frozen into the engine (`--add-data` in the three build scripts), where `GET /api/notices` serves it as plain text for Preferences > About (404 when a build has none; 16 MB cap). The frozen engine's `--selfcheck` fails when the file was not frozen in.
+
+Written on macOS with the wheels of pywinpty, pywin32-ctypes and colorama (Windows) and jeepney, SecretStorage, cryptography, cffi and pycparser (Linux) read from a scratch folder; asio-sys and prettyplease (only on the audio core's unused ASIO path) were not in the local registry and are listed by licence and repository. tests/test_notices.py: 13 tests.
+
+## services/agent_lookup.py, routers/terminal.py, ../scripts/agents.py · the shared finder is version 1.1.0, FormVis's canonical copy (unreleased, after v2.31.1) {#agent-lookup-1-1-0}
+
+- refers-to: services/agent_lookup.py :: `VERSION`, `plain_name`, `batch_file`, `shim_target`, `cmd_safe`, `CommandLineRefused`, `start_argv`; routers/terminal.py :: the Windows socket, `claudecode_open`, `terminal_agent`; ../scripts/agents.py :: `LOOKUP_HASHES`; tests/test_windows_start.py
+- kind: fix
+- logged: unreleased, after v2.31.1
+
+Before: formwav held the finder's 1.0.2 (entry #windows-cmd-words below), while the family's copies had each hardened the Windows starter in their own way.
+
+Now `services/agent_lookup.py` is FormVis's 1.1.0, copied byte for byte (SHA-256 313fcd40541199c920314516026a0b225aeb4915e9a5dc26bf51d1ba05f1da8e, recorded in `LOOKUP_HASHES` beside the earlier versions):
+- `plain_name` and `batch_file` read a program's name the way Windows opens it, in any letter case, without trailing dots or spaces or a `::$DATA` stream name; `start_argv` uses them for the program and for whatever a shim points to.
+- `shim_target` follows npm, pnpm (which sets NODE_PATH: allowed, not carried over) and bun shims (a bare `bun` or the shim's own `bun.exe`). The runner is read from the script lines and from `_prog`, must be one and the same throughout, and is found beside the shim or on PATH; a shim that sets anything else of its own is not followed.
+- When the command interpreter is still used, `cmd_safe` refuses any word, the program path included, holding `& | < > ^ ( ) ! % "` or a control character, quoted or not, and a program path with a space may hold no `@` and be followed by no word that has a space or is empty. The refusal is `CommandLineRefused` (an OSError; it replaces `UnsafeWords`, so the terminal router catches the new name), and its message suggests passing long text through standard input or a file.
+- Every public function and the macOS and Linux behaviour are unchanged. formwav had no wrapper of its own duplicating the hardening (`claude_code.shell_wrapped` and `winpty_relay.runnable` call `start_argv`), so nothing else was removed.
+
+tests/test_windows_start.py: 42 tests, the new ones for pnpm and bun shims, mixed runners, a launcher with variables of its own, the program path's characters, `batch_file` and the recorded version and hash. The suite runs `shutil.which` the way Windows does (node.exe for node) through a fixture, since the finder now searches PATH with it. Run on macOS with the platform passed as win32, not on Windows itself.
 ## routers/remote.py, core/security.py, core/window_key.py · a paired device reaches pairing and the recording room only (unreleased, after v2.31.1) {#device-capture-only}
 
 - refers-to: app/routers/remote.py :: DEVICE_PATHS, PAIRING_PATHS, admitted, paired; app/core/security.py :: LocalOnly.__call__ (the network branch and its redirect); app/core/window_key.py :: WindowKeyGuard.__call__ (DEVICE_OPEN removed); tests/test_device_reach.py (new); tests/test_remote.py

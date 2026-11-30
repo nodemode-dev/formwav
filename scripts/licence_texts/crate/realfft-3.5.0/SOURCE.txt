@@ -1,0 +1,6 @@
+Upstream licence files for this package, fetched from its source repository.
+Repository: https://github.com/HEnquist/realfft
+Ref: 44f36c40413629566566f3165e92ad20ebb0beed
+The repository had no licence file at the commit this version was published from (d0d4eee0525fd27c96c8a046d6d107acd5ed84a6, from .cargo_vcs_info.json); the file was added to the default branch later by the project, and is taken from that branch at the commit above.
+Files:
+  LICENSE: https://github.com/HEnquist/realfft/blob/44f36c40413629566566f3165e92ad20ebb0beed/LICENSE
