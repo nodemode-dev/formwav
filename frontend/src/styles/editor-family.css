@@ -232,7 +232,7 @@
 .fw-dock .fw-mixer-bar .fw-mix-panlaw { margin-inline-start: auto; }
 .fw-dock .fw-mixer-strips { flex: none; align-items: flex-start; }
 /* the bar sits at the foot of the window: its More menu opens upward, where there is room */
-.fw-dock-more > .fw-menu-pop { inset-block-start: auto; inset-block-end: calc(100% + 6px); overflow-y: auto; }
+.fw-dock-more > .fw-menu-pop { inset-block-start: auto; inset-block-end: calc(100% + 6px); }
 .fw-dock .fw-dock-tab { min-block-size: 26px; block-size: 26px; padding: 0 12px; border: 1px solid transparent; border-radius: 7px; font-size: var(--fs-12); font-weight: 400; }
 .fw-dock .fw-dock-tab[aria-selected="true"], .fw-dock-more.is-active > .fw-dock-tab { border: 1px solid var(--line-3); background: var(--surface-raised); color: var(--text-primary); font-weight: 400; }
 .fw-dock .fw-dock-ask { block-size: 26px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--surface-1); color: var(--text-primary); font-size: var(--fs-12); }

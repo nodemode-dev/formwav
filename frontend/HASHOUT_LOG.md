@@ -98,6 +98,7 @@ frontend/
 
 ## Table of contents
 
+- [A cut-off menu shows that more rows lie below (v2.32.0)](#menu-more-hint)
 - [Menus at most three quarters of the window, inside it (v2.32.0)](#menu-cap)
 - [Preferences > About, the third-party notices](#prefs-about-notices)
 - [Plug-in names untranslated, dialogs centred (v2.26.3)](#qa-fixes-2-26-3)
@@ -193,6 +194,23 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## ui/file-menu.ts, styles/form-family.css, styles/canvas.css, styles/editor-family.css · a cut-off menu shows that more rows lie below (v2.32.0) {#menu-more-hint}
+
+- refers-to: ui/file-menu.ts :: `mountMenu` > `rows`, `pill`, `showMore`, `adopt`, the two observers, `setOpen`, the window's `resize`; styles/form-family.css :: `@property --fw-menu-more`, `.fw-menu-pop:not([hidden])`, `.fw-menu-list`, `.fw-menu-more`, `.fw-has-more`, `.fw-no-fade`; styles/canvas.css :: `.fw-topbar .fw-menu-pop`; styles/editor-family.css :: `.fw-dock-more > .fw-menu-pop`
+- kind: feature
+- logged: v2.32.0 · 2026-11-30
+
+FormVis 2.8.4's more-below hint (FORM-MENU-OVERLAP-FIX guide 1.2.0, rules 7 and 8, section 3a, the note for flat menus placed by CSS). Scrollbars are hidden everywhere (tokens.css), so a capped menu gave no sign that rows were left. The menus are glass, so the fade cannot be a gradient over the rows or a mask on the card: `mountMenu` moves the rows once into a scroller, `.fw-menu-list` (role none), and adds the pill, `.fw-menu-more` (aria-hidden, not clickable), after it. The card (`.fw-menu-pop`) keeps its glass, padding, inline `max-height` and `role="menu"`, turns into a column that does not scroll, and the list, a grid with the card's own gap, scrolls with the mask on it. While rows remain under the bottom edge the card has `fw-has-more`: the list's bottom rows fade into the glass (opaque to 100% less min(88px, 40%), clear from 100% less min(22px, 10%)) and the 56 by 12 px pill (glass border and background, a down chevron in `currentColor`) sits 6 px above the card's bottom; both leave in 160 ms at the last row and come back in 490 ms (the entered state's duration runs). `showMore(true)` runs while the card is still `visibility: hidden` when it opens, with `fw-no-fade` on for one style read, so a long menu paints with the hint already shown and never fades it in. It runs again on the list's scroll, on a resize while open, and when rows land or are hidden or shown inside the list while it is open (an observer on the list). With the hint on, `scroll-padding-block-end` keeps the row focused by the arrow keys out of the fade. Reduced motion (the media query, and the app's own `body.animations-disabled` in tokens.css) shows and hides it without the fade.
+
+Many modules write rows into a menu after it is mounted (toolbar.ts and editing.ts append, prefs.ts and room.ts prepend, theme-menu.ts and note-events.ts set `innerHTML`, dock.ts appends to More). Rather than point each of them at the list, an observer on the card (`adopt`) moves any node that lands on the card itself into the list, before the next paint: nodes put before the list go to its start, after it to its end, and when the list itself was removed (an `innerHTML` write) its old rows are dropped and the new ones become its rows, as that write meant. Every reader of the menus (native-menu.ts, commands.ts, score.ts, the interface tests) finds rows with descendant queries, which still match; nothing outside this file read the card's children or `scrollTop`. Removed, as the list scrolls now:
+
+```css
+.fw-topbar .fw-menu-pop { inline-size: max-content; min-inline-size: 232px; max-inline-size: 420px; overflow-y: auto; padding: 6px; gap: 1px; }
+.fw-dock-more > .fw-menu-pop { inset-block-start: auto; inset-block-end: calc(100% + 6px); overflow-y: auto; }
+```
+
+(`overflow-y: auto` went from both.)
 
 ## ui/file-menu.ts, styles/canvas.css, styles/editor-family.css · a menu is at most three quarters of the window and ends inside it (v2.32.0) {#menu-cap}
 

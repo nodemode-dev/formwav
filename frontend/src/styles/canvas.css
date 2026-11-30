@@ -91,7 +91,7 @@ body.theme-light { --cv-chip-bg: color-mix(in srgb, var(--bg-secondary) 80%, tra
 }
 
 /* Menus: glyph, label and shortcut each in their own column, the label never squeezed */
-.fw-topbar .fw-menu-pop { inline-size: max-content; min-inline-size: 232px; max-inline-size: 420px; overflow-y: auto; padding: 6px; gap: 1px; }
+.fw-topbar .fw-menu-pop { inline-size: max-content; min-inline-size: 232px; max-inline-size: 420px; padding: 6px; gap: 1px; }
 body:not(:has(.fw-spectral-toggle[aria-pressed="true"])) .fw-needs-spectral { display: none !important; }
 .fw-topbar .fw-menu-pop :is(.fw-ibtn, [role^="menuitem"]) {
   display: grid;
