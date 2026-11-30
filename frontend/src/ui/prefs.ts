@@ -162,8 +162,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       group("Agents") +
       row("Agents", "Connect an AI agent to formwav's MCP server", btn("agents", "Agents…")) +
       group("Devices") +
-      row("Devices on this network", "Pair a phone or tablet as a remote or a microphone; off until you turn it on", btn("devices", "Devices…")),
-    about: aboutMarkup(row, group),
+      row("Devices on this network", "Pair a phone or tablet as a microphone; off until you turn it on", btn("devices", "Devices…")),
   };
   dialog.innerHTML = `<div class="fw-prefs-head"><span class="fw-prefs-headicon">${fvIcon("settings", 16)}</span><h2 class="fw-prefs-title">Preferences</h2><button type="button" class="fw-prefs-x" data-prefs-act="done" aria-label="Close" title="Close">${fvIcon("close", 16)}</button></div>
 <div class="fw-prefs-pane">${SECTIONS.map(([id, label, ic], i) => `<section class="fw-prefs-sec${i ? "" : " is-current"}" data-prefs-sec="${id}" role="tabpanel"><button type="button" class="fw-prefs-sechead" data-prefs-fold="${id}" aria-expanded="true"><span class="fw-prefs-secicon">${fvIcon(ic, 16)}</span><span class="fw-prefs-seclabel">${label}</span><span class="fw-prefs-chev">${fvIcon("chevronDown", 16)}</span></button><div class="fw-prefs-secbody" data-prefs-body="${id}">${cards[id]}</div></section>`).join("")}</div>

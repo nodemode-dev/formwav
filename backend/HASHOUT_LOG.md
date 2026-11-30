@@ -179,6 +179,19 @@ Now `services/agent_lookup.py` is FormVis's 1.1.0, copied byte for byte (SHA-256
 - Every public function and the macOS and Linux behaviour are unchanged. formwav had no wrapper of its own duplicating the hardening (`claude_code.shell_wrapped` and `winpty_relay.runnable` call `start_argv`), so nothing else was removed.
 
 tests/test_windows_start.py: 42 tests, the new ones for pnpm and bun shims, mixed runners, a launcher with variables of its own, the program path's characters, `batch_file` and the recorded version and hash. The suite runs `shutil.which` the way Windows does (node.exe for node) through a fixture, since the finder now searches PATH with it. Run on macOS with the platform passed as win32, not on Windows itself.
+## routers/remote.py, core/security.py, core/window_key.py · a paired device reaches pairing and the recording room only (unreleased, after v2.31.1) {#device-capture-only}
+
+- refers-to: app/routers/remote.py :: DEVICE_PATHS, PAIRING_PATHS, admitted, paired; app/core/security.py :: LocalOnly.__call__ (the network branch and its redirect); app/core/window_key.py :: WindowKeyGuard.__call__ (DEVICE_OPEN removed); tests/test_device_reach.py (new); tests/test_remote.py
+- kind: fix
+- logged: unreleased, after v2.31.1
+
+Before: a device paired through Settings > Devices on this network loaded the whole interface from the network listener and reached every route that was not window-only: Nyquist code on media, opening a session file by its path on this machine, overwriting a saved session, the provider and model routes, media, render, cloud and shared editing.
+
+Now, owner decision: a paired device reaches what capturing a recording on it needs and nothing else. `remote.DEVICE_PATHS` holds the same set as the guest link (`GUEST_PATHS`): the pairing page and pairing call, the recording room's page (/room), its status (GET /api/room) and the upload of a take (POST /api/room/take). `remote.admitted` refuses every other method and path through the network listener, and admits no WebSocket there; `WindowKeyGuard` refuses the same before any other rule, so a window key or an agent header sent through the network listener opens nothing more. A paired device that asks for any other page is sent to /room, an unpaired one to /pair as before. Room control (start, stop, placed) was already the desktop's. The desktop window keeps every route.
+
+Not changed: formwav records audio only from a device; there is no screen capture route. Shared editing (routers/share.py, File > Share this session) can no longer be joined from a paired device; its interface strings still describe that and are left for a separate change. The Settings row for devices now offers a microphone only (frontend/HASHOUT_LOG.md {#device-microphone}).
+
+Checked here on macOS: tests/test_device_reach.py, 11 tests, one per route group; 8 of them fail on the code before this change. Two more check requests close to the capture routes (a trailing slash, another method, dot segments, a backslash: refused, or a page sent to /room) and WebSockets from a paired device (closed before they are accepted); both fail on the code before this change.
 
 ## ../src-tauri/src/main.rs, ../src-tauri/Cargo.toml · on Windows and Linux a second launch opens its session in the running window (unreleased, after v2.31.1) {#single-instance}
 

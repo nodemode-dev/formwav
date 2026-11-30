@@ -21,7 +21,6 @@ OPEN = ("/mcp", "/api/window/key")
 SECRET_READS = ("/api/bridge/next", "/api/claude/state", "/api/claude/sessions", "/api/claude/events", "/api/terminal/list")
 TICKETED = ("/api/claude/events",)
 WINDOW_ONLY = ("/api/agents", "/api/bridge", "/api/terminal", "/api/claudecode", "/api/claude","/api/remote", "/api/keys", "/api/settings", "/api/window", "/api/extensions")
-DEVICE_OPEN = ("/api/remote/pair",)
 KEY = secrets.token_urlsafe(32)
 STATE = {"claimed": False, "secondClaim": False}
 TICKETS: dict[str, float] = {}
@@ -91,6 +90,14 @@ class WindowKeyGuard:
             await self.app(scope, receive, send)
             return
         method, path = scope.get("method", "GET"), str(scope.get("path", ""))
+        if scope.get("formwav.remote"):
+            from ..routers import remote
+
+            if (method, path) in remote.DEVICE_PATHS:
+                await self.app(scope, receive, send)
+                return
+            await _refuse(send, REFUSED)
+            return
         secret_read = path.startswith(SECRET_READS)
         if path in OPEN or (method in READS and not secret_read):
             await self.app(scope, receive, send)
@@ -100,9 +107,6 @@ class WindowKeyGuard:
             await self.app(scope, receive, send)
             return
         if method in READS and path.startswith(TICKETED) and spend((parse_qs(scope.get("query_string", b"").decode("latin-1")).get("ticket") or [""])[0]):
-            await self.app(scope, receive, send)
-            return
-        if scope.get("formwav.remote") and (path in DEVICE_OPEN or not (secret_read or _window_only(path))):
             await self.app(scope, receive, send)
             return
         agent = headers.get(AGENT_HEADER, "").strip()

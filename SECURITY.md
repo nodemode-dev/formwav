@@ -30,7 +30,8 @@ something outside it could get in:
   without the person turning that on, or lets another web origin drive them.
 - **The network listener** for phones and other computers (off by default, port
   8978): getting past the pairing code, reusing or forging a device token, or reaching
-  anything it should not expose.
+  anything beyond pairing and the recording room (its page, its status and sending a
+  take). A paired device reaches nothing else; the rest is the desktop window's.
 - **The guest link** (off by default, port 8979): reaching anything beyond pairing and
   the recording room.
 - **The desktop window**: the page calling any desktop command beyond the few it is

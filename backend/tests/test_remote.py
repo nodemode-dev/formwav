@@ -47,7 +47,7 @@ def test_a_fresh_code_pairs_one_device_with_a_strict_cookie(lan):
     reply = lan.post("/api/remote/pair", json={"code": code, "name": "Pixel"})
     cookie = reply.headers["set-cookie"].lower()
     assert reply.status_code == 200 and "formwav_device=" in cookie and "httponly" in cookie and "samesite=strict" in cookie
-    assert lan.get("/api/cloud").status_code == 200
+    assert lan.get("/api/room").status_code == 200
     devices = desk.get("/api/remote").json()["devices"]
     assert [device["name"] for device in devices] == ["Pixel"] and "hash" not in devices[0]
     assert lan.cookies[remote.COOKIE] not in remote._store().read_text()
@@ -81,15 +81,15 @@ def test_removing_a_device_ends_its_access(lan):
     _pair(lan)
     device = desk.get("/api/remote").json()["devices"][0]["id"]
     assert desk.delete(f"/api/remote/devices/{device}").json()["devices"] == []
-    assert lan.get("/api/cloud").status_code == 403
+    assert lan.get("/api/room").status_code == 403
 
 
 def test_a_bearer_token_works_for_clients_without_cookies(lan):
     _pair(lan)
     token = lan.cookies[remote.COOKIE]
     bare = TestClient(remote.Marked(app), base_url="http://192.168.1.20:8978")
-    assert bare.get("/api/cloud", headers={"Authorization": f"Bearer {token}"}).status_code == 200
-    assert bare.get("/api/cloud", headers={"Authorization": "Bearer guessed"}).status_code == 403
+    assert bare.get("/api/room", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+    assert bare.get("/api/room", headers={"Authorization": "Bearer guessed"}).status_code == 403
 
 
 def test_codes_need_the_listener_on_and_loopback_is_unchanged(lan):

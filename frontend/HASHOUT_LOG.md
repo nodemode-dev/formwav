@@ -200,6 +200,11 @@ frontend/
 - logged: unreleased, after v2.31.1
 
 Preferences ends with an About section (the info icon) holding one group, Licences: a row naming the third-party notices and a closed disclosure, Show the licence texts. The first time it opens, the window fetches THIRD-PARTY-NOTICES.txt from the engine (`GET /api/notices`, about 1.7 MB, so not with Preferences) into a text box of fixed 320 px height that scrolls inside itself; the status line above it (Loading the notices…) keeps its place when the text arrives, so nothing moves. A failed fetch says so in that line and is tried again at the next opening. The licence texts are marked `translate="no"`; the section's seven strings are in all 25 languages. Colours, spacing and type come from tokens.
+## ui/prefs.ts, i18n/added/device-microphone (25 files, 1 string each) · the Devices row offers a microphone only (unreleased, after v2.31.1) {#device-microphone}
+
+A device paired in Settings > Devices on this network now reaches pairing and the recording room only (backend/HASHOUT_LOG.md {#device-capture-only}), so it can no longer work as a remote. The Devices row's text is now "Pair a phone or tablet as a microphone; off until you turn it on", with its translation in a new file per language; the old string's entries in `i18n/added/home-prefs` are left as they are. `backend/tests/test_device_reach.py` checks the row's words and that every language has them.
+
+---
 
 ## dock/ (3 files), ui/agents.ts, i18n/*.json · the shared dock is module 2.2.1, and the Settings button's tooltip names Antigravity (unreleased, after v2.28.0) {#family-dock-2-2-1}
 

@@ -10,9 +10,10 @@ second listener must come from a paired device, except the pairing page itself.
 Pairing: the desktop shows a six-digit code that lasts five minutes and works
 once; a phone or browser enters it at http://<address>:<port>/pair; the engine
 answers with a device token in an HttpOnly, SameSite=Strict cookie, so page
-scripts cannot read it and other sites cannot send it. After that the whole app
-loads from the engine as it does on the desktop, so nothing in the interface
-needs to know it is remote. Five wrong codes cancel every live code. Only the
+scripts cannot read it and other sites cannot send it. After that the device
+reaches the recording room and nothing else (DEVICE_PATHS): its page, its status
+and the upload of a take; the rest of the engine stays the desktop window's.
+Five wrong codes cancel every live code. Only the
 desktop can turn the listener on, show codes, or remove devices, and only a
 hash of each token is stored.
 """
@@ -79,6 +80,10 @@ def port() -> int:
 # it admits pairing and the recording room and nothing else, so a guest who comes in from the internet records and
 # sends takes but never reaches the rest of the engine, paired or not.
 GUEST_PATHS = {("GET", "/pair"), ("POST", "/api/remote/pair"), ("GET", "/room"), ("GET", "/api/room"), ("POST", "/api/room/take")}
+# A device paired on the network listener reaches the same set: pairing and capturing a recording where it sits (the
+# recording room's page, its status and the upload of a take). Every other route stays the desktop window's.
+DEVICE_PATHS = frozenset(GUEST_PATHS)
+PAIRING_PATHS = frozenset({("GET", "/pair"), ("POST", "/api/remote/pair")})
 _guest_server = {"server": None}
 
 
@@ -143,11 +148,14 @@ def _token(headers: dict) -> str:
 
 def admitted(scope: dict, headers: dict) -> bool:
     """Whether a request through the network listener may proceed."""
-    path, method = scope.get("path", ""), scope.get("method", "GET")
-    if scope.get("formwav.guest") and (method, path) not in GUEST_PATHS:
+    route = (scope.get("method", "GET"), scope.get("path", ""))
+    if scope.get("type") != "http" or route not in (GUEST_PATHS if scope.get("formwav.guest") else DEVICE_PATHS):
         return False
-    if (method == "GET" and path == "/pair") or (method == "POST" and path == "/api/remote/pair"):
-        return True
+    return route in PAIRING_PATHS or paired(headers)
+
+
+def paired(headers: dict) -> bool:
+    """Whether a request carries the token of a paired device."""
     token = _token(headers)
     return bool(token) and device_for(token) is not None
 
