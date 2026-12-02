@@ -1,0 +1,15 @@
+{
+"Caption ready.": "Keterangan siap.",
+"Cancelled.": "Dibatalkan.",
+"Check": "Periksa",
+"ComfyUI address": "Alamat ComfyUI",
+"ComfyUI workflow": "Alur kerja ComfyUI",
+"Not ready. Missing: {a}": "Belum siap. Kurang: {a}",
+"Open a video first.": "Buka video terlebih dahulu.",
+"Replaced the picture with {a}": "Video diganti dengan {a}",
+"Run a FormBridge workflow on this picture in your own ComfyUI": "Jalankan alur kerja FormBridge pada video ini di ComfyUI Anda sendiri",
+"Run in ComfyUI": "Jalankan di ComfyUI",
+"The ComfyUI run failed.": "Proses di ComfyUI gagal.",
+"Working in ComfyUI: {a}%": "Diproses di ComfyUI: {a}%",
+"{a} (not ready)": "{a} (belum siap)"
+}

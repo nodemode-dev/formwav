@@ -1,0 +1,15 @@
+{
+"Caption ready.": "캡션이 준비되었습니다.",
+"Cancelled.": "취소되었습니다.",
+"Check": "확인",
+"ComfyUI address": "ComfyUI 주소",
+"ComfyUI workflow": "ComfyUI 워크플로",
+"Not ready. Missing: {a}": "준비되지 않았습니다. 누락: {a}",
+"Open a video first.": "먼저 동영상을 여세요.",
+"Replaced the picture with {a}": "동영상을 {a}(으)로 바꿨습니다",
+"Run a FormBridge workflow on this picture in your own ComfyUI": "내 ComfyUI에서 이 동영상에 FormBridge 워크플로 실행",
+"Run in ComfyUI": "ComfyUI에서 실행",
+"The ComfyUI run failed.": "ComfyUI 실행에 실패했습니다.",
+"Working in ComfyUI: {a}%": "ComfyUI에서 작업 중: {a}%",
+"{a} (not ready)": "{a} (준비 안 됨)"
+}

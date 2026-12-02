@@ -1,0 +1,15 @@
+{
+"Caption ready.": "คำบรรยายพร้อมแล้ว",
+"Cancelled.": "ยกเลิกแล้ว",
+"Check": "ตรวจสอบ",
+"ComfyUI address": "ที่อยู่ ComfyUI",
+"ComfyUI workflow": "เวิร์กโฟลว์ ComfyUI",
+"Not ready. Missing: {a}": "ยังไม่พร้อม ขาด: {a}",
+"Open a video first.": "เปิดวิดีโอก่อน",
+"Replaced the picture with {a}": "แทนที่วิดีโอด้วย {a} แล้ว",
+"Run a FormBridge workflow on this picture in your own ComfyUI": "เรียกใช้เวิร์กโฟลว์ FormBridge กับวิดีโอนี้ใน ComfyUI ของคุณเอง",
+"Run in ComfyUI": "เรียกใช้ใน ComfyUI",
+"The ComfyUI run failed.": "การเรียกใช้ใน ComfyUI ล้มเหลว",
+"Working in ComfyUI: {a}%": "กำลังทำงานใน ComfyUI: {a}%",
+"{a} (not ready)": "{a} (ยังไม่พร้อม)"
+}

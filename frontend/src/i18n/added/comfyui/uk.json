@@ -1,0 +1,15 @@
+{
+"Caption ready.": "Підпис готовий.",
+"Cancelled.": "Скасовано.",
+"Check": "Перевірити",
+"ComfyUI address": "Адреса ComfyUI",
+"ComfyUI workflow": "Робочий процес ComfyUI",
+"Not ready. Missing: {a}": "Не готово. Бракує: {a}",
+"Open a video first.": "Спочатку відкрийте відео.",
+"Replaced the picture with {a}": "Відео замінено на {a}",
+"Run a FormBridge workflow on this picture in your own ComfyUI": "Запустити робочий процес FormBridge для цього відео у власному ComfyUI",
+"Run in ComfyUI": "Запустити в ComfyUI",
+"The ComfyUI run failed.": "Запуск у ComfyUI не вдався.",
+"Working in ComfyUI: {a}%": "Виконується в ComfyUI: {a}%",
+"{a} (not ready)": "{a} (не готово)"
+}

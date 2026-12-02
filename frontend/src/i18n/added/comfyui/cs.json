@@ -1,0 +1,15 @@
+{
+"Caption ready.": "Popisek je připraven.",
+"Cancelled.": "Zrušeno.",
+"Check": "Ověřit",
+"ComfyUI address": "Adresa ComfyUI",
+"ComfyUI workflow": "Pracovní postup ComfyUI",
+"Not ready. Missing: {a}": "Není připraveno. Chybí: {a}",
+"Open a video first.": "Nejprve otevřete video.",
+"Replaced the picture with {a}": "Video nahrazeno souborem {a}",
+"Run a FormBridge workflow on this picture in your own ComfyUI": "Spustit pracovní postup FormBridge na tomto videu ve vlastním ComfyUI",
+"Run in ComfyUI": "Spustit v ComfyUI",
+"The ComfyUI run failed.": "Běh v ComfyUI selhal.",
+"Working in ComfyUI: {a}%": "Probíhá v ComfyUI: {a} %",
+"{a} (not ready)": "{a} (nepřipraveno)"
+}

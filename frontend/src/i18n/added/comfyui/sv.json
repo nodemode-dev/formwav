@@ -1,0 +1,15 @@
+{
+"Caption ready.": "Bildtext klar.",
+"Cancelled.": "Avbrutet.",
+"Check": "Kontrollera",
+"ComfyUI address": "ComfyUI-adress",
+"ComfyUI workflow": "ComfyUI-arbetsflöde",
+"Not ready. Missing: {a}": "Inte klar. Saknas: {a}",
+"Open a video first.": "Öppna en video först.",
+"Replaced the picture with {a}": "Videon ersattes med {a}",
+"Run a FormBridge workflow on this picture in your own ComfyUI": "Kör ett FormBridge-arbetsflöde på den här videon i din egen ComfyUI",
+"Run in ComfyUI": "Kör i ComfyUI",
+"The ComfyUI run failed.": "Körningen i ComfyUI misslyckades.",
+"Working in ComfyUI: {a}%": "Arbetar i ComfyUI: {a} %",
+"{a} (not ready)": "{a} (inte klar)"
+}

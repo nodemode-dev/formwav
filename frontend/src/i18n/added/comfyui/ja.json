@@ -1,0 +1,15 @@
+{
+"Caption ready.": "キャプションの準備ができました。",
+"Cancelled.": "キャンセルしました。",
+"Check": "確認",
+"ComfyUI address": "ComfyUI のアドレス",
+"ComfyUI workflow": "ComfyUI のワークフロー",
+"Not ready. Missing: {a}": "準備ができていません。不足: {a}",
+"Open a video first.": "先に動画を開いてください。",
+"Replaced the picture with {a}": "動画を {a} に置き換えました",
+"Run a FormBridge workflow on this picture in your own ComfyUI": "自分の ComfyUI でこの動画に FormBridge のワークフローを実行",
+"Run in ComfyUI": "ComfyUI で実行",
+"The ComfyUI run failed.": "ComfyUI での実行に失敗しました。",
+"Working in ComfyUI: {a}%": "ComfyUI で処理中: {a}%",
+"{a} (not ready)": "{a}（準備未完了）"
+}

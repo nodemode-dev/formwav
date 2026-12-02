@@ -1,0 +1,15 @@
+{
+"Caption ready.": "Légende prête.",
+"Cancelled.": "Annulé.",
+"Check": "Vérifier",
+"ComfyUI address": "Adresse de ComfyUI",
+"ComfyUI workflow": "Flux de travail ComfyUI",
+"Not ready. Missing: {a}": "Pas prêt. Il manque : {a}",
+"Open a video first.": "Ouvrez d'abord une vidéo.",
+"Replaced the picture with {a}": "Vidéo remplacée par {a}",
+"Run a FormBridge workflow on this picture in your own ComfyUI": "Exécuter un flux de travail FormBridge sur cette vidéo dans votre propre ComfyUI",
+"Run in ComfyUI": "Exécuter dans ComfyUI",
+"The ComfyUI run failed.": "L'exécution dans ComfyUI a échoué.",
+"Working in ComfyUI: {a}%": "Traitement dans ComfyUI : {a} %",
+"{a} (not ready)": "{a} (pas prêt)"
+}

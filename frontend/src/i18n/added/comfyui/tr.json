@@ -1,0 +1,15 @@
+{
+"Caption ready.": "Açıklama hazır.",
+"Cancelled.": "İptal edildi.",
+"Check": "Denetle",
+"ComfyUI address": "ComfyUI adresi",
+"ComfyUI workflow": "ComfyUI iş akışı",
+"Not ready. Missing: {a}": "Hazır değil. Eksik: {a}",
+"Open a video first.": "Önce bir video açın.",
+"Replaced the picture with {a}": "Video {a} ile değiştirildi",
+"Run a FormBridge workflow on this picture in your own ComfyUI": "Bu videoda kendi ComfyUI'nizde bir FormBridge iş akışı çalıştırın",
+"Run in ComfyUI": "ComfyUI'de çalıştır",
+"The ComfyUI run failed.": "ComfyUI'deki çalıştırma başarısız oldu.",
+"Working in ComfyUI: {a}%": "ComfyUI'de çalışıyor: %{a}",
+"{a} (not ready)": "{a} (hazır değil)"
+}
