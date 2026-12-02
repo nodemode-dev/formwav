@@ -1,0 +1,15 @@
+{
+"Caption ready.": "A felirat elkészült.",
+"Cancelled.": "Megszakítva.",
+"Check": "Ellenőrzés",
+"ComfyUI address": "ComfyUI-cím",
+"ComfyUI workflow": "ComfyUI-munkafolyamat",
+"Not ready. Missing: {a}": "Nem kész. Hiányzik: {a}",
+"Open a video first.": "Előbb nyisson meg egy videót.",
+"Replaced the picture with {a}": "A videó lecserélve erre: {a}",
+"Run a FormBridge workflow on this picture in your own ComfyUI": "FormBridge-munkafolyamat futtatása ezen a videón a saját ComfyUI-ban",
+"Run in ComfyUI": "Futtatás a ComfyUI-ban",
+"The ComfyUI run failed.": "A ComfyUI-futtatás sikertelen.",
+"Working in ComfyUI: {a}%": "Folyamatban a ComfyUI-ban: {a}%",
+"{a} (not ready)": "{a} (nem kész)"
+}

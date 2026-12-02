@@ -1,0 +1,15 @@
+{
+"Caption ready.": "Kuvateksti valmis.",
+"Cancelled.": "Peruttu.",
+"Check": "Tarkista",
+"ComfyUI address": "ComfyUI-osoite",
+"ComfyUI workflow": "ComfyUI-työnkulku",
+"Not ready. Missing: {a}": "Ei valmis. Puuttuu: {a}",
+"Open a video first.": "Avaa ensin video.",
+"Replaced the picture with {a}": "Video korvattu tiedostolla {a}",
+"Run a FormBridge workflow on this picture in your own ComfyUI": "Suorita FormBridge-työnkulku tälle videolle omassa ComfyUI:ssasi",
+"Run in ComfyUI": "Suorita ComfyUI:ssa",
+"The ComfyUI run failed.": "Suoritus ComfyUI:ssa epäonnistui.",
+"Working in ComfyUI: {a}%": "Käynnissä ComfyUI:ssa: {a} %",
+"{a} (not ready)": "{a} (ei valmis)"
+}

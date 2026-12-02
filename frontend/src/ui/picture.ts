@@ -2,6 +2,7 @@ import type { Engine, MediaRef, SessionDoc, TransportState } from "../engine";
 import type { Command } from "../engine/document";
 import { setText } from "../vendor/nodemode/dom-stable";
 import { formatClock, parseTimecodeSeconds, timecodeRate } from "./shell";
+import { mountPictureComfy } from "./picture-comfyui";
 
 /**
  * PT-26: picture for sound to picture. A Picture toggle in the tool tray's View group opens a panel that shows a local
@@ -26,6 +27,7 @@ export function mountPicture(host: HTMLElement, engine: Engine): void {
   panel.hidden = true;
   panel.innerHTML = `<div class="fw-picture-bar"><label class="fw-ibtn">Open video<input type="file" accept="video/*,.mov,.mxf" data-picture-file hidden></label><span class="fw-picture-name" data-picture-name translate="no">No video</span></div><div class="fw-picture-bar" data-picture-controls data-off><label class="fw-q-field">Starts at <input type="text" size="11" data-picture-start aria-label="Picture start timecode" translate="no"></label><button type="button" class="fw-ibtn" data-picture-here title="Put the picture's first frame at the playhead">At playhead</button><label class="fw-q-field"><input type="checkbox" data-picture-burn> Timecode burn-in</label><button type="button" class="fw-ibtn" data-picture-remove title="Take the picture out of the session (its sound stays)">Remove</button></div><div class="fw-picture-frame"><video class="fw-picture-video" muted playsinline preload="auto"></video><div class="fw-picture-tc" data-picture-tc translate="no" hidden></div></div>`;
   host.append(panel);
+  mountPictureComfy(panel, engine);
   const video = panel.querySelector("video") as HTMLVideoElement;
   const file = panel.querySelector<HTMLInputElement>("[data-picture-file]");
   const name = panel.querySelector<HTMLElement>("[data-picture-name]");

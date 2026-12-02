@@ -1,0 +1,15 @@
+{
+"Caption ready.": "Didascalia pronta.",
+"Cancelled.": "Annullato.",
+"Check": "Verifica",
+"ComfyUI address": "Indirizzo di ComfyUI",
+"ComfyUI workflow": "Workflow di ComfyUI",
+"Not ready. Missing: {a}": "Non pronto. Mancano: {a}",
+"Open a video first.": "Apri prima un video.",
+"Replaced the picture with {a}": "Video sostituito con {a}",
+"Run a FormBridge workflow on this picture in your own ComfyUI": "Esegui un workflow FormBridge su questo video nel tuo ComfyUI",
+"Run in ComfyUI": "Esegui in ComfyUI",
+"The ComfyUI run failed.": "L'esecuzione in ComfyUI non è riuscita.",
+"Working in ComfyUI: {a}%": "In corso in ComfyUI: {a}%",
+"{a} (not ready)": "{a} (non pronto)"
+}

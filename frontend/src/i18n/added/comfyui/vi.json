@@ -1,0 +1,15 @@
+{
+"Caption ready.": "Chú thích đã sẵn sàng.",
+"Cancelled.": "Đã hủy.",
+"Check": "Kiểm tra",
+"ComfyUI address": "Địa chỉ ComfyUI",
+"ComfyUI workflow": "Quy trình ComfyUI",
+"Not ready. Missing: {a}": "Chưa sẵn sàng. Thiếu: {a}",
+"Open a video first.": "Hãy mở một video trước.",
+"Replaced the picture with {a}": "Đã thay video bằng {a}",
+"Run a FormBridge workflow on this picture in your own ComfyUI": "Chạy một quy trình FormBridge trên video này trong ComfyUI của riêng bạn",
+"Run in ComfyUI": "Chạy trong ComfyUI",
+"The ComfyUI run failed.": "Lần chạy trong ComfyUI không thành công.",
+"Working in ComfyUI: {a}%": "Đang xử lý trong ComfyUI: {a}%",
+"{a} (not ready)": "{a} (chưa sẵn sàng)"
+}

@@ -1,0 +1,15 @@
+{
+"Caption ready.": "Bijschrift klaar.",
+"Cancelled.": "Geannuleerd.",
+"Check": "Controleren",
+"ComfyUI address": "ComfyUI-adres",
+"ComfyUI workflow": "ComfyUI-workflow",
+"Not ready. Missing: {a}": "Niet klaar. Ontbreekt: {a}",
+"Open a video first.": "Open eerst een video.",
+"Replaced the picture with {a}": "Video vervangen door {a}",
+"Run a FormBridge workflow on this picture in your own ComfyUI": "Een FormBridge-workflow op deze video uitvoeren in je eigen ComfyUI",
+"Run in ComfyUI": "Uitvoeren in ComfyUI",
+"The ComfyUI run failed.": "Het uitvoeren in ComfyUI is mislukt.",
+"Working in ComfyUI: {a}%": "Bezig in ComfyUI: {a}%",
+"{a} (not ready)": "{a} (niet klaar)"
+}

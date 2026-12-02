@@ -1,0 +1,15 @@
+{
+"Caption ready.": "Descripción lista.",
+"Cancelled.": "Cancelado.",
+"Check": "Comprobar",
+"ComfyUI address": "Dirección de ComfyUI",
+"ComfyUI workflow": "Flujo de trabajo de ComfyUI",
+"Not ready. Missing: {a}": "No está listo. Falta: {a}",
+"Open a video first.": "Primero abre un vídeo.",
+"Replaced the picture with {a}": "Se ha sustituido el vídeo por {a}",
+"Run a FormBridge workflow on this picture in your own ComfyUI": "Ejecutar un flujo de trabajo de FormBridge en este vídeo en tu propio ComfyUI",
+"Run in ComfyUI": "Ejecutar en ComfyUI",
+"The ComfyUI run failed.": "La ejecución en ComfyUI ha fallado.",
+"Working in ComfyUI: {a}%": "Procesando en ComfyUI: {a} %",
+"{a} (not ready)": "{a} (no está listo)"
+}

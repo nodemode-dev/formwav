@@ -352,6 +352,11 @@ body:not(.theme-light) .fw-mark-light, body.theme-light .fw-mark-dark { display:
 .fw-picture-name { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fw-picture-video { display: block; inline-size: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: var(--bg-primary); }
 .fw-picture-bar[data-off] { visibility: hidden; }
+.fw-picture-comfy { margin-block-start: var(--space-2); padding-block-start: var(--space-2); border-block-start: 1px solid var(--border-color); }
+.fw-picture-comfy select { min-inline-size: 0; flex: 1 1 auto; }
+.fw-picture-comfy [hidden] { display: none; }
+.fw-picture-comfy-note { margin: 0; min-block-size: 2lh; color: var(--text-muted); overflow-wrap: anywhere; }
+.fw-picture-comfy-caption { display: block; inline-size: 100%; box-sizing: border-box; resize: vertical; }
 /* PLAN_v13 S15: the timecode burnt in over the picture, and the picture lane under the ruler */
 .fw-picture-frame { position: relative; }
 .fw-picture-tc {

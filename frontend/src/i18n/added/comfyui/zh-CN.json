@@ -1,0 +1,15 @@
+{
+"Caption ready.": "描述已就绪。",
+"Cancelled.": "已取消。",
+"Check": "检查",
+"ComfyUI address": "ComfyUI 地址",
+"ComfyUI workflow": "ComfyUI 工作流",
+"Not ready. Missing: {a}": "未就绪。缺少：{a}",
+"Open a video first.": "请先打开一个视频。",
+"Replaced the picture with {a}": "已将视频替换为 {a}",
+"Run a FormBridge workflow on this picture in your own ComfyUI": "在你自己的 ComfyUI 中对此视频运行 FormBridge 工作流",
+"Run in ComfyUI": "在 ComfyUI 中运行",
+"The ComfyUI run failed.": "ComfyUI 运行失败。",
+"Working in ComfyUI: {a}%": "正在 ComfyUI 中处理：{a}%",
+"{a} (not ready)": "{a}（未就绪）"
+}
