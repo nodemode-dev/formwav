@@ -1053,7 +1053,7 @@ dependencies = [
 
 [[package]]
 name = "formwav-desktop"
-version = "2.32.0"
+version = "2.33.0"
 dependencies = [
  "objc2",
  "objc2-app-kit",
