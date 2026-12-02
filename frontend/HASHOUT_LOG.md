@@ -98,6 +98,7 @@ frontend/
 
 ## Table of contents
 
+- [The picture panel runs a ComfyUI workflow on the picture (v2.33.0)](#picture-comfyui)
 - [A cut-off menu shows that more rows lie below (v2.32.0)](#menu-more-hint)
 - [Menus at most three quarters of the window, inside it (v2.32.0)](#menu-cap)
 - [Preferences > About, the third-party notices](#prefs-about-notices)
@@ -194,6 +195,20 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## ui/picture-comfyui.ts, ui/picture.ts, styles/shell.css, i18n/added/comfyui (25 files) · the picture panel runs a ComfyUI workflow on the picture (v2.33.0) {#picture-comfyui}
+
+- refers-to: ui/picture-comfyui.ts :: `mountPictureComfy` > `call`, `refresh`, `options`, `check`, `follow`, `start`, the IntersectionObserver; ui/picture.ts :: `mountPicture` (the mount after `host.append(panel)`); styles/shell.css :: `.fw-picture-comfy`, `.fw-picture-comfy select`, `.fw-picture-comfy [hidden]`, `.fw-picture-comfy-note`, `.fw-picture-comfy-caption`
+- kind: feature
+- logged: v2.33.0 · 2026-12-01
+
+Below the video, the picture panel gains a row built once: the ComfyUI address with Check, a workflow select with Run in ComfyUI and Cancel, a Prompt field shown only for a workflow with a text slot, a note line, and a read-only caption box shown once a caption comes back.
+
+- Check saves the address, asks the handshake, and fills the select with the workflows the picture can fill (the engine's `fits`), each marked "(not ready)" until ComfyUI has its models. Options are reconciled by value, never rebuilt. The first time the panel is seen (an IntersectionObserver), it checks once by itself.
+- The note says what is in the way: no picture ("Open a video first."), what is missing and where it goes, or the workflow's description; while running, the progress. It reserves two lines (`min-block-size: 2lh`), so a longer message does not move the video.
+- Run sends the workflow, the picture's id, the playhead's time within the picture, and the prompt when given, then polls the run every 700 ms. A picture result is placed at the current picture's start with its burn-in setting, as one `batch` of one `set-picture` labelled "Replaced the picture with ...", so Undo brings the old picture back. A caption fills the caption box.
+- Strings: thirteen new ones in `i18n/added/comfyui` for the 25 languages (Cancel and Prompt were already translated), with "picture" rendered as each language already renders it (Video, vidéo, 视频); "ComfyUI" is a name and stays, and the address field is `translate="no"`.
+- Seen: `npm run build` (tsc, then vite) passes. The panel was not opened in a window, so its layout and the throttled no-flicker check are still to do.
 
 ## ui/file-menu.ts, styles/form-family.css, styles/canvas.css, styles/editor-family.css · a cut-off menu shows that more rows lie below (v2.32.0) {#menu-more-hint}
 

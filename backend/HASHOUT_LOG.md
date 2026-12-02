@@ -66,6 +66,7 @@ backend/
 
 ## Table of contents
 
+- [ComfyUI through the FormBridge pack, for the session's picture (v2.33.0)](#formbridge)
 - [THIRD-PARTY-NOTICES.txt: the full licence texts of what ships](#third-party-notices)
 - [The shared finder 1.1.0](#agent-lookup-1-1-0)
 - [QA fixes: cloud names, short tempo, Vamp absent (v2.26.3)](#qa-fixes-2-26-3)
@@ -141,6 +142,23 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## services/formbridge.py, routers/formbridge.py, main.py · ComfyUI through the FormBridge pack, for the session's picture (v2.33.0) {#formbridge}
+
+- refers-to: services/formbridge.py :: `normalize_base`, `settings`, `save`, `call`, `handshake`, `_fits`, `workflows`, `_frame`, `_upload`, `_download`, `_join`, `_land`, `_work`, `start`, `status`, `cancel`; routers/formbridge.py (seven routes under /api/formbridge); main.py (the import and the mount)
+- kind: feature
+- logged: v2.33.0 · 2026-12-01
+
+Before: the Comfy-FormBridge-Suite README named formwav as one of its apps, and formwav had no client. The pack runs in the person's own ComfyUI and answers contract 1 under `/formbridge/v1`; this client is written from that contract.
+
+Now the session's picture can be sent to that ComfyUI and a pack workflow run on it. A movie slot (`movie`, `video`, `media`) gets the picture's own movie (not its proxy); a picture slot (`image`) gets the frame at the playhead, cut by ffmpeg at the time the window sends. A result of kind `frames` (not the `layer` or `preview` outputs) is joined by ffmpeg into H.264, CRF 12, at the output's fps (else the picture's, else 24), and kept through `picture.import_picture`, so it is stored once under its SHA-256 like any opened movie; a `movie` result is kept as it is. A `text` result is the caption. The window makes the new picture the session's with one set-picture.
+
+- Which workflows: `_fits` keeps those whose required slots are picture, movie or text slots, not a mask, and that give frames, a movie or text back. The others are named with what they also need; `POST /api/formbridge/runs` refuses them with 400. A single still result is not taken, since it cannot stand in for the session's movie.
+- Any address: a ComfyUI server is often another machine with the graphics card, so any http or https host and port is taken, with a path prefix, and a user, password, query or fragment is refused (422). `trust_env=False`, no redirect, and only the pack's routes are called. Every call carries `X-FormBridge-Contract: 1` and `X-FormBridge-Client: formwav/<VERSION>`. The address is kept in `formbridge.json` in the data folder.
+- Runs: the engine has no job system, so a run is a thread with a record in memory (`sending`, `queued`, `running`, `landing`, then `done`, `failed` or `cancelled`, with `progress` from 0.1 to 0.85 from the pack's own, and `result` or `error`). The window polls `GET /api/formbridge/runs/{id}`; Cancel sets the run's event and the thread asks the pack to cancel its job. The 20 newest finished runs are kept. Uploaded inputs are deleted on the server when the run ends, whatever the outcome, and the working folder under the data folder goes too.
+- Nothing is downloaded but the run's own results from the person's server, so no NOTICE or LICENSES.md line: no model, binary or data file is fetched by formwav.
+- Seen: against ComfyUI 0.46.0 on CPU with the pack, the handshake; the workflows, seven of which the picture can fill (two ready, the rest waiting for models); `video.clean` named as needing a mask; the self test and the matte self test on a 9-frame, 24 fps picture, each back as a picture of 128 by 96 at 24 fps, 0.375 s, its movie served by `/api/pictures/{id}/movie`; a frame cut at 0.2 s (128 by 96); a mask workflow refused with 400, an unknown picture with 404, an ftp address with 422. The picture had to be stored by hand for this check because `POST /api/pictures` also imports the movie's sound, which needs the audio core, and the core was not built here.
+- Not done: no MCP tool; a mask, points, keyframes or a size are not sent; no sign-in for a ComfyUI behind a proxy.
 
 ## ../scripts/notices.py, routers/health.py, desktop_entry.py, the build scripts, ../src-tauri/tauri.conf.json · THIRD-PARTY-NOTICES.txt holds the full licence text of everything the app ships (unreleased, after v2.31.1) {#third-party-notices}
 
