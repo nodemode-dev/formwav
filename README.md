@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="https://formwav.formai.studio/"><b>Download FormWav on formai.studio</b></a> ·
+  <a href="https://formwav.formai.tools/"><b>Download FormWav on formai.tools</b></a> ·
   <a href="#run-it-from-source">Run it from source</a>
 </p>
 
@@ -146,13 +146,13 @@ formwav loads extensions made to the Form Extension Contract: installed through 
 
 | Platform | Download | Release |
 |---|---|---|
-| macOS | [Download FormWav for macOS](https://formai.studio/get/formwav/macos) | [FormWav releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formwav-v&expanded=true) |
-| Windows | [Download FormWav for Windows](https://formai.studio/get/formwav/windows) | [FormWav releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formwav-v&expanded=true) |
-| Linux | [Download FormWav for Linux](https://formai.studio/get/formwav/linux) | [FormWav releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formwav-v&expanded=true) |
+| macOS | [Download FormWav for macOS](https://formai.tools/get/formwav/macos) | [FormWav releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formwav-v&expanded=true) |
+| Windows | [Download FormWav for Windows](https://formai.tools/get/formwav/windows) | [FormWav releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formwav-v&expanded=true) |
+| Linux | [Download FormWav for Linux](https://formai.tools/get/formwav/linux) | [FormWav releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formwav-v&expanded=true) |
 
 All FormWav builds are compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler); this repo holds the source.
 
-**Updates come through FormPortal.** FormWav does not update itself: install [FormPortal](https://formai.studio/formportal/) and it keeps FormWav up to date, or download the new version from the links above.
+**Updates come through FormPortal.** FormWav does not update itself: install [FormPortal](https://formai.tools/formportal/) and it keeps FormWav up to date, or download the new version from the links above.
 
 **ffmpeg.** The downloaded app uses an ffmpeg on your PATH when there is one; when there is none, it downloads its own LGPL build on first run (see [`NOTICE`](NOTICE)).
 
