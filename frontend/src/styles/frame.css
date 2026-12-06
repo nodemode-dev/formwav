@@ -488,7 +488,7 @@
   display: grid;
   overflow: clip;
   grid-template-columns: minmax(0, 1fr) 30px;
-  grid-template-areas: "name knob" "kind knob" "fader meter" "db db" "buttons route";
+  grid-template-areas: "name knob" "kind phase" "fader meter" "db db" "buttons route";
   align-items: center;
   row-gap: 4px;
   column-gap: 8px;
@@ -500,15 +500,17 @@
   background: var(--surface-2);
 }
 .fw-dock .fw-strip-name { grid-area: name; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-12); font-weight: 700; }
-.fw-dock .fw-strip-kind { grid-area: kind; font-size: var(--fs-11); color: var(--text-muted); }
+.fw-dock .fw-strip-kind { grid-area: kind; min-inline-size: 0; padding-inline-end: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-11); color: var(--text-muted); }
 .fw-dock .fw-strip .fw-knob { grid-area: knob; justify-self: end; }
+.fw-dock .fw-strip .fw-knob svg { inline-size: 30px; block-size: 30px; }
 .fw-dock .fw-strip-fader { grid-area: fader; inline-size: 84px; justify-self: center; }
 .fw-dock .fw-strip-meter { grid-area: meter; justify-self: center; align-self: center; display: flex; flex-direction: column; gap: 3px; inline-size: 84px; max-inline-size: none; transform: rotate(-90deg); }
 .fw-dock .fw-strip-meter > .fw-out-track:not([hidden]) { inline-size: 84px; block-size: 5px; }
 .fw-dock .fw-strip-db { grid-area: db; text-align: center; font-family: var(--font-mono); font-size: var(--fs-11); color: var(--text-primary); }
 .fw-dock .fw-strip-buttons { grid-area: buttons; display: flex; gap: 4px; }
+.fw-dock .fw-strip-buttons[hidden] { display: none; }
 .fw-dock .fw-strip-buttons button { inline-size: 26px; block-size: 22px; font-size: var(--fs-11); font-weight: 700; }
-.fw-dock .fw-strip-phase { grid-area: kind; justify-self: end; margin-inline-end: 14px; inline-size: 20px; block-size: 18px; padding: 0; border: 1px solid var(--border-light); border-radius: 5px; background: var(--bg-tertiary); color: var(--text-secondary); font-size: var(--fs-11); font-weight: 700; line-height: 1; }
+.fw-dock .fw-strip-phase { grid-area: phase; justify-self: center; inline-size: 20px; block-size: 18px; padding: 0; border: 1px solid var(--border-light); border-radius: 5px; background: var(--bg-tertiary); color: var(--text-secondary); font-size: var(--fs-11); font-weight: 700; line-height: 1; }
 .fw-dock .fw-strip-phase[hidden] { display: none; }
 .fw-dock .fw-strip-phase[aria-pressed="true"] { border-color: var(--accent-color); background: var(--accent-color); color: var(--bg-primary); }
 .fw-dock .fw-strip-lufs { grid-row: 5; grid-column: 1 / -1; block-size: 22px; line-height: 22px; text-align: center; font-family: var(--font-mono); font-size: var(--fs-11); color: var(--text-secondary); white-space: nowrap; }
