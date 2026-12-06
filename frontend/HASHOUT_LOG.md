@@ -3653,3 +3653,53 @@ The dock's context line gained the new clip's track name after the answer, and t
 - logged: v2.33.1 · 2026-12-06
 
 Two causes, both CSS. First, `.fw-dock .fw-strip-buttons { display: flex }` (0,2,0) outranked `.fw-strip [hidden] { display: none }` (0,1,1) in shell.css, so the Master strip, whose buttons are `hidden`, showed its Mute button, and that button sits on grid row 5, the row `.fw-strip-lufs` takes on the Master: "M" was drawn over "-13.9 LUFS I". The phase and LUFS rules already had their own `[hidden]` partners; the buttons now do too. Second, the pan knob's svg kept `.fw-knob svg`'s 48 px inside the strip's 30 px knob column, so it spilled 18 px left across the kind row; the polarity button sat in the kind cell with a 14 px end margin to clear that spill, which only worked in the 124 px strip with narrow fonts. canvas.css narrows the strip to 112 px, so on Linux fonts the knob, Ø and "Track" overlapped ("T Ø :"). Now the knob is 30 px, its column's width, on the first row only; Ø has its own cell, `phase`, under the knob; the kind label ellipsizes and keeps 12 px at its end for the clip light (`.fw-dock .fw-strip-clip`, still in the kind cell). Removed: `grid-template-areas: "name knob" "kind knob" ...` and, from the phase rule, `grid-area: kind; justify-self: end; margin-inline-end: 14px;`. CSS only, nothing in the strip's DOM is written differently.
+
+<a id="mixer-layouts"></a>
+## ui/mixer.ts, ui/mixer-prefs.ts, styles/mixer.css · five mixer layouts, the channel inspector on the right, channel chips (issue #35)
+
+- refers-to: ui/mixer.ts :: `stripNode`, `inspectorNode`, `addOptions`, `fxName`, `fxRow`, `panText`, `showFor`, `updateInspector`, `mountMixer` (body, nav, chips, `paintView`, `reveal`, `fxOf`, `setFx`, `select`); ui/mixer-prefs.ts :: `MIXER_LAYOUTS`, `mixerLayout`, `setMixerLayout`, `onMixerLayout`; styles/mixer.css (new); main.ts (its import)
+- kind: feature
+- logged: v2.34.0 · 2026-12-06
+
+The owner's #35 follow-up: 2.33.1 kept the old strip and stopped its parts overlapping, but the strip was still too small to use. The mixer was redesigned on the design canvas (four rounds) and the owner picked five layouts, kept as `formwav.mixerLayout`: `strips` (round 3 A: strips, the inspector beside them with knobs, routing, sends, automation, then inserts), `strips-tabs` (B: the inspector's sections as tabs), `strips-wide` (C: a 560 px inspector in two columns), `rows` (round 4 Rows 1: a channel a row, the fader across) and `rows-trim` (Rows 5: pan and trim knobs on each row, the tabbed inspector). The panel carries `data-layout`; one strip markup serves all five and mixer.css places it, so a layout change moves nothing in the DOM.
+
+The strip: name (two lines at most, the channel colour as a 12 px dot; no colour bar along the top, which the owner asked to drop), kind, clip light; a 72 px pan knob with its label and value (C, L 40, R 75); a trim knob only `rows-trim` shows; the fader with a dB scale of +12, 0, -12, -24, -36, -48, -60 placed at their true places on the fader's linear -60..+12 travel (the design's bunched taper is not how the fader moves, so its scale would have lied), a 44 by 28 px cap, the meter beside it; the dB readout; six 40 px buttons in a 3 by 2 grid at the foot. Only controls formwav has: a track has M, S (Alt solo alone, Cmd or Ctrl solo safe), Rec (arm.ts: a click arms it alone, Shift adds it), In (inputs.ts per-track monitoring), polarity and the automation mode (the `.fw-strip-auto` select, styled as a button, still the one `modeOf` reads); a bus has M and Byp (all its inserts bypassed or all back on, set-bus-fx); a VCA has M; the Master has Byp (set-master-fx) and its loudness. Mono, dim, width and a master mute are in the designs but not in formwav, so they are left out rather than drawn dead. Every strip is the same height (the knob cell kept, invisible, where a channel has no pan).
+
+The vertical meter: `.fw-strip-meter-box` is a size container and the meter inside is rotated -90 degrees at 100cqh by 100cqw, so the meter code (scaleX on each bar, translateX on the hold) is unchanged. The vertical fader's track is the input's full width with an 8 px stripe drawn by a gradient across `--fw-fader-across`, so the cap centres on it in both writing modes (a margin on the thumb is ignored on a vertical range in Chromium).
+
+The inspector (`aside.fw-mixer-inspector`) shows the selected channel (a click on a strip or its chip; the first channel at first). It reuses the strip's class names (fw-strip-pan, fw-strip-trim, fw-strip-out, fw-strip-vca, fw-strip-bus-out, fw-strip-sends, fw-strip-send, fw-strip-coalesce, fw-strip-remove), `stripOf` accepts it, and `updateStrip` fills it, so the existing input, change and click handlers drive it with no second path. Sections by kind (`SECTIONS_OF`): a track all four, a bus inserts and routing, a VCA routing, the Master inserts. Inserts list the channel's chain with On and remove, and add any of the core's processors (grouped by category); the automation buttons set the strip's select and send its change. `contain: size` keeps its content from setting the row's height, so it scrolls within the strips' height.
+
+Nothing past an edge is lost (formwav draws no scrollbars, the owner's rule, so a strip under the inspector's edge or a row under the panel's foot had looked covered with no way to it): the chip row lists every channel, lit while in view, a click selects it and scrolls it into view, the arrows page, the count reads "Channels 1 to 4 of 11" or "All 5 channels in view"; the strips, the inspector and the panel fade at an edge with more past it (`data-more`, mask-image); "More below" appears in the chip row when the panel is taller than its room. Docked in an editor too short for it, opening the mixer asks the dock for the height it needs (fw-dock-height, which the dock keeps under 75 percent of the timeline). The Inspector button hides the inspector (`formwav.mixerInspector`) so the strips take its room.
+
+Measured in Chromium at 1440 by 900, the real mixer and engine with 5 and 11 channels, all five layouts, each tab, docked and floating: no two controls or labels overlap within what is shown (a box clipped to its scrolling parents), no text is cut, every strip and the inspector the same height; clicking the tabs, an automation mode, an insert's On, adding an insert, Rec and a knob drag on a bus all wrote the document with no page error.
+
+Removed, now in mixer.css: the old docked strip's grid (frame.css `.fw-dock .fw-strip` and the 40 rules after it, the PT-18 strip scrolling and send-row rules), canvas.css's "Editor: Mixer" block and the trim row, editor-family.css's bar-above-strips rules, shell.css's generic `.fw-mixer`, `.fw-strip*` and `.fw-mixer-bar` rules and the `.fw-strip-buttons .fw-icon-btn` selector, and the strip's routing drawer (`details.fw-strip-route`, `.fw-route-box`) with its duplicate Invert button: routing, sends and trim live in the inspector.
+
+<a id="mixer-float"></a>
+## ui/dock.ts, ui/mixer.ts, styles/frame.css · Detach floats the mixer; floating windows are opaque, fold, peek and stay on screen
+
+- refers-to: ui/dock.ts :: `float` (the head's Peek and Fold), `dockBack`, `floatingState`, the window resize clamp, the `fw-dock-float` listener, `fw-dock-floated`; ui/mixer.ts :: the bar's Detach (`data-mix="detach"`), `paintDetach`; styles/frame.css :: `.fw-float`, `.fw-float-acts`, `.fw-float.is-folded`, `.fw-float.is-peek`
+- kind: feature, fix
+- logged: v2.34.0 · 2026-12-06
+
+Detach in the mixer's bar floats the mixer through the dock's own floating windows (AU-08): it sends `fw-dock-float` with the id and a place (centred, 64 px down, at most 1240 by 780 and clear of the bars at the foot), the dock floats or docks it and answers with `fw-dock-floated`, which turns the button into Dock. The window is dragged by its title and resized from its corner, as every floating panel is, and is kept between visits.
+
+The floating window's background was `--surface-raised`, a color-mix that adds to 78 percent, so 22 percent of what was under it showed through its text; it is now `--bg-secondary`, with a shadow. Its head has Peek (held, the window drops to 5 percent so what is under it can be seen; Space or Enter on the focused button does the same) and Fold (the window shrinks to its title bar; Open restores the height, kept in `data-open-h`, which `floatingState` saves while folded). A window the browser window shrinks past is pulled back to stay reachable.
+
+<a id="mixer-prefs"></a>
+## ui/prefs.ts · Interface: Mixer layout and Floating mixer
+
+- refers-to: ui/prefs.ts :: `cards.interface` (group Mixer), `sync` (mixer-layout, mixer-float), the change handler
+- kind: feature
+- logged: v2.34.0 · 2026-12-06
+
+Preferences, Interface has a Mixer group: Mixer layout (the five, the same store as the bar's layout menu, `setMixerLayout`) and Floating mixer, which clicks the mixer's own Detach so there is one path, and reads its state from `dockFloating()`.
+
+<a id="mixer-i18n"></a>
+## i18n/added/mixer-layouts · the new mixer's words in 25 languages
+
+- refers-to: i18n/added/mixer-layouts/*.json (25 files, 39 strings each)
+- kind: translation
+- logged: v2.34.0 · 2026-12-06
+
+The layout names, the Interface rows, Detach, the inspector's sections, Rec, In, Byp and their tooltips, the chip row's arrows and counts (with {0}, {1}, {2} for the numbers), More below, Peek and Fold. Strings already in the tables (Pan, Trim, Output, VCA, Read, Write, Touch, Latch, Off, Open, Inspector, Automation and others) are not repeated. Not seen on screen in each language; the files were checked to hold the same 39 keys, none empty.

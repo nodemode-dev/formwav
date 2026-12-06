@@ -185,7 +185,16 @@ export function mountDock(host: HTMLElement, engine: Engine): void {
       /* not kept */
     }
   };
-  const floatingState = (): FloatState[] => [...floating.entries()].map(([id, win]) => ({ id, x: win.offsetLeft, y: win.offsetTop, w: win.offsetWidth, h: win.offsetHeight }));
+  const floatingState = (): FloatState[] => [...floating.entries()].map(([id, win]) => ({ id, x: win.offsetLeft, y: win.offsetTop, w: win.offsetWidth, h: win.classList.contains("is-folded") ? Number(win.dataset.openH) || win.offsetHeight : win.offsetHeight }));
+  // a window the browser window shrank past is pulled back in, so none is left out of reach under the edge
+  window.addEventListener("resize", () => {
+    for (const win of floating.values()) {
+      const x = Math.max(0, Math.min(win.offsetLeft, window.innerWidth - 120));
+      const y = Math.max(0, Math.min(win.offsetTop, window.innerHeight - 48));
+      if (x !== win.offsetLeft) win.style.left = `${x}px`;
+      if (y !== win.offsetTop) win.style.top = `${y}px`;
+    }
+  });
   const dockBack = (d: Docked) => {
     const win = floating.get(d.id);
     if (!win) return;
@@ -195,6 +204,7 @@ export function mountDock(host: HTMLElement, engine: Engine): void {
     if (d.tab.hidden) d.tab.hidden = false;
     sync(d.panel.hidden ? undefined : d);
     keep();
+    host.dispatchEvent(new CustomEvent("fw-dock-floated", { detail: { id: d.id, floating: false } }));
   };
   const place = (win: HTMLElement, at: FloatState) => {
     win.style.width = `${Math.max(280, at.w)}px`;
@@ -208,7 +218,7 @@ export function mountDock(host: HTMLElement, engine: Engine): void {
     win.className = "fw-float";
     win.dataset.panel = d.id;
     win.setAttribute("aria-label", `${d.label}, floating`);
-    win.innerHTML = `<div class="fw-float-head"><span class="fw-float-title"></span><button type="button" class="fw-ibtn" data-float="dock" title="Put this panel back in the dock">Dock</button></div><div class="fw-float-body"></div>`;
+    win.innerHTML = `<div class="fw-float-head"><span class="fw-float-title"></span><span class="fw-float-acts"><button type="button" class="fw-ibtn" data-float="peek" title="Hold to see through this window to what is under it">Peek</button><button type="button" class="fw-ibtn" data-float="fold" aria-expanded="true" title="Fold this window to its title bar, or open it again">Fold</button><button type="button" class="fw-ibtn" data-float="dock" title="Put this panel back in the dock">Dock</button></span></div><div class="fw-float-body"></div>`;
     const title = win.querySelector<HTMLElement>(".fw-float-title");
     if (title) title.textContent = d.label;
     floating.set(d.id, win);
@@ -219,6 +229,33 @@ export function mountDock(host: HTMLElement, engine: Engine): void {
     win.hidden = d.panel.hidden;
     if (open && d.panel.hidden) d.toggle.click();
     win.querySelector('[data-float="dock"]')?.addEventListener("click", () => dockBack(d));
+    const fold = win.querySelector<HTMLButtonElement>('[data-float="fold"]');
+    fold?.addEventListener("click", () => {
+      const folding = !win.classList.contains("is-folded");
+      if (folding) {
+        win.dataset.openH = String(win.offsetHeight);
+        win.classList.add("is-folded");
+        win.style.height = `${win.querySelector<HTMLElement>(".fw-float-head")?.offsetHeight ?? 40}px`;
+      } else {
+        win.classList.remove("is-folded");
+        win.style.height = `${Math.max(160, Number(win.dataset.openH) || 320)}px`;
+      }
+      fold.setAttribute("aria-expanded", String(!folding));
+      fold.textContent = folding ? "Open" : "Fold";
+      keep();
+    });
+    const peek = win.querySelector<HTMLButtonElement>('[data-float="peek"]');
+    const unpeek = () => win.classList.remove("is-peek");
+    peek?.addEventListener("pointerdown", (e) => {
+      peek.setPointerCapture(e.pointerId);
+      win.classList.add("is-peek");
+    });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) peek?.addEventListener(type, unpeek);
+    peek?.addEventListener("keydown", (e) => {
+      if (e.key === " " || e.key === "Enter") win.classList.add("is-peek");
+    });
+    peek?.addEventListener("keyup", unpeek);
+    peek?.addEventListener("blur", unpeek);
     const head = win.querySelector<HTMLElement>(".fw-float-head");
     head?.addEventListener("pointerdown", (e) => {
       if ((e.target as HTMLElement).closest("button")) return;
@@ -241,10 +278,18 @@ export function mountDock(host: HTMLElement, engine: Engine): void {
     new ResizeObserver(() => keep()).observe(win);
     sync();
     keep();
+    host.dispatchEvent(new CustomEvent("fw-dock-floated", { detail: { id: d.id, floating: true } }));
   };
   floatItem.addEventListener("click", () => {
     const shown = inDock().find((d) => !d.panel.hidden);
     if (shown) float(shown);
+  });
+  host.addEventListener("fw-dock-float", (e) => {
+    const { id, floating: on, at } = (e as CustomEvent<{ id: string; floating: boolean; at?: FloatState }>).detail;
+    const d = docked.find((x) => x.id === id);
+    if (!d) return;
+    if (on) float(d, at);
+    else dockBack(d);
   });
   floatingNow = floatingState;
   setFloating = (list) => {
