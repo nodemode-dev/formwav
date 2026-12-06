@@ -3,11 +3,12 @@ import { DEFAULT_ACCENT, readChoice, setAccent, setIntensity, setTheme, THEMES }
 import { homeAtLaunch, setHomeAtLaunch } from "./home";
 import type { Engine } from "../engine";
 import { armedTrack } from "./arm";
-import { HEIGHT_KEY } from "./dock";
+import { dockFloating, HEIGHT_KEY } from "./dock";
 import { DEFAULT_PRESETS, PRESETS_KEY } from "./editing";
 import { language, LANGUAGES, onLanguage, setLanguage } from "./i18n";
 import { inputDevices, onInputsChanged, refreshInputs, setTrackInput, trackInput } from "./inputs";
 import { INPUT_QUANTIZE_KEY } from "./midi-input";
+import { MIXER_LAYOUTS, mixerLayout, setMixerLayout } from "./mixer-prefs";
 import { aboutMarkup, mountAbout } from "./prefs-about";
 import { modelsMarkup, mountModelsKeys } from "./prefs-models";
 import { CLOCK_MODES, clockMode, setClockMode, type ClockMode } from "./shell";
@@ -116,7 +117,10 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       row("Language", "The language of the interface; English is the default", `<select data-pref="language" aria-label="Language" translate="no">${langOptions}</select>`) +
       row("Reduce motion", "Turn off transitions and animations", check("motion", "Reduce motion")) +
       group("Counters") +
-      row("Main counter", "The timebase of the counter and the ruler", `<select data-pref="clock" aria-label="Main counter">${clockOptions}</select>`),
+      row("Main counter", "The timebase of the counter and the ruler", `<select data-pref="clock" aria-label="Main counter">${clockOptions}</select>`) +
+      group("Mixer") +
+      row("Mixer layout", "Channel strips side by side or as rows, with the selected channel's inspector on the right", selectOf("mixer-layout", "Mixer layout", MIXER_LAYOUTS)) +
+      row("Floating mixer", "The mixer in its own window you can move and resize, instead of in the editor dock", check("mixer-float", "Float the mixer")),
     workspace:
       group("Panels") +
       row("Browser", "The media browser beside the tracks", check("pane-media", "Show the browser")) +
@@ -413,6 +417,8 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     set("preroll", field("[data-preroll]")?.value ?? "0");
     set("postroll", field("[data-postroll]")?.value ?? "0");
     set("clock", clockMode());
+    set("mixer-layout", mixerLayout());
+    set("mixer-float", dockFloating().some((s) => s.id === "mixer"));
     set("pane-media", host.querySelector('.fw-panel-toggle[data-pane="media"]')?.getAttribute("aria-pressed") === "true");
     set("pane-editor", host.querySelector('.fw-panel-toggle[data-pane="editor"]')?.getAttribute("aria-pressed") === "true");
   };
@@ -476,6 +482,8 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       write(MOTION_KEY, el.checked ? "1" : "0");
       applyMotion();
     } else if (k === "clock") setClockMode(el.value as ClockMode);
+    else if (k === "mixer-layout") setMixerLayout(el.value);
+    else if (k === "mixer-float") host.querySelector<HTMLButtonElement>('.fw-mixer-bar [data-mix="detach"]')?.click();
     else if (k === "pane-media" || k === "pane-editor") {
       const toggle = host.querySelector<HTMLElement>(`.fw-panel-toggle[data-pane="${k.slice(5)}"]`);
       if (toggle && (toggle.getAttribute("aria-pressed") === "true") !== el.checked) toggle.click();
