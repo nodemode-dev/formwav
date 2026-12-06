@@ -568,14 +568,6 @@ export function mountMixer(host: HTMLElement, engine: Engine, player: Player): v
     panel.hidden = !open;
     toggle.setAttribute("aria-pressed", String(open));
     render(engine.get("document"));
-    // docked in an editor too short for the strips, the dock grows to hold them (the dock keeps it under 75 percent of
-    // the timeline); what still does not fit is marked at the edge and scrolls
-    if (open)
-      requestAnimationFrame(() => {
-        const dock = panel.closest<HTMLElement>(".fw-dock");
-        const short = panel.scrollHeight - panel.clientHeight;
-        if (dock && !panel.hidden && short > 4) host.dispatchEvent(new CustomEvent("fw-dock-height", { detail: Math.round(dock.getBoundingClientRect().height + short) }));
-      });
   };
   toggle.addEventListener("click", () => setOpen(panel.hidden !== false));
   window.addEventListener("keydown", (e) => {
