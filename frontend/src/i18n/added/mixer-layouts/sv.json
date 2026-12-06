@@ -37,5 +37,6 @@
 "Peek": "Titta under",
 "Hold to see through this window to what is under it": "Håll ned för att se genom fönstret till det som ligger under",
 "Fold": "Fäll ihop",
+"Input trim: drag up or down (Shift for fine), double-click to reset": "Ingångstrim: dra uppåt eller nedåt (Shift för fint), dubbelklicka för att återställa",
 "Fold this window to its title bar, or open it again": "Fäll ihop fönstret till namnlisten, eller öppna det igen"
 }

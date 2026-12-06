@@ -37,5 +37,6 @@
 "Peek": "透かす",
 "Hold to see through this window to what is under it": "押している間、このウインドウの下にあるものが透けて見えます",
 "Fold": "たたむ",
+"Input trim: drag up or down (Shift for fine), double-click to reset": "入力トリム：上下にドラッグ（Shift で微調整）、ダブルクリックでリセット",
 "Fold this window to its title bar, or open it again": "このウインドウをタイトルバーまでたたむ、または再び開きます"
 }

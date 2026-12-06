@@ -37,5 +37,6 @@
 "Peek": "비춰 보기",
 "Hold to see through this window to what is under it": "누르고 있으면 이 창 아래에 있는 것이 비쳐 보입니다",
 "Fold": "접기",
+"Input trim: drag up or down (Shift for fine), double-click to reset": "입력 트림: 위아래로 끌기(Shift로 미세 조정), 더블클릭으로 초기화",
 "Fold this window to its title bar, or open it again": "이 창을 제목 표시줄까지 접거나 다시 엽니다"
 }

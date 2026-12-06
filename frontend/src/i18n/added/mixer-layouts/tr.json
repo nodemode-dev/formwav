@@ -37,5 +37,6 @@
 "Peek": "Altına bak",
 "Hold to see through this window to what is under it": "Pencerenin altındakini görmek için basılı tut",
 "Fold": "Katla",
+"Input trim: drag up or down (Shift for fine), double-click to reset": "Giriş trim: yukarı veya aşağı sürükleyin (ince ayar için Shift), sıfırlamak için çift tıklayın",
 "Fold this window to its title bar, or open it again": "Bu pencereyi başlık çubuğuna katla ya da yeniden aç"
 }

@@ -37,5 +37,6 @@
 "Peek": "Kig under",
 "Hold to see through this window to what is under it": "Hold nede for at se gennem vinduet til det, der ligger under",
 "Fold": "Fold sammen",
+"Input trim: drag up or down (Shift for fine), double-click to reset": "Input trim: træk op eller ned (Shift for fin), dobbeltklik for at nulstille",
 "Fold this window to its title bar, or open it again": "Fold vinduet sammen til titellinjen, eller åbn det igen"
 }

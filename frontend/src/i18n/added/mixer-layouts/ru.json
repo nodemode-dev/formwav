@@ -37,5 +37,6 @@
 "Peek": "Заглянуть",
 "Hold to see through this window to what is under it": "Удерживайте, чтобы видеть сквозь окно то, что под ним",
 "Fold": "Свернуть",
+"Input trim: drag up or down (Shift for fine), double-click to reset": "Подрезка входа: тяните вверх или вниз (Shift для точной настройки), двойной щелчок сбрасывает",
 "Fold this window to its title bar, or open it again": "Свернуть окно до заголовка или открыть его снова"
 }

@@ -37,5 +37,6 @@
 "Peek": "Átnézés",
 "Hold to see through this window to what is under it": "Nyomva tartva átlát az ablakon az alatta lévőre",
 "Fold": "Összecsukás",
+"Input trim: drag up or down (Shift for fine), double-click to reset": "Bemeneti trim: húzza fel vagy le (Shift a finomhoz), dupla kattintás a visszaállításhoz",
 "Fold this window to its title bar, or open it again": "Az ablak összecsukása a címsorára, vagy újra megnyitása"
 }

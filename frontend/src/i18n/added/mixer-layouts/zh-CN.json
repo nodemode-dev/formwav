@@ -37,5 +37,6 @@
 "Peek": "透视",
 "Hold to see through this window to what is under it": "按住可透过此窗口看到下方内容",
 "Fold": "折叠",
+"Input trim: drag up or down (Shift for fine), double-click to reset": "输入修剪：上下拖动（按住 Shift 微调），双击重置",
 "Fold this window to its title bar, or open it again": "将此窗口折叠到标题栏，或重新展开"
 }

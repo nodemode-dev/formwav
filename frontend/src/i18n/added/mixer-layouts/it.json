@@ -37,5 +37,6 @@
 "Peek": "Guarda sotto",
 "Hold to see through this window to what is under it": "Tieni premuto per vedere attraverso questa finestra cosa c'è sotto",
 "Fold": "Comprimi",
+"Input trim: drag up or down (Shift for fine), double-click to reset": "Trim d'ingresso: trascini su o giù (Shift per la regolazione fine), doppio clic per azzerare",
 "Fold this window to its title bar, or open it again": "Comprimi questa finestra alla barra del titolo, o riaprila"
 }

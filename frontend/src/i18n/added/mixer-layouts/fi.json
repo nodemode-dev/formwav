@@ -37,5 +37,6 @@
 "Peek": "Kurkista",
 "Hold to see through this window to what is under it": "Pidä painettuna nähdäksesi ikkunan läpi sen alle",
 "Fold": "Taita",
+"Input trim: drag up or down (Shift for fine), double-click to reset": "Tulon trim: vedä ylös tai alas (Shift hienosäätöön), kaksoisnapsauta nollataksesi",
 "Fold this window to its title bar, or open it again": "Taita ikkuna otsikkopalkkiinsa tai avaa se uudelleen"
 }

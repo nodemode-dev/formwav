@@ -37,5 +37,6 @@
 "Peek": "มองทะลุ",
 "Hold to see through this window to what is under it": "กดค้างไว้เพื่อมองทะลุหน้าต่างนี้ไปยังสิ่งที่อยู่ด้านล่าง",
 "Fold": "พับ",
+"Input trim: drag up or down (Shift for fine), double-click to reset": "ทริมอินพุต: ลากขึ้นหรือลง (กด Shift เพื่อละเอียด) ดับเบิลคลิกเพื่อรีเซ็ต",
 "Fold this window to its title bar, or open it again": "พับหน้าต่างนี้เหลือแถบชื่อ หรือเปิดอีกครั้ง"
 }

@@ -37,5 +37,6 @@
 "Peek": "Зазирнути",
 "Hold to see through this window to what is under it": "Утримуйте, щоб бачити крізь вікно те, що під ним",
 "Fold": "Згорнути",
+"Input trim: drag up or down (Shift for fine), double-click to reset": "Підрізка входу: тягніть угору або вниз (Shift для точного налаштування), подвійне клацання скидає",
 "Fold this window to its title bar, or open it again": "Згорнути вікно до заголовка або відкрити знову"
 }

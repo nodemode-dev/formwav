@@ -37,5 +37,6 @@
 "Peek": "Durchsehen",
 "Hold to see through this window to what is under it": "Gedrückt halten, um durch dieses Fenster auf das Darunterliegende zu sehen",
 "Fold": "Einklappen",
+"Input trim: drag up or down (Shift for fine), double-click to reset": "Eingangs-Trim: nach oben oder unten ziehen (Shift für Feineinstellung), Doppelklick zum Zurücksetzen",
 "Fold this window to its title bar, or open it again": "Dieses Fenster auf die Titelleiste einklappen oder wieder öffnen"
 }
