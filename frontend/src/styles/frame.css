@@ -478,54 +478,6 @@
 .fw-knob:has(+ .fw-knob-input:focus-visible) { box-shadow: 0 0 0 2px var(--accent-color); }
 .fw-knob-input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; pointer-events: none; }
 
-/* A compact strip in the dock: the fader beside a column of the pan knob, its readout and the buttons, so a strip
-   fits the dock's default height (it stood 329 px in 201 px, the pan below the fold until the Mixer scrolled). */
-.fw-dock .fw-mixer { display: flex; align-items: flex-start; gap: 8px; }
-.fw-dock .fw-mixer[hidden] { display: none; }
-.fw-dock .fw-mixer-bar { order: 2; display: flex; flex-direction: column; gap: 6px; flex: none; }
-.fw-dock .fw-mixer-strips { align-items: flex-start; gap: 8px; }
-.fw-dock .fw-strip {
-  display: grid;
-  overflow: clip;
-  grid-template-columns: minmax(0, 1fr) 30px;
-  grid-template-areas: "name knob" "kind phase" "fader meter" "db db" "buttons route";
-  align-items: center;
-  row-gap: 4px;
-  column-gap: 8px;
-  inline-size: 124px;
-  padding: 8px 10px 10px;
-  border: 1px solid var(--line-1);
-  border-block-start: 3px solid var(--fw-strip-color, var(--line-2));
-  border-radius: 10px;
-  background: var(--surface-2);
-}
-.fw-dock .fw-strip-name { grid-area: name; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-12); font-weight: 700; }
-.fw-dock .fw-strip-kind { grid-area: kind; min-inline-size: 0; padding-inline-end: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-11); color: var(--text-muted); }
-.fw-dock .fw-strip .fw-knob { grid-area: knob; justify-self: end; }
-.fw-dock .fw-strip .fw-knob svg { inline-size: 30px; block-size: 30px; }
-.fw-dock .fw-strip-fader { grid-area: fader; inline-size: 84px; justify-self: center; }
-.fw-dock .fw-strip-meter { grid-area: meter; justify-self: center; align-self: center; display: flex; flex-direction: column; gap: 3px; inline-size: 84px; max-inline-size: none; transform: rotate(-90deg); }
-.fw-dock .fw-strip-meter > .fw-out-track:not([hidden]) { inline-size: 84px; block-size: 5px; }
-.fw-dock .fw-strip-db { grid-area: db; text-align: center; font-family: var(--font-mono); font-size: var(--fs-11); color: var(--text-primary); }
-.fw-dock .fw-strip-buttons { grid-area: buttons; display: flex; gap: 4px; }
-.fw-dock .fw-strip-buttons[hidden] { display: none; }
-.fw-dock .fw-strip-buttons button { inline-size: 26px; block-size: 22px; font-size: var(--fs-11); font-weight: 700; }
-.fw-dock .fw-strip-phase { grid-area: phase; justify-self: center; inline-size: 20px; block-size: 18px; padding: 0; border: 1px solid var(--border-light); border-radius: 5px; background: var(--bg-tertiary); color: var(--text-secondary); font-size: var(--fs-11); font-weight: 700; line-height: 1; }
-.fw-dock .fw-strip-phase[hidden] { display: none; }
-.fw-dock .fw-strip-phase[aria-pressed="true"] { border-color: var(--accent-color); background: var(--accent-color); color: var(--bg-primary); }
-.fw-dock .fw-strip-lufs { grid-row: 5; grid-column: 1 / -1; block-size: 22px; line-height: 22px; text-align: center; font-family: var(--font-mono); font-size: var(--fs-11); color: var(--text-secondary); white-space: nowrap; }
-.fw-dock .fw-strip-lufs[hidden] { display: none; }
-.fw-dock .fw-strip[data-linked] { outline: 1px solid var(--accent-color); outline-offset: -1px; }
-.fw-dock .fw-strip[data-linked] .fw-strip-name { color: var(--accent-color); }
-.fw-dock .fw-strip-route { grid-area: route; min-inline-size: 0; font-size: var(--fs-11); color: var(--text-secondary); }
-.fw-dock .fw-strip-route[hidden] { display: none; }
-.fw-dock .fw-strip-route > summary { cursor: pointer; list-style: none; padding: 2px 4px; border-radius: 5px; }
-.fw-dock .fw-strip-route > summary::-webkit-details-marker { display: none; }
-.fw-dock .fw-strip-route > summary:hover { background: var(--surface-raised); color: var(--text-primary); }
-.fw-dock .fw-strip-route[open] { grid-area: auto / 1 / auto / -1; }
-.fw-dock .fw-route-box { display: flex; flex-direction: column; gap: 6px; margin-block-start: 6px; }
-.fw-dock .fw-route-box > :not([hidden]) { inline-size: 100%; min-inline-size: 0; }
-
 /* The effect-parameter automation row's head (PT-19): a menu of the track's filter parameters, in the row's height */
 .fw-auto-fx-head { display: flex; align-items: center; min-inline-size: 0; }
 .fw-auto-fx-head[hidden] { display: none; }
@@ -571,31 +523,19 @@
 .fw-curve { display: block; inline-size: 100%; block-size: 150px; border-radius: var(--radius-sm); touch-action: none; cursor: crosshair; margin-block-end: 6px; }
 
 /* AU-08: a panel floated out of the dock, in its own window: dragged by its title bar, resized from its corner */
-.fw-float { position: fixed; z-index: var(--z-companion); display: flex; flex-direction: column; min-inline-size: 280px; min-block-size: 160px; resize: both; overflow: hidden; background: var(--surface-raised); border: 1px solid var(--line-2); border-radius: 10px; }
+.fw-float { position: fixed; z-index: var(--z-companion); display: flex; flex-direction: column; min-inline-size: 280px; min-block-size: 160px; resize: both; overflow: hidden; background: var(--bg-secondary); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45); }
 .fw-float[hidden] { display: none; }
 .fw-float-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; cursor: grab; user-select: none; border-block-end: 1px solid var(--line-1); }
 .fw-float-title { font-size: 12px; color: var(--text-primary); }
 .fw-float-body { flex: 1 1 auto; min-block-size: 0; overflow: auto; padding: 6px; }
 .fw-float-body > [hidden] { display: none; }
+.fw-float-acts { display: flex; gap: 6px; }
+.fw-float.is-folded { min-block-size: 0; resize: none; }
+.fw-float.is-folded .fw-float-body { display: none; }
+.fw-float.is-folded .fw-float-head { border-block-end: 0; }
+.fw-float.is-peek { opacity: 0.05; transition: opacity 120ms; }
+.fw-float.is-peek .fw-float-body { pointer-events: none; }
 
-/* PT-18, PT-43: a mixer strip holds its send and automation controls too; when they pass its height it scrolls rather
-   than clipping them out of reach */
-.fw-mixer .fw-strip { overflow-y: auto; overflow-x: hidden; }
-.fw-mixer .fw-strip-send, .fw-mixer .fw-strip-auto { inline-size: 100%; max-inline-size: 100%; font-size: 11px; }
-.fw-strip-sends { display: flex; flex-direction: column; gap: 6px; }
-.fw-strip-sends:empty { display: none; }
-.fw-send-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px; padding-block-end: 6px; border-block-end: 1px solid var(--border-color); }
-.fw-send-name { grid-column: 1 / 3; min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-primary); }
-.fw-send-remove { grid-column: 3; inline-size: 20px; block-size: 20px; }
-.fw-send-level, .fw-send-pan { grid-column: 1 / -1; inline-size: 100%; min-inline-size: 0; }
-.fw-send-pre, .fw-send-mute { font-size: var(--fs-11); padding: 1px 6px; }
-.fw-send-pre { grid-column: 1; justify-self: start; }
-.fw-send-mute { grid-column: 2 / -1; }
-.fw-send-pre[aria-pressed="true"], .fw-send-mute[aria-pressed="true"] { color: var(--bg-primary); background: var(--accent-color); border-color: var(--accent-color); }
-.fw-strip-bus-out { inline-size: 100%; font-size: var(--fs-11); color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-sm); }
-/* the strip is a named-area grid; its send and automation controls take full-width rows of their own (auto-placed they
-   fell into one column's leftover cells, the send level 6 px wide) */
-.fw-strip-send, .fw-strip-sends, .fw-strip-auto { grid-column: 1 / -1; }
 
 /* AA-06: the heal brush's dabs while a stroke is painted (cleared on release) */
 .fw-brush-dot { position: absolute; inline-size: 16px; block-size: 16px; border-radius: 50%; pointer-events: none; background: color-mix(in srgb, var(--accent-color) 35%, transparent); }

@@ -21,6 +21,7 @@ import "./styles/desktop.css";
 import "./styles/extensions.css";
 import "./styles/form-family.css";
 import "./styles/editor-family.css";
+import "./styles/mixer.css";
 import { createEngine } from "./engine";
 import { activateAll } from "./extensions/registry";
 import "./extensions/engine-link";

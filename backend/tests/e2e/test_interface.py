@@ -258,10 +258,9 @@ def test_the_mixers_controls_set_solo_safe_trim_polarity_automation_off_the_pan_
     page.click(f"{strip} .fw-strip-solo", modifiers=["ControlOrMeta"])
     page.click('[data-mix="clear-solos"]')
     assert [page.get_attribute(f"{strip} .fw-strip-solo", a) for a in ("aria-pressed", "data-safe")] == ["false", "true"]
-    page.click(f"{strip} details.fw-strip-route > summary")
-    page.focus(f"{strip} .fw-strip-trim")
+    page.focus(".fw-mixer-inspector .fw-strip-trim")
     page.keyboard.press("ArrowRight")
-    page.click(f"{strip} .fw-strip-invert")
+    page.click(f"{strip} .fw-strip-phase")
     page.select_option(f"{strip} .fw-strip-auto", "off")
     assert page.locator(f"{strip} .fw-strip-fader").is_enabled()
     page.select_option(".fw-mix-panlaw", "-3")
@@ -1052,7 +1051,7 @@ def test_no_label_or_control_is_clipped_wrapped_cut_or_hidden_at_three_sizes(bro
                 if step == "more":
                     page.click(".fw-dock-more > .fw-menu-btn")
                 elif step == "route":
-                    page.click("details.fw-strip-route > summary")
+                    page.click('.fw-strip[data-kind="track"] .fw-strip-head')
                 elif step == "list":
                     page.click(".fw-piano-head [data-list]")
                 elif step == "studio":
@@ -1208,8 +1207,8 @@ def test_the_more_lanes_row_draws_mute_trim_vca_send_and_master_lanes_coalesces_
         page.click('.fw-panel-toggle[data-pane="editor"]')
     page.click('.fw-dock-tab[data-panel="mixer"]')
     vca = '.fw-strip[data-kind="vca"]'
-    page.click(f"{vca} details.fw-strip-route > summary")
-    page.click(f"{vca} .fw-strip-coalesce")
+    page.click(f"{vca} .fw-strip-head")
+    page.click(".fw-mixer-inspector .fw-strip-coalesce")
     _step(page, "Coalesced a VCA into its tracks")
     _range(page, 2, 5)
     _menu(page, "Track", "Write the volume across the selection")
@@ -1263,24 +1262,25 @@ def test_every_send_shows_on_the_strip_with_pre_mute_and_pan_a_bus_plays_into_a_
     page.evaluate(f"(() => {{ const f = document.querySelector('{t1} .fw-strip-fader'); f.value = '-3'; f.dispatchEvent(new Event('change', {{ bubbles: true }})); }})()")
     _step(page, "Changed the volume of Voice")
     page.wait_for_function(f"document.querySelector('{t2} .fw-strip-fader').value === '-9'")
-    page.click(f"{t1} details.fw-strip-route > summary")
-    page.select_option(f"{t1} .fw-strip-send", "b1")
+    inspector = ".fw-mixer-inspector"
+    page.click(f"{t1} .fw-strip-head")
+    page.select_option(f"{inspector} .fw-strip-send", "b1")
     _step(page, "Changed a send on Voice")
-    row = f'{t1} .fw-send-row[data-key="b1"]'
+    row = f'{inspector} .fw-send-row[data-key="b1"]'
     assert page.text_content(f"{row} .fw-send-name") == "Verb"
-    assert page.evaluate(f"[...document.querySelector('{t1} .fw-strip-send').options].map((o) => o.value)") == ["", "b2"]
+    assert page.evaluate(f"[...document.querySelector('{inspector} .fw-strip-send').options].map((o) => o.value)") == ["", "b2"]
     page.click(f"{row} .fw-send-pre")
     page.wait_for_function(f"document.querySelector('{row} .fw-send-pre').getAttribute('aria-pressed') === 'true'")
     page.click(f"{row} .fw-send-mute")
     page.wait_for_function(f"document.querySelector('{row} .fw-send-mute').getAttribute('aria-pressed') === 'true'")
     page.click(f"{row} .fw-send-remove")
     page.wait_for_function(f"!document.querySelector('{row}')")
-    page.click(f"{t1} details.fw-strip-route > summary")
     b1, b2 = '.fw-strip[data-key="b1"]', '.fw-strip[data-key="b2"]'
-    page.click(f"{b1} details.fw-strip-route > summary")
-    page.select_option(f"{b1} .fw-strip-bus-out", "b2")
+    page.click(f"{b1} .fw-strip-head")
+    page.select_option(f"{inspector} .fw-strip-bus-out", "b2")
     _step(page, "Routed a bus")
-    assert page.evaluate(f"[...document.querySelector('{b2} .fw-strip-bus-out').options].map((o) => o.value)") == [""]
+    page.click(f"{b2} .fw-strip-head")
+    assert page.evaluate(f"[...document.querySelector('{inspector} .fw-strip-bus-out').options].map((o) => o.value)") == [""]
     _menu(page, "Track", "Ungroup")
     _step(page, "Ungrouped tracks")
     assert _clean(page)["errors"] == []

@@ -1,43 +1,99 @@
 import type { Player } from "../audio/player";
 import { LAYOUT_IDS, layoutTable, type LayoutRow } from "../audio/surround";
 import type { Engine, SessionDoc, Track } from "../engine";
-import { fxCategory, type Bus, type FxCategory, type Vca } from "../engine/document";
+import { fxCategory, type Bus, type FxCategory, type TrackFx, type Vca } from "../engine/document";
+import { PROCESSOR_BY_ID, PROCESSORS, processorValues } from "../engine/processors";
 import { patchList, setText } from "../vendor/nodemode/dom-stable";
 import { icon as fcIcon } from "../vendor/formcut/icons";
+import { isArmed, onArm, setArmedTrack, toggleArmed, armedTracks } from "./arm";
+import { dockFloating } from "./dock";
+import { KINDS, PROCESSOR_GROUPS, processorKind } from "./editor-tabs";
+import { onMonitorChanged, setTrackMonitor, trackMonitor } from "./inputs";
 import { knobify, syncKnob } from "./knob";
+import { MIXER_LAYOUTS, mixerLayout, onMixerLayout, setMixerLayout } from "./mixer-prefs";
 
-type Strip = { kind: "track"; item: Track } | { kind: "bus"; item: Bus } | { kind: "vca"; item: Vca } | { kind: "master"; item: { id: string; name: string; gainDb: number } };
+type Strip = { kind: "track"; item: Track } | { kind: "bus"; item: Bus } | { kind: "vca"; item: Vca } | { kind: "master"; item: { id: string; name: string; gainDb: number; fx?: TrackFx[] } };
+
+const SCALE = [12, 0, -12, -24, -36, -48, -60];
+const INSPECTOR_KEY = "formwav.mixerInspector";
+const AUTO_MODES: [string, string][] = [["off", "Off"], ["read", "Read"], ["write", "Write"], ["touch", "Touch"], ["latch", "Latch"], ["trim", "Trim"]];
+const INSPECTOR_SECTIONS: [string, string][] = [["inserts", "Inserts"], ["sends", "Sends"], ["routing", "Routing"], ["auto", "Automation"]];
+const SECTIONS_OF: Record<Strip["kind"], string[]> = { track: ["inserts", "sends", "routing", "auto"], bus: ["inserts", "routing"], vca: ["routing"], master: ["inserts"] };
 
 function stripNode(kind: Strip["kind"]): HTMLElement {
   const node = document.createElement("div");
   node.className = "fw-strip";
   node.dataset.kind = kind;
+  const track = kind === "track";
   node.innerHTML =
-    `<div class="fw-strip-name"></div><span class="fw-strip-kind">${kind === "track" ? "Track" : kind === "bus" ? "Bus" : kind === "vca" ? "VCA" : "Output"}</span>` +
-    `<button type="button" class="fw-strip-clip" data-clip="false" aria-label="Clip indicator, click to reset" title="Reached 0 dBFS (click to reset)"${kind === "vca" ? " hidden" : ""}></button>` +
-    `<div class="fw-strip-meter" aria-hidden="true"><div class="fw-out-track"><div class="fw-out-bar"></div><span class="fw-out-hold"></span></div><div class="fw-out-track"><div class="fw-out-bar"></div><span class="fw-out-hold"></span></div>${kind === "master" ? ["L", "R", "C", "LFE", "Ls", "Rs"].map((ch) => `<div class="fw-out-track fw-out-51" data-ch="${ch}" title="5.1 ${ch}" hidden><div class="fw-out-bar"></div></div>`).join("") : ""}</div>` +
+    `<div class="fw-strip-head"><div class="fw-strip-name"></div><span class="fw-strip-kind">${track ? "Track" : kind === "bus" ? "Bus" : kind === "vca" ? "VCA" : "Output"}</span>` +
+    `<button type="button" class="fw-strip-clip" data-clip="false" aria-label="Clip indicator, click to reset" title="Reached 0 dBFS (click to reset)"${kind === "vca" ? " hidden" : ""}></button></div>` +
+    `<div class="fw-strip-knob" data-k="pan"${kind === "master" || kind === "vca" ? " data-empty" : ""}><input class="fw-strip-pan" type="range" min="-1" max="1" step="0.01" data-default="0" aria-label="Pan"${kind === "master" || kind === "vca" ? " hidden" : ""}><span class="fw-strip-knob-label">Pan</span><output class="fw-strip-knob-val" data-v="pan"></output></div>` +
+    `<div class="fw-strip-knob" data-k="trim"${track ? "" : " data-empty"}><input class="fw-strip-trim" type="range" min="-24" max="24" step="0.5" value="0" data-default="0" aria-label="Input trim" title="Input trim, dB, ahead of the inserts"${track ? "" : " hidden"}><span class="fw-strip-knob-label">Trim</span><output class="fw-strip-knob-val" data-v="trim"></output></div>` +
+    `<div class="fw-strip-fader-box"><div class="fw-strip-scale" aria-hidden="true">${SCALE.map((db) => `<span style="--at:${((db + 60) / 72).toFixed(4)}">${db > 0 ? "+" : ""}${db}</span>`).join("")}</div>` +
     `<input class="fw-strip-fader" type="range" min="-60" max="12" step="0.1" data-default="0" aria-label="Volume">` +
+    `<div class="fw-strip-meter-box"><div class="fw-strip-meter" aria-hidden="true"><div class="fw-out-track"><div class="fw-out-bar"></div><span class="fw-out-hold"></span></div><div class="fw-out-track"><div class="fw-out-bar"></div><span class="fw-out-hold"></span></div>${kind === "master" ? ["L", "R", "C", "LFE", "Ls", "Rs"].map((ch) => `<div class="fw-out-track fw-out-51" data-ch="${ch}" title="5.1 ${ch}" hidden><div class="fw-out-bar"></div></div>`).join("") : ""}</div></div></div>` +
     `<output class="fw-strip-db"></output>` +
-    `<input class="fw-strip-pan" type="range" min="-1" max="1" step="0.01" data-default="0" aria-label="Pan"${kind === "master" || kind === "vca" ? " hidden" : ""}>` +
-    `<div class="fw-strip-buttons"${kind === "master" ? " hidden" : ""}><button type="button" class="fw-strip-mute fw-icon-btn" aria-pressed="false" aria-label="Mute" title="Mute">M</button><button type="button" class="fw-strip-solo fw-icon-btn" aria-pressed="false" aria-label="Solo" title="Solo (Alt-click solos it alone; Cmd or Ctrl-click makes it solo safe)"${kind !== "track" ? " hidden" : ""}>S</button></div>` +
-    `<button type="button" class="fw-strip-phase" aria-pressed="false" aria-label="Invert polarity" title="Invert the polarity, ahead of the inserts"${kind !== "track" ? " hidden" : ""}>&#216;</button>` +
+    `<div class="fw-strip-buttons">` +
+    `<button type="button" class="fw-strip-mute" aria-pressed="false" aria-label="Mute" title="Mute"${kind === "master" ? " hidden" : ""}>M</button>` +
+    `<button type="button" class="fw-strip-solo" aria-pressed="false" aria-label="Solo" title="Solo (Alt-click solos it alone; Cmd or Ctrl-click makes it solo safe)"${track ? "" : " hidden"}>S</button>` +
+    `<button type="button" class="fw-strip-rec" aria-pressed="false" aria-label="Record arm" title="Arm for recording (Shift-click arms it with the others)"${track ? "" : " hidden"}>Rec</button>` +
+    `<button type="button" class="fw-strip-in" aria-pressed="false" aria-label="Input monitor" title="Hear this track's input while it records"${track ? "" : " hidden"}>In</button>` +
+    `<button type="button" class="fw-strip-phase" aria-pressed="false" aria-label="Invert polarity" title="Invert the polarity, ahead of the inserts"${track ? "" : " hidden"}>&#216;</button>` +
+    `<select class="fw-strip-auto" aria-label="Automation mode" title="Read plays the automation; Write, Touch, Latch and Trim record the fader into it while playing; Off plays the fader, pan and filters as set and keeps the lanes"${track ? "" : " hidden"}>${AUTO_MODES.map(([v, l]) => `<option value="${v}"${v === "read" ? " selected" : ""}>${l}</option>`).join("")}</select>` +
+    `<button type="button" class="fw-strip-byp" aria-pressed="false" aria-label="Bypass inserts" title="Bypass every insert, or switch them all back on"${kind === "bus" || kind === "master" ? "" : " hidden"}>Byp</button>` +
     `<output class="fw-strip-lufs" title="Integrated loudness of what plays, LUFS"${kind !== "master" ? " hidden" : ""}>-- LUFS I</output>` +
-    `<details class="fw-strip-route"${kind === "master" ? " hidden" : ""}><summary>${kind === "track" ? "Route" : "More"}</summary><div class="fw-route-box">` +
-    `<select class="fw-strip-out" aria-label="Output"${kind !== "track" ? " hidden" : ""}></select>` +
-    `<select class="fw-strip-vca" aria-label="VCA"${kind !== "track" ? " hidden" : ""}></select>` +
-    `<select class="fw-strip-bus-out" aria-label="Output" title="Where this bus plays: the master, or another bus"${kind !== "bus" ? " hidden" : ""}></select>` +
-    `<div class="fw-strip-sends"${kind !== "track" ? " hidden" : ""}></div>` +
-    `<select class="fw-strip-send" aria-label="Add a send" title="Send this track to a bus as well, after its inserts and fader (Pre takes it before the fader)"${kind !== "track" ? " hidden" : ""}></select>` +
-    `<select class="fw-strip-auto" aria-label="Automation mode" title="Read plays the automation; Write, Touch, Latch and Trim record the fader into it while playing; Off plays the fader, pan and filters as set and keeps the lanes"${kind !== "track" ? " hidden" : ""}><option value="off">Off</option><option value="read" selected>Read</option><option value="write">Write</option><option value="touch">Touch</option><option value="latch">Latch</option><option value="trim">Trim</option></select>` +
-    `<label class="fw-strip-trim-row"${kind !== "track" ? " hidden" : ""}><span>Trim</span><input class="fw-strip-trim" type="range" min="-24" max="24" step="0.5" value="0" data-default="0" aria-label="Input trim" title="Input trim, dB, ahead of the inserts"></label>` +
-    `<button type="button" class="fw-ibtn fw-strip-invert" aria-pressed="false" aria-label="Invert polarity" title="Invert the polarity, ahead of the inserts"${kind !== "track" ? " hidden" : ""}>Invert</button>` +
-    `<button type="button" class="fw-ibtn fw-strip-coalesce"${kind === "vca" ? "" : " hidden"} title="Write this VCA's level, its lane or its fader, into each of its tracks' volume and set the VCA back to 0 dB; the mix does not change">Coalesce</button>` +
-    `<button type="button" class="fw-ibtn fw-strip-remove"${kind === "bus" || kind === "vca" ? "" : " hidden"} title="Remove; its tracks go back to the master or leave the VCA">Remove</button>` +
-    `</div></details>`;
+    `</div>`;
   return node;
 }
 
+/** The channel inspector beside the strips: the selected strip's pan, trim, routing, inserts, sends and automation. */
+function inspectorNode(): HTMLElement {
+  const node = document.createElement("aside");
+  node.className = "fw-mixer-inspector";
+  node.setAttribute("aria-label", "Channel inspector");
+  const knob = (k: string, input: string, label: string) => `<div class="fw-strip-knob" data-k="${k}">${input}<span class="fw-strip-knob-label">${label}</span><output class="fw-strip-knob-val" data-v="${k}"></output></div>`;
+  node.innerHTML =
+    `<div class="fw-insp-head"><h3 class="fw-strip-name"></h3><span class="fw-insp-kind"></span></div>` +
+    `<div class="fw-insp-knobs">${knob("pan", `<input class="fw-strip-pan" type="range" min="-1" max="1" step="0.01" data-default="0" aria-label="Pan">`, "Pan")}${knob("trim", `<input class="fw-strip-trim" type="range" min="-24" max="24" step="0.5" value="0" data-default="0" aria-label="Input trim" title="Input trim, dB, ahead of the inserts">`, "Input trim")}</div>` +
+    `<div class="fw-insp-tabs" role="tablist" aria-label="Inspector">${INSPECTOR_SECTIONS.map(([id, label]) => `<button type="button" role="tab" class="fw-insp-tab" data-insp-tab="${id}" aria-selected="false">${label}</button>`).join("")}</div>` +
+    `<div class="fw-insp-body">` +
+    `<section class="fw-insp-sec" data-sec="routing"><span class="fw-insp-label">Routing</span><div class="fw-insp-grid">` +
+    `<label class="fw-insp-field" data-for="track">Output<select class="fw-strip-out" aria-label="Output"></select></label>` +
+    `<label class="fw-insp-field" data-for="track">VCA<select class="fw-strip-vca" aria-label="VCA"></select></label>` +
+    `<label class="fw-insp-field" data-for="bus">Output<select class="fw-strip-bus-out" aria-label="Output" title="Where this bus plays: the master, or another bus"></select></label>` +
+    `<button type="button" class="fw-ibtn fw-strip-coalesce" data-for="vca" title="Write this VCA's level, its lane or its fader, into each of its tracks' volume and set the VCA back to 0 dB; the mix does not change">Coalesce</button>` +
+    `<button type="button" class="fw-ibtn fw-strip-remove" data-for="bus vca" title="Remove; its tracks go back to the master or leave the VCA">Remove</button>` +
+    `</div></section>` +
+    `<section class="fw-insp-sec" data-sec="inserts"><span class="fw-insp-label">Inserts</span><div class="fw-insp-fx"></div><p class="fw-insp-empty" data-empty-fx>No inserts yet</p>` +
+    `<select class="fw-insp-add" aria-label="Add an effect"><option value="">Add an effect</option>${addOptions()}</select></section>` +
+    `<section class="fw-insp-sec" data-sec="sends"><span class="fw-insp-label">Sends</span><div class="fw-strip-sends"></div>` +
+    `<select class="fw-strip-send" aria-label="Add a send" title="Send this track to a bus as well, after its inserts and fader (Pre takes it before the fader)"></select></section>` +
+    `<section class="fw-insp-sec" data-sec="auto"><span class="fw-insp-label">Automation</span><div class="fw-insp-modes" role="group" aria-label="Automation mode">${AUTO_MODES.map(([v, l]) => `<button type="button" class="fw-insp-mode" data-auto-mode="${v}" aria-pressed="false">${l}</button>`).join("")}</div></section>` +
+    `</div>`;
+  return node;
+}
+
+function addOptions(): string {
+  const groups = new Map<string, string[]>();
+  for (const p of PROCESSORS) {
+    const group = PROCESSOR_GROUPS[p.category] ?? "Utility";
+    groups.set(group, [...(groups.get(group) ?? []), `<option value="${p.id}">${p.name}</option>`]);
+  }
+  return [...groups].map(([group, options]) => `<optgroup label="${group}">${options.join("")}</optgroup>`).join("");
+}
+
+const fxName = (f: TrackFx) => (f.kind === "processor" ? (processorKind(f.id)?.label ?? f.id) : f.kind === "plugin" ? (f.label ?? f.name) : (KINDS[f.kind]?.label ?? f.kind));
+
+function fxRow(): HTMLElement {
+  const row = document.createElement("div");
+  row.className = "fw-insp-fx-row";
+  row.innerHTML = `<span class="fw-insp-fx-name" translate="no"></span><button type="button" class="fw-ibtn fw-insp-fx-on" aria-pressed="true" title="On or bypassed">On</button><button type="button" class="fw-icon-btn fw-insp-fx-remove" aria-label="Remove this insert" title="Remove this insert">&#215;</button>`;
+  return row;
+}
+
 const dbText = (db: number) => `${db > 0 ? "+" : ""}${db.toFixed(1)} dB`;
+const panText = (pan: number) => (Math.abs(pan) < 0.005 ? "C" : `${pan < 0 ? "L" : "R"} ${Math.round(Math.abs(pan) * 100)}`);
 
 function sendRow(): HTMLElement {
   const row = document.createElement("div");
@@ -61,6 +117,12 @@ function updateStrip(node: HTMLElement, strip: Strip, doc: SessionDoc): void {
   const palette = ["blue", "violet", "amber", "pink", "slate"]; // a new track's colours: not cyan or green, which read as the app's hue
   const color = strip.kind === "track" ? `var(--fw-color-${strip.item.color ?? palette[Math.max(0, doc.tracks.indexOf(strip.item)) % palette.length]})` : strip.kind === "master" ? "var(--accent-color)" : "var(--text-muted)";
   if (node.style.getPropertyValue("--fw-strip-color") !== color) node.style.setProperty("--fw-strip-color", color);
+  if (strip.kind === "master" || strip.kind === "bus") {
+    const fx = strip.item.fx ?? [];
+    const byp = node.querySelector<HTMLButtonElement>(".fw-strip-byp");
+    if (byp && byp.disabled !== !fx.length) byp.disabled = !fx.length;
+    setAttr(byp, "aria-pressed", String(fx.length > 0 && fx.every((f) => f.bypass)));
+  }
   if (strip.kind === "master") {
     const masterFader = node.querySelector<HTMLInputElement>(".fw-strip-fader");
     if (masterFader && node.dataset.dragging !== "fader") {
@@ -97,6 +159,7 @@ function updateStrip(node: HTMLElement, strip: Strip, doc: SessionDoc): void {
     if (pan.disabled !== panAuto) pan.disabled = panAuto;
     setAttr(pan, "title", panAuto ? "Pan follows this track's automation" : `Pan ${(strip.item.pan ?? 0).toFixed(2)}`);
     syncKnob(pan);
+    setText(node.querySelector('[data-v="pan"]'), panAuto ? "auto" : panText(strip.item.pan ?? 0));
   }
   setAttr(node.querySelector(".fw-strip-mute"), "aria-pressed", String(!!strip.item.mute));
   const busOut = strip.kind === "bus" ? node.querySelector<HTMLSelectElement>(".fw-strip-bus-out") : null;
@@ -123,13 +186,17 @@ function updateStrip(node: HTMLElement, strip: Strip, doc: SessionDoc): void {
     const solo = node.querySelector<HTMLElement>(".fw-strip-solo");
     if (solo && (solo.dataset.safe === "true") !== !!strip.item.soloSafe) solo.dataset.safe = String(!!strip.item.soloSafe);
     setAttr(solo, "title", strip.item.soloSafe ? "Solo safe: plays through other tracks' solos (Cmd or Ctrl-click to clear)" : "Solo (Alt-click solos it alone; Cmd or Ctrl-click makes it solo safe)");
-    setAttr(node.querySelector(".fw-strip-invert"), "aria-pressed", String(!!strip.item.invert));
     setAttr(node.querySelector(".fw-strip-phase"), "aria-pressed", String(!!strip.item.invert));
+    setAttr(node.querySelector(".fw-strip-rec"), "aria-pressed", String(isArmed(strip.item.id)));
+    setAttr(node.querySelector(".fw-strip-in"), "aria-pressed", String(trackMonitor(strip.item.id)));
     const trim = node.querySelector<HTMLInputElement>(".fw-strip-trim");
     if (trim && node.dataset.dragging !== "trim") {
+      knobify(trim);
       const value = String(strip.item.trimDb ?? 0);
       if (trim.value !== value) trim.value = value;
       setAttr(trim, "title", `Input trim ${dbText(strip.item.trimDb ?? 0)}, ahead of the inserts`);
+      syncKnob(trim);
+      setText(node.querySelector('[data-v="trim"]'), dbText(strip.item.trimDb ?? 0));
     }
     const out = node.querySelector<HTMLSelectElement>(".fw-strip-out");
     if (out) {
@@ -184,6 +251,45 @@ function updateStrip(node: HTMLElement, strip: Strip, doc: SessionDoc): void {
   }
 }
 
+function showFor(el: Element | null, on: boolean): void {
+  if (el instanceof HTMLElement && el.hidden === on) el.hidden = !on;
+}
+
+function updateInspector(node: HTMLElement, strip: Strip, doc: SessionDoc, mode: string, tab: string): void {
+  if (node.dataset.key !== strip.item.id) node.dataset.key = strip.item.id;
+  if (node.dataset.kind !== strip.kind) {
+    node.dataset.kind = strip.kind;
+    delete node.dataset.dragging;
+  }
+  updateStrip(node, strip, doc);
+  setText(node.querySelector(".fw-insp-kind"), strip.kind === "track" ? "Track" : strip.kind === "bus" ? "Bus" : strip.kind === "vca" ? "VCA" : "Output");
+  const sections = SECTIONS_OF[strip.kind];
+  showFor(node.querySelector('[data-k="pan"]'), strip.kind === "track" || strip.kind === "bus");
+  showFor(node.querySelector('[data-k="trim"]'), strip.kind === "track");
+  showFor(node.querySelector(".fw-insp-knobs"), strip.kind === "track" || strip.kind === "bus");
+  for (const el of node.querySelectorAll<HTMLElement>("[data-for]")) showFor(el, el.dataset.for!.split(" ").includes(strip.kind));
+  for (const sec of node.querySelectorAll<HTMLElement>(".fw-insp-sec")) showFor(sec, sections.includes(sec.dataset.sec!));
+  for (const t of node.querySelectorAll<HTMLElement>("[data-insp-tab]")) {
+    showFor(t, sections.includes(t.dataset.inspTab!));
+    setAttr(t, "aria-selected", String(t.dataset.inspTab === tab));
+  }
+  for (const b of node.querySelectorAll<HTMLElement>("[data-auto-mode]")) setAttr(b, "aria-pressed", String(b.dataset.autoMode === mode));
+  const fx = strip.kind === "vca" ? [] : (strip.item.fx ?? []);
+  const list = node.querySelector<HTMLElement>(".fw-insp-fx");
+  if (list) {
+    patchList(list, fx.map((f, i) => ({ f, key: `${i}:${f.kind === "processor" ? f.id : f.kind}` })), { key: (x) => x.key, create: fxRow, update: () => undefined });
+    [...list.children].forEach((row, i) => {
+      const f = fx[i];
+      if (!f) return;
+      setText(row.querySelector(".fw-insp-fx-name"), fxName(f));
+      const on = row.querySelector(".fw-insp-fx-on");
+      setAttr(on, "aria-pressed", String(!f.bypass));
+      setText(on, f.bypass ? "Off" : "On");
+    });
+  }
+  showFor(node.querySelector("[data-empty-fx]"), !fx.length);
+}
+
 /** A console-style mixer docked over the bottom of the timeline, toggled from the transport bar or with X. */
 export function mountMixer(host: HTMLElement, engine: Engine, player: Player): void {
   const transport = host.querySelector<HTMLElement>(".fw-transport");
@@ -208,7 +314,10 @@ export function mountMixer(host: HTMLElement, engine: Engine, player: Player): v
     `<button type="button" class="fw-ibtn" data-mix="add-bus">Add bus</button><button type="button" class="fw-ibtn" data-mix="add-vca" title="A fader for a group of tracks, with no audio through it">Add VCA</button>` +
     `<button type="button" class="fw-ibtn" data-mix="clear-solos" title="Unsolo every track">Clear solos</button><button type="button" class="fw-ibtn" data-mix="clear-mutes" title="Unmute every track">Clear mutes</button>` +
     `<select class="fw-mix-bypass" aria-label="Bypass inserts" title="Bypass or switch on a kind of insert on every track (the selected clip's tracks when clips are selected)"><option value="">Bypass inserts</option><option value="all">All inserts</option><option value="eq">EQ</option><option value="dynamics">Dynamics</option><option value="reverb">Reverb</option><option value="delay">Delay</option><option value="modulation">Modulation</option></select>` +
-    `<select class="fw-mix-panlaw" aria-label="Pan law" title="How loud a mono track panned to the centre plays: 0 dB balance, or -3, -4.5 or -6 dB in each side"><option value="0">Pan law 0 dB</option><option value="-3">Pan law -3 dB</option><option value="-4.5">Pan law -4.5 dB</option><option value="-6">Pan law -6 dB</option></select>`;
+    `<select class="fw-mix-panlaw" aria-label="Pan law" title="How loud a mono track panned to the centre plays: 0 dB balance, or -3, -4.5 or -6 dB in each side"><option value="0">Pan law 0 dB</option><option value="-3">Pan law -3 dB</option><option value="-4.5">Pan law -4.5 dB</option><option value="-6">Pan law -6 dB</option></select>` +
+    `<select class="fw-mix-layout" aria-label="Mixer layout" title="How the mixer lays out its channels; also in Preferences, Interface">${MIXER_LAYOUTS.map(([id, label]) => `<option value="${id}">${label}</option>`).join("")}</select>` +
+    `<button type="button" class="fw-ibtn" data-mix="inspector" aria-pressed="true" title="Show or hide the channel inspector; hidden, the strips take its room">Inspector</button>` +
+    `<button type="button" class="fw-ibtn" data-mix="detach" aria-pressed="false" title="Float the mixer in its own window you can move and resize">Detach</button>`;
   let selectedClips: string[] = [];
   host.addEventListener("fw-selection", (e) => {
     selectedClips = (e as CustomEvent<string[]>).detail ?? [];
@@ -220,11 +329,39 @@ export function mountMixer(host: HTMLElement, engine: Engine, player: Player): v
     else if (action === "add-vca") engine.dispatch({ type: "add-vca", name: `VCA ${(doc.vcas ?? []).length + 1}` });
     else if (action === "clear-solos") engine.dispatch({ type: "clear-solos" });
     else if (action === "clear-mutes") engine.dispatch({ type: "clear-mutes" });
+    else if (action === "inspector") {
+      const shown = panel.dataset.inspector === "off";
+      panel.dataset.inspector = shown ? "on" : "off";
+      setAttr(bar.querySelector('[data-mix="inspector"]'), "aria-pressed", String(shown));
+      try {
+        localStorage.setItem(INSPECTOR_KEY, shown ? "on" : "off");
+      } catch {
+        /* storage blocked: this visit only */
+      }
+      queueView();
+    } else if (action === "detach") {
+      const floating = dockFloating().some((s) => s.id === "mixer");
+      const w = Math.min(1240, window.innerWidth - 48);
+      // clear of the dock bar, the transport and the status bar at the foot of the window
+      const h = Math.min(780, window.innerHeight - 64 - 140);
+      host.dispatchEvent(new CustomEvent("fw-dock-float", { detail: { id: "mixer", floating: !floating, at: { id: "mixer", x: (window.innerWidth - w) / 2, y: 64, w, h } } }));
+    }
+  });
+  const detach = bar.querySelector<HTMLButtonElement>('[data-mix="detach"]')!;
+  const paintDetach = (floating: boolean) => {
+    setAttr(detach, "aria-pressed", String(floating));
+    setText(detach, floating ? "Dock" : "Detach");
+    setAttr(detach, "title", floating ? "Put the mixer back in the editor dock" : "Float the mixer in its own window you can move and resize");
+  };
+  host.addEventListener("fw-dock-floated", (e) => {
+    const { id, floating } = (e as CustomEvent<{ id: string; floating: boolean }>).detail;
+    if (id === "mixer") paintDetach(floating);
   });
   bar.addEventListener("change", (e) => {
     const el = e.target as HTMLSelectElement;
     const doc = engine.get("document");
-    if (el.classList.contains("fw-mix-panlaw")) {
+    if (el.classList.contains("fw-mix-layout")) setMixerLayout(el.value);
+    else if (el.classList.contains("fw-mix-panlaw")) {
       const law = el.value === "-3" || el.value === "-4.5" || el.value === "-6" ? el.value : "0";
       engine.dispatch({ type: "set-pan-law", law });
     } else if (el.classList.contains("fw-mix-bypass") && el.value) {
@@ -238,7 +375,116 @@ export function mountMixer(host: HTMLElement, engine: Engine, player: Player): v
       el.blur();
     }
   });
-  panel.append(bar, strips);
+  const body = document.createElement("div");
+  body.className = "fw-mixer-body";
+  const inspector = inspectorNode();
+  body.append(strips, inspector);
+  // every channel as a chip: the ones in view lit, a click brings one into view, the arrows page through the rest
+  // (formwav draws no scrollbars, so this is how what is past the edge stays visible and reachable)
+  const nav = document.createElement("div");
+  nav.className = "fw-mixer-nav";
+  nav.innerHTML = `<button type="button" class="fw-ibtn fw-mixer-page" data-page="-1" aria-label="Previous channels" title="Previous channels">&#8249;</button><div class="fw-mixer-chips" role="list" aria-label="Channels"></div><button type="button" class="fw-ibtn fw-mixer-page" data-page="1" aria-label="More channels" title="More channels">&#8250;</button><span class="fw-mixer-count" aria-live="polite"></span>`;
+  const chips = nav.querySelector<HTMLElement>(".fw-mixer-chips")!;
+  const moreBelow = document.createElement("button");
+  moreBelow.type = "button";
+  moreBelow.className = "fw-ibtn fw-mixer-below";
+  moreBelow.hidden = true;
+  moreBelow.textContent = "More below";
+  moreBelow.title = "The mixer is taller than the space it has: scroll down, drag the editor taller, or Detach it";
+  moreBelow.addEventListener("click", () => panel.scrollBy({ top: panel.clientHeight * 0.8, behavior: "smooth" }));
+  nav.append(moreBelow);
+  panel.append(bar, nav, body);
+  const applyLayout = (layout: string) => {
+    if (panel.dataset.layout !== layout) panel.dataset.layout = layout;
+    const select = bar.querySelector<HTMLSelectElement>(".fw-mix-layout");
+    if (select && select.value !== layout) select.value = layout;
+  };
+  applyLayout(mixerLayout());
+  try {
+    if (localStorage.getItem(INSPECTOR_KEY) === "off") {
+      panel.dataset.inspector = "off";
+      setAttr(bar.querySelector('[data-mix="inspector"]'), "aria-pressed", "false");
+    }
+  } catch {
+    /* storage blocked: the inspector shows */
+  }
+  let viewRaf = 0;
+  const across = () => !(panel.dataset.layout ?? "").startsWith("rows");
+  const edges = (pos: number, max: number) => `${pos > 2 ? "start" : ""}${pos > 2 && pos < max - 2 ? " " : ""}${pos < max - 2 ? "end" : ""}`;
+  const paintView = () => {
+    viewRaf = 0;
+    if (panel.hidden) return;
+    const box = strips.getBoundingClientRect();
+    const x = across();
+    let first = -1;
+    let last = -1;
+    let n = 0;
+    for (const node of strips.children as HTMLCollectionOf<HTMLElement>) {
+      const r = node.getBoundingClientRect();
+      const on = x ? r.right > box.left + 8 && r.left < box.right - 8 : r.bottom > box.top + 8 && r.top < box.bottom - 8;
+      const chip = chips.querySelector<HTMLElement>(`[data-key="${node.dataset.key}"]`);
+      if (chip && chip.dataset.inview !== String(on)) chip.dataset.inview = String(on);
+      if (on) {
+        if (first < 0) first = n;
+        last = n;
+      }
+      n++;
+    }
+    const pos = x ? strips.scrollLeft : strips.scrollTop;
+    const max = x ? strips.scrollWidth - strips.clientWidth : strips.scrollHeight - strips.clientHeight;
+    const more = edges(pos, max);
+    if ((strips.dataset.more ?? "") !== more) strips.dataset.more = more;
+    for (const b of nav.querySelectorAll<HTMLButtonElement>("[data-page]")) {
+      const off = b.dataset.page === "-1" ? pos <= 2 : pos >= max - 2;
+      if (b.disabled !== off) b.disabled = off;
+    }
+    setText(nav.querySelector(".fw-mixer-count"), !n ? "" : first === 0 && last === n - 1 ? `All ${n} channels in view` : `Channels ${first + 1} to ${last + 1} of ${n}`);
+    const below = edges(panel.scrollTop, panel.scrollHeight - panel.clientHeight);
+    if ((panel.dataset.more ?? "") !== below) panel.dataset.more = below;
+    const hide = !below.includes("end");
+    if (moreBelow.hidden !== hide) moreBelow.hidden = hide;
+    const rest = edges(inspector.scrollTop, inspector.scrollHeight - inspector.clientHeight);
+    if ((inspector.dataset.more ?? "") !== rest) inspector.dataset.more = rest;
+  };
+  const queueView = () => {
+    if (!viewRaf) viewRaf = requestAnimationFrame(paintView);
+  };
+  strips.addEventListener("scroll", queueView, { passive: true });
+  panel.addEventListener("scroll", queueView, { passive: true });
+  inspector.addEventListener("scroll", queueView, { passive: true });
+  new ResizeObserver(queueView).observe(inspector);
+  new ResizeObserver(queueView).observe(panel);
+  new ResizeObserver(queueView).observe(strips);
+  const reveal = (id: string) => {
+    const node = strips.querySelector<HTMLElement>(`.fw-strip[data-key="${id}"]`);
+    if (!node) return;
+    const box = strips.getBoundingClientRect();
+    const r = node.getBoundingClientRect();
+    if (across()) {
+      const d = r.left < box.left ? r.left - box.left - 8 : r.right > box.right ? r.right - box.right + 8 : 0;
+      if (d) strips.scrollBy({ left: d, behavior: "smooth" });
+    } else {
+      const d = r.top < box.top ? r.top - box.top - 8 : r.bottom > box.bottom ? r.bottom - box.bottom + 8 : 0;
+      if (d) strips.scrollBy({ top: d, behavior: "smooth" });
+    }
+  };
+  nav.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    const page = Number(t.closest<HTMLElement>("[data-page]")?.dataset.page ?? 0);
+    if (page) {
+      if (across()) strips.scrollBy({ left: page * strips.clientWidth * 0.9, behavior: "smooth" });
+      else strips.scrollBy({ top: page * strips.clientHeight * 0.9, behavior: "smooth" });
+      return;
+    }
+    const id = t.closest<HTMLElement>(".fw-mixer-chip")?.dataset.key;
+    if (!id) return;
+    select(id);
+    reveal(id);
+  });
+  onMixerLayout(() => queueView());
+  onMixerLayout(applyLayout);
+  panel.dataset.tab = "inserts";
+  let selected = "";
   const linked = new Set<string>();
   const markLinked = () => {
     for (const node of strips.querySelectorAll<HTMLElement>(".fw-strip[data-kind=\"track\"]")) {
@@ -261,7 +507,7 @@ export function mountMixer(host: HTMLElement, engine: Engine, player: Player): v
       ...doc.tracks.filter((t) => !t.hidden).map((item) => ({ kind: "track" as const, item })),
       ...(doc.buses ?? []).map((item) => ({ kind: "bus" as const, item })),
       ...(doc.vcas ?? []).map((item) => ({ kind: "vca" as const, item })),
-      { kind: "master" as const, item: { id: "master", name: "Master", gainDb: doc.masterGainDb ?? 0 } },
+      { kind: "master" as const, item: { id: "master", name: "Master", gainDb: doc.masterGainDb ?? 0, fx: doc.masterFx } },
     ];
     patchList(strips, items, {
       key: (s) => s.item.id,
@@ -274,7 +520,48 @@ export function mountMixer(host: HTMLElement, engine: Engine, player: Player): v
     });
     for (const id of linked) if (!doc.tracks.some((t) => t.id === id && !t.hidden)) linked.delete(id);
     markLinked();
+    const current = items.find((s) => s.item.id === selected) ?? items[0];
+    selected = current.item.id;
+    for (const node of strips.children as HTMLCollectionOf<HTMLElement>) {
+      const on = node.dataset.key === selected;
+      if ((node.dataset.selected !== undefined) !== on) {
+        if (on) node.dataset.selected = "";
+        else delete node.dataset.selected;
+      }
+    }
+    patchList(chips, items, {
+      key: (s) => s.item.id,
+      create: () => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "fw-mixer-chip";
+        chip.setAttribute("role", "listitem");
+        chip.dataset.inview = "true";
+        return chip;
+      },
+      update: () => undefined,
+    });
+    for (const chip of chips.children as HTMLCollectionOf<HTMLElement>) {
+      const item = items.find((s) => s.item.id === chip.dataset.key);
+      if (!item) continue;
+      setText(chip, item.item.name);
+      const color = strips.querySelector<HTMLElement>(`.fw-strip[data-key="${chip.dataset.key}"]`)?.style.getPropertyValue("--fw-strip-color") ?? "";
+      if (chip.style.getPropertyValue("--fw-strip-color") !== color) chip.style.setProperty("--fw-strip-color", color);
+      setAttr(chip, "aria-current", String(chip.dataset.key === selected));
+      setAttr(chip, "title", `${item.item.name}: bring into view and inspect`);
+    }
+    queueView();
+    if (panel.dataset.inspKind !== current.kind) panel.dataset.inspKind = current.kind;
+    if (!SECTIONS_OF[current.kind].includes(panel.dataset.tab ?? "")) panel.dataset.tab = SECTIONS_OF[current.kind][0];
+    updateInspector(inspector, current, doc, modeOf(selected), panel.dataset.tab ?? "");
   };
+  const select = (id: string) => {
+    if (id === selected) return;
+    selected = id;
+    render(engine.get("document"));
+  };
+  onArm(() => render(engine.get("document")));
+  onMonitorChanged(() => render(engine.get("document")));
   engine.subscribe("document", render);
 
   const setOpen = (open: boolean) => {
@@ -292,7 +579,7 @@ export function mountMixer(host: HTMLElement, engine: Engine, player: Player): v
   });
 
   const stripOf = (el: EventTarget | null) => {
-    const node = (el as HTMLElement | null)?.closest<HTMLElement>(".fw-strip");
+    const node = (el as HTMLElement | null)?.closest<HTMLElement>(".fw-strip, .fw-mixer-inspector");
     const id = node?.dataset.key;
     return node && id ? { node, id, bus: node.dataset.kind === "bus" } : null;
   };
@@ -334,7 +621,11 @@ export function mountMixer(host: HTMLElement, engine: Engine, player: Player): v
   });
   panel.addEventListener("input", (e) => {
     const s = stripOf(e.target);
-    if (s && (e.target as HTMLElement).classList.contains("fw-strip-trim")) s.node.dataset.dragging = "trim";
+    if (s && (e.target as HTMLElement).classList.contains("fw-strip-trim")) {
+      s.node.dataset.dragging = "trim";
+      setText(s.node.querySelector('[data-v="trim"]'), dbText(Number((e.target as HTMLInputElement).value)));
+    }
+    if (s && (e.target as HTMLElement).classList.contains("fw-strip-pan")) setText(s.node.querySelector('[data-v="pan"]'), panText(Number((e.target as HTMLInputElement).value)));
     const sendKey = (e.target as HTMLElement).closest<HTMLElement>(".fw-send-row")?.dataset.key;
     if (s && sendKey && (e.target as HTMLElement).classList.contains("fw-send-level")) s.node.dataset.dragging = `send-${sendKey}`;
     if (!s || !(e.target as HTMLElement).classList.contains("fw-strip-fader")) return;
@@ -441,17 +732,68 @@ export function mountMixer(host: HTMLElement, engine: Engine, player: Player): v
       const track = doc.tracks.find((t) => t.id === s.id);
       if (!track) return;
       if (!!track.autoOff !== (el.value === "off")) engine.dispatch({ type: "set-track-automation-off", trackId: s.id, off: el.value === "off" });
-      else updateStrip(s.node, { kind: "track", item: track }, doc);
+      else render(doc);
+    } else if (el.classList.contains("fw-insp-add")) {
+      const info = PROCESSOR_BY_ID.get(el.value);
+      el.value = "";
+      if (info) setFx(s.node.dataset.kind, s.id, (fx) => [...fx, { kind: "processor", id: info.id, values: processorValues(info, undefined) }]);
     } else if (el.classList.contains("fw-strip-out")) {
       engine.dispatch({ type: "route-track", trackId: s.id, busId: el.value || null });
     } else if (el.classList.contains("fw-strip-vca")) {
       engine.dispatch({ type: "assign-vca", trackId: s.id, vcaId: el.value || null });
     }
   });
+  const fxOf = (kind: string | undefined, id: string): TrackFx[] => {
+    const doc = engine.get("document");
+    return (kind === "master" ? doc.masterFx : kind === "bus" ? doc.buses?.find((b) => b.id === id)?.fx : doc.tracks.find((t) => t.id === id)?.fx) ?? [];
+  };
+  const setFx = (kind: string | undefined, id: string, fn: (fx: TrackFx[]) => TrackFx[]) => {
+    const fx = fn([...fxOf(kind, id)]);
+    if (kind === "master") engine.dispatch({ type: "set-master-fx", fx });
+    else if (kind === "bus") engine.dispatch({ type: "set-bus-fx", busId: id, fx });
+    else if (kind === "track") engine.dispatch({ type: "set-track-fx", trackId: id, fx });
+  };
   panel.addEventListener("click", (e) => {
     const s = stripOf(e.target);
+    if (s && s.node !== inspector) select(s.id);
     const button = (e.target as HTMLElement).closest<HTMLButtonElement>("button");
     if (!s || !button) return;
+    const kind = s.node.dataset.kind;
+    if (button.dataset.inspTab) {
+      panel.dataset.tab = button.dataset.inspTab;
+      render(engine.get("document"));
+      return;
+    }
+    if (button.dataset.autoMode) {
+      const mode = panel.querySelector<HTMLSelectElement>(`.fw-strip[data-key="${s.id}"] .fw-strip-auto`);
+      if (mode && mode.value !== button.dataset.autoMode) {
+        mode.value = button.dataset.autoMode;
+        mode.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      render(engine.get("document"));
+      return;
+    }
+    const fxRowEl = button.closest<HTMLElement>(".fw-insp-fx-row");
+    if (fxRowEl) {
+      const i = [...(fxRowEl.parentElement?.children ?? [])].indexOf(fxRowEl);
+      if (button.classList.contains("fw-insp-fx-on")) setFx(kind, s.id, (fx) => fx.map((f, j) => (j === i ? { ...f, bypass: !f.bypass } : f)));
+      else if (button.classList.contains("fw-insp-fx-remove")) setFx(kind, s.id, (fx) => fx.filter((_, j) => j !== i));
+      return;
+    }
+    if (button.classList.contains("fw-strip-byp")) {
+      const anyOn = fxOf(kind, s.id).some((f) => !f.bypass);
+      setFx(kind, s.id, (fx) => fx.map((f) => ({ ...f, bypass: anyOn })));
+      return;
+    }
+    if (button.classList.contains("fw-strip-rec")) {
+      if (e.shiftKey) toggleArmed(s.id);
+      else setArmedTrack(isArmed(s.id) && armedTracks().length === 1 ? null : s.id);
+      return;
+    }
+    if (button.classList.contains("fw-strip-in")) {
+      setTrackMonitor(s.id, !trackMonitor(s.id));
+      return;
+    }
     if (button.classList.contains("fw-strip-clip")) {
       if (button.dataset.clip !== "false") button.dataset.clip = "false";
       return;
@@ -481,7 +823,7 @@ export function mountMixer(host: HTMLElement, engine: Engine, player: Player): v
       if (e.metaKey || e.ctrlKey) engine.dispatch({ type: "set-track-solo-safe", trackId: s.id, soloSafe: button.dataset.safe !== "true" });
       else if (e.altKey) engine.dispatch({ type: "set-track-solo", trackId: s.id, solo: true, exclusive: true });
       else engine.dispatch({ type: "set-track-solo", trackId: s.id, solo: on });
-    } else if ((button.classList.contains("fw-strip-invert") || button.classList.contains("fw-strip-phase")) && !s.bus && !vca) engine.dispatch({ type: "set-track-invert", trackId: s.id, invert: on });
+    } else if (button.classList.contains("fw-strip-phase") && !s.bus && !vca) engine.dispatch({ type: "set-track-invert", trackId: s.id, invert: on });
   });
   panel.addEventListener("click", (e) => {
     const name = (e.target as HTMLElement).closest(".fw-strip-name");

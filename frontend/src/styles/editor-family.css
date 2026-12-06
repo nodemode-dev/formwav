@@ -225,12 +225,6 @@
 .fw-dock[data-open="true"] > .fw-dock-body { flex: 1 1 0; min-block-size: 0; }
 /* the floating Picture panel clears the dock bar, the transport row and the status bar beneath it */
 .fw-picture { inset-block-end: calc(var(--fw-transport-h, 52px) + var(--fw-dockbar-h, 32px) + 24px + var(--space-2)); }
-/* the Mixer: its actions in a row above the strips, as approved */
-.fw-dock .fw-mixer { flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 12px; overflow: auto; }
-.fw-dock .fw-mixer-bar { order: -1; flex: none; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0; }
-.fw-dock .fw-mixer-bar > select { grid-column: auto; inline-size: auto; }
-.fw-dock .fw-mixer-bar .fw-mix-panlaw { margin-inline-start: auto; }
-.fw-dock .fw-mixer-strips { flex: none; align-items: flex-start; }
 /* the bar sits at the foot of the window: its More menu opens upward, where there is room */
 .fw-dock-more > .fw-menu-pop { inset-block-start: auto; inset-block-end: calc(100% + 6px); }
 .fw-dock .fw-dock-tab { min-block-size: 26px; block-size: 26px; padding: 0 12px; border: 1px solid transparent; border-radius: 7px; font-size: var(--fs-12); font-weight: 400; }
