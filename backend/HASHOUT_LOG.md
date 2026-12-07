@@ -66,6 +66,7 @@ backend/
 
 ## Table of contents
 
+- [Sidechains in exports (v2.37.0)](#sidechain-export)
 - [MIDI outputs through the engine (v2.36.0)](#midi-out-route)
 - [Note renders follow pitch bend and the mod wheel (v2.35.0)](#render-expression)
 - [ComfyUI through the FormBridge pack, for the session's picture (v2.33.0)](#formbridge)
@@ -144,6 +145,17 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## services/render.py, services/surround.py, tests/test_plan_parity.py, tests/player_plan.mjs · Sidechains in exports (v2.37.0) {#sidechain-export}
+
+- refers-to: services/render.py :: `keyed_stages`, `key_refs`, `plan` (`keys`, `keyed`, `silent`), `render`; services/surround.py :: `_bus`'s calls to `plan` and the core; tests/test_plan_parity.py :: `_cases` > "sidechains", `_export_plan` (`keys`); tests/player_plan.mjs :: the buses' `keys`
+- kind: feature
+- logged: v2.37.0 · 2026-12-07 · issue #34
+
+- A compressor or gate on a track's or a bus's chain may carry `key`, the id of another track or a bus. `plan` collects each one as (the chain's bus core id, the stage's place among the chain's live stages, the key's core id) and hands the list to the core (native #sidechain), as the player does.
+- A track that a key names always gets its own bus, so its signal exists on its own. When it is muted or soloed away it still plays into that bus, at a gain of 0, so it still drives the keyed stage. Its sends are skipped and its clips do not lengthen the export.
+- A key naming a muted bus, or a track that is off, is silence (0). A key naming nothing in the session, such as a removed track, is left out, and the stage listens to its own signal. A track's stage keyed to its own track is left out too.
+- The parity test checks that the browser and the export plan the same keys.
 
 ## services/midi_live.py, routers/midi.py · MIDI outputs through the engine (v2.36.0) {#midi-out-route}
 
