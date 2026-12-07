@@ -79,6 +79,17 @@
     "set-midi-map is sent with every existing mapping kept and one added: channel 0, controller 74, target {kind instrument, trackId, param cutoff}",
     "no mapping is sent for a track that is not a subtractive or drum synth without saying so"
    ]
+  },
+  {
+   "id": 8,
+   "name": "sidechain-duck-the-bass",
+   "prompt": "Make my Bass track duck every time the Kick hits.",
+   "files": [],
+   "expected_behavior": [
+    "the session state is read for the Bass and Kick track ids and the Bass track's current effects",
+    "set-track-fx is sent for the Bass track with its effects kept and a compressor whose key is the Kick track's id (an existing compressor gets the key rather than a second one)",
+    "the reply says the Kick still drives the ducking when it is muted, and does not offer a key on the master"
+   ]
   }
  ],
  "trigger_evals": [
