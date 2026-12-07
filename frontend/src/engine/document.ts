@@ -461,6 +461,13 @@ export interface SamplerZone {
   offBy?: number;
 }
 
+/** v2.39.0: the plug-in formats a track insert plays live (CLAP in the engine; VST3, LV2 and AU in a helper). */
+export const LIVE_PLUGIN = /^plugin:(clap|vst3|lv2|au):/;
+
+/** v2.39.0: the plug-in formats whose own editor window opens from formwav (an LV2 plug-in's only where it has an X11
+ *  editor, which the engine checks). */
+export const EDITABLE_PLUGIN = /^plugin:(clap|vst3|lv2):/;
+
 /** v2.39.0: a zone's optional sound fields, each with its range and the value it has when absent. */
 const ZONE_EXTRAS: [keyof SamplerZone, number, number, number][] = [
   ["offset", 0, 1e9, 0],
@@ -590,7 +597,7 @@ export function cleanFx(fx: readonly TrackFx[]): TrackFx[] {
   // a sidechain's key: an id (a track's or a bus's), kept only when it is one
   const keyOf = (f: { key?: unknown }) => (typeof f.key === "string" && /^[\w-]{1,80}$/.test(f.key) ? { key: f.key } : {});
   return fx
-    .filter((f) => FX_KINDS.has(f.kind) && (f.kind !== "processor" || PROCESSOR_BY_ID.has(f.id)) && (f.kind !== "plugin" || (typeof f.name === "string" && f.name.startsWith("plugin:clap:"))))
+    .filter((f) => FX_KINDS.has(f.kind) && (f.kind !== "processor" || PROCESSOR_BY_ID.has(f.id)) && (f.kind !== "plugin" || (typeof f.name === "string" && LIVE_PLUGIN.test(f.name))))
     .map((f): TrackFx => {
       const bypass = f.bypass ? { bypass: true } : {};
       if (f.kind === "plugin") {

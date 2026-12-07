@@ -77,7 +77,7 @@ def _lv2_scan() -> list[dict]:
     for r in rows:
         _lv2_listing[r["uri"]] = r
         # an instrument: no audio input, or classed as one (some synths keep an audio input they ignore)
-        entry = {"format": "lv2", "path": r["uri"], "name": r["name"] or r["uri"].rsplit("/", 1)[-1], "instrument": r["audio_in"] == 0 or r.get("class") == "Instrument Plugin"}
+        entry = {"format": "lv2", "path": r["uri"], "name": r["name"] or r["uri"].rsplit("/", 1)[-1], "instrument": r["audio_in"] == 0 or r.get("class") == "Instrument Plugin", "editor": bool(r.get("editor"))}
         if not r.get("supported"):
             entry["error"] = r.get("reason", "not hostable")
         entries.append(entry)
@@ -104,7 +104,7 @@ def instruments() -> list[dict]:
     """PT-15, S17: the CLAP, VST3 and LV2 instruments installed here (a VST3 class whose subcategories hold Instrument,
     an LV2 plugin with no audio input or classed as an instrument), as note tracks offer them (plugin:<format>:<path>,
     a name, the format, and whether its own editor opens here)."""
-    return [{"id": f"plugin:{p['format']}:{p['path']}", "name": p["name"], "format": p["format"], "editor": p["format"] == "clap"} for p in scan() if "error" not in p and p.get("instrument")]
+    return [{"id": f"plugin:{p['format']}:{p['path']}", "name": p["name"], "format": p["format"], "editor": p["format"] in ("clap", "vst3") or bool(p.get("editor"))} for p in scan() if "error" not in p and p.get("instrument")]
 
 
 def _play_live(command: list[str], notes: list[tuple[int, int, int, int]], rate: int, label: str, expression: dict, plugin_name: str) -> dict:
@@ -176,12 +176,13 @@ def play_instrument(name: str, notes: list[tuple[int, int, int, int]], rate: int
     fmt, path, plugin = _installed(name)
     if not plugin.get("instrument"):
         raise media.MediaError(f"{plugin['name']} is not an instrument")
-    if expression and notes:
+    # the live helper also takes a VST3 or LV2 instrument's saved state, which the offline instrument renders do not
+    if notes and (expression or (state and fmt in ("vst3", "lv2"))):
         try:
             given = base64.b64decode(state, validate=True) if state else None
         except ValueError as err:
             raise media.MediaError(f"{plugin['name']}: its saved state is not base64") from err
-        return _play_live(helper_command(fmt, "instrument", path, plugin["name"], given, []), notes, rate, label, expression, plugin["name"])
+        return _play_live(helper_command(fmt, "instrument", path, plugin["name"], given, []), notes, rate, label, expression or {}, plugin["name"])
     with tempfile.TemporaryDirectory(prefix="formwav-instrument-") as tmp:
         listing = Path(tmp) / "notes.txt"
         listing.write_text("".join(f"{s} {n} {k} {v}\n" for s, n, k, v in notes))
@@ -264,12 +265,12 @@ _editing: dict[str, subprocess.Popen] = {}
 
 
 def edit(name: str, state: str | None = None, seconds: float = 3600) -> dict:
-    """Opens an installed CLAP plug-in's own editor window (X11, on the engine's display) with its saved state (base64)
-    loaded, and waits until the window is closed or close_editor is called; returns the plug-in's state after editing
+    """Opens an installed CLAP plug-in's own editor window (X11 on Linux; v2.39.0: Cocoa on macOS, Win32 on Windows,
+    and VST3 editors on all three) with its saved state (base64) loaded, and waits until the window is closed or close_editor is called; returns the plug-in's state after editing
     ({"name", "state", "ended"}). Only one editor per plug-in at a time."""
     fmt, path, plugin = _installed(name)
-    if fmt != "clap":
-        raise media.MediaError(f"{plugin['name']}: its own editor opens for CLAP plug-ins here")
+    if fmt not in ("clap", "vst3") and not (fmt == "lv2" and plugin.get("editor")):
+        raise media.MediaError(f"{plugin['name']}: its own editor does not open here")
     if name in _editing:
         raise media.MediaError(f"{plugin['name']}'s editor is already open")
     with tempfile.TemporaryDirectory(prefix="formwav-editor-") as tmp:
@@ -280,7 +281,12 @@ def edit(name: str, state: str | None = None, seconds: float = 3600) -> dict:
             except ValueError as err:
                 raise media.MediaError(f"{plugin['name']}: its saved state is not base64") from err
         out = Path(tmp) / "out.state"
-        command = [host_binary(), "edit", "clap", path, str(given) if state else "-", str(out), f"{max(1.0, seconds):g}"]
+        kind = "instrument" if plugin.get("instrument") else "effect"
+        if fmt == "lv2":
+            # v2.39.0: an LV2 plug-in's X11 editor through fwlv2, its state as lilv's text
+            command = [lv2_binary(), "edit", path, str(given) if state else "-", str(out), f"{max(1.0, seconds):g}"]
+        else:
+            command = [host_binary(), "edit", fmt, path, str(given) if state else "-", str(out), f"{max(1.0, seconds):g}", kind]
         try:
             proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         except OSError as err:
@@ -358,7 +364,8 @@ def helper_command(fmt: str, kind: str, path: str, label: str, state: bytes | No
     if fmt == "lv2":
         # a synth whose DSP library loads Qt gets Qt's offscreen platform, as for renders
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-        return [lv2_binary(), "live", kind, path, "{rate}", *(f"{i}={v:g}" for i, v in values)]
+        saved = [f"@{_state_file(state)}"] if state else []
+        return [lv2_binary(), "live", kind, path, "{rate}", *saved, *(f"{i}={v:g}" for i, v in values)]
     if fmt not in ("vst3", "au", "clap"):
         raise media.MediaError(f"{label}: {fmt.upper()} plug-ins do not play live; render it onto the clip instead")
     return [host_binary(), "live", fmt, kind, path, "{rate}", _state_file(state), json.dumps({str(i): v for i, v in values})]

@@ -216,6 +216,7 @@ frontend/
   - With the output in the browser, the page opens `/api/audio/live` and sends the notes, bend and mod wheel there (`sendLiveMessage`); the engine plays them on its own output device. The browser's player stays silent for those notes, so nothing doubles.
 - The helper starts when the track is armed or its instrument changes (`preload`), so the first key is heard. Choosing any other instrument, or the session's synth (`setLivePatch`), ends it and closes the socket.
 - An error the engine reports there reaches the person as a plug-in error, like an insert's (`fw-plugin-error`).
+- engine/document.ts `LIVE_PLUGIN` (CLAP, VST3, LV2, AU) is what a track insert may hold now, in the document's cleaner, Insert on track (ui/inspector-pane.ts) and the agents' set_track_effects (ui/agent-pane.ts); `EDITABLE_PLUGIN` (CLAP, VST3, LV2) decides whether an insert's row shows Edit. An instrument's Edit follows the engine's `editor` flag, which VST3 instruments and LV2 ones with an X11 editor now carry.
 - Checked in Chromium with a VST3 test synth, unthrottled and with the CPU throttled 4x: silent before the note, 0.236 at its peak, silent after the release, the worklet silent throughout; no console error, no layout shift.
 
 ## audio/player.ts, audio/player-worklet.ts, ui/midi-input.ts, engine/document.ts, ui/i18n.ts, ui/editor-tabs.ts, i18n/added/effect-params (25 files) · The sampler played live, and the effects' labels in every language (v2.39.0) {#sampler-live-i18n}
