@@ -90,6 +90,17 @@
     "set-track-fx is sent for the Bass track with its effects kept and a compressor whose key is the Kick track's id (an existing compressor gets the key rather than a second one)",
     "the reply says the Kick still drives the ducking when it is muted, and does not offer a key on the master"
    ]
+  },
+  {
+   "id": 9,
+   "name": "zoned-sampler-longer-release",
+   "prompt": "My Piano track is a SoundFont. Give it a longer release, about two seconds.",
+   "files": [],
+   "expected_behavior": [
+    "the session state is read for the Piano track's instrument as it is",
+    "set-track-instrument is sent with kind sampler, the same zones and name, and release 2 (not a new sample, and no zone dropped)",
+    "the reply does not ask for the SoundFont file again"
+   ]
   }
  ],
  "trigger_evals": [

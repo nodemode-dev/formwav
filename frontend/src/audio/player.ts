@@ -1,6 +1,6 @@
 import type { Engine, SessionDoc } from "../engine";
 import { cleanSynth, DEFAULT_SYNTH, fadeCode, type Bus, type Instrument, type SynthPatch, type Track, type TrackFx } from "../engine/document";
-import { instrumentValues, isInstrumentKind, type InstrumentKind } from "../engine/instruments";
+import { INSTRUMENT_CODES, instrumentValues, isInstrumentKind, type InstrumentKind } from "../engine/instruments";
 import { processorSpec } from "../engine/processors";
 import type { WorkletBus, WorkletClip, WorkletMessage, WorkletReply } from "./player-worklet";
 import workletUrl from "./player-worklet.ts?worker&url";
@@ -746,7 +746,7 @@ export class Player {
     const key = JSON.stringify([inst.kind, values]);
     if (key === this.liveSent) return;
     this.liveSent = key;
-    send(node, { type: "live-instrument", kind: inst.kind === "subtractive" ? 1 : 2, values });
+    send(node, { type: "live-instrument", kind: INSTRUMENT_CODES[inst.kind], values });
   }
 
   private sendPatch(node: AudioWorkletNode, patch: SynthPatch): void {

@@ -4,7 +4,7 @@
  * keeps its values by name; the core takes them as numbers in this order.
  */
 
-export type InstrumentKind = "subtractive" | "drums";
+export type InstrumentKind = "subtractive" | "drums" | "fm" | "wavetable";
 
 export interface InstrumentParam {
   id: string;
@@ -52,15 +52,55 @@ export const INSTRUMENT_PARAMS: Record<InstrumentKind, readonly InstrumentParam[
     p("tomDecay", "Tom decay", 0.05, 2, 0.35, "s"),
     p("cymbalDecay", "Cymbal decay", 0.2, 6, 1.6, "s"),
   ],
+  // v2.38.0: two-operator FM and the wavetable synth (the core's FM and WAVETABLE tables)
+  fm: [
+    p("ratio", "Modulator ratio", 0.25, 16, 2, "x"),
+    p("carrierRatio", "Carrier ratio", 0.5, 8, 1, "x"),
+    p("index", "Index", 0, 20, 3),
+    p("feedback", "Feedback", 0, 1, 0),
+    p("modAttack", "Modulator attack", 0, 10, 0.001, "s"),
+    p("modDecay", "Modulator decay", 0, 10, 0.4, "s"),
+    p("modSustain", "Modulator sustain", 0, 1, 0.3),
+    p("modRelease", "Modulator release", 0, 10, 0.3, "s"),
+    p("attack", "Attack", 0, 10, 0.005, "s"),
+    p("decay", "Decay", 0, 10, 0.4, "s"),
+    p("sustain", "Sustain", 0, 1, 0.6),
+    p("release", "Release", 0, 10, 0.3, "s"),
+    p("velocityIndex", "Velocity to index", 0, 1, 0.5),
+    p("velocity", "Velocity sensitivity", 0, 1, 0.7),
+    p("level", "Level", 0, 1, 0.5),
+  ],
+  wavetable: [
+    p("table", "Table", 0, 3, 0, "table"),
+    p("position", "Position", 0, 1, 0),
+    p("posEnv", "Position envelope", -1, 1, 0.5),
+    p("posDecay", "Position decay", 0.01, 10, 0.6, "s"),
+    p("lfoRate", "Position LFO rate", 0, 20, 0.5, "Hz"),
+    p("lfoDepth", "Position LFO depth", 0, 1, 0),
+    p("cutoff", "Cutoff", 20, 20000, 12000, "Hz"),
+    p("resonance", "Resonance", 0, 1, 0.1),
+    p("attack", "Attack", 0, 10, 0.005, "s"),
+    p("decay", "Decay", 0, 10, 0.3, "s"),
+    p("sustain", "Sustain", 0, 1, 0.8),
+    p("release", "Release", 0, 10, 0.3, "s"),
+    p("velocity", "Velocity sensitivity", 0, 1, 0.7),
+    p("level", "Level", 0, 1, 0.5),
+  ],
 };
 
-export const INSTRUMENT_NAMES: Record<InstrumentKind, string> = { subtractive: "Subtractive synth", drums: "Drum synth" };
+export const INSTRUMENT_NAMES: Record<InstrumentKind, string> = { subtractive: "Subtractive synth", drums: "Drum synth", fm: "FM synth", wavetable: "Wavetable synth" };
+
+/** The core's live instrument codes (wasm fw_live_instrument). */
+export const INSTRUMENT_CODES: Record<InstrumentKind, number> = { subtractive: 1, drums: 2, fm: 3, wavetable: 4 };
 
 export const WAVE_NAMES = ["Sine", "Triangle", "Saw", "Square"] as const;
 
+/** The wavetable synth's tables, by the number a track keeps (the core's wavetable::NAMES). */
+export const TABLE_NAMES = ["Basic", "Pulse", "Bright", "Vocal"] as const;
+
 export const instrumentParams = (kind: InstrumentKind): readonly InstrumentParam[] => INSTRUMENT_PARAMS[kind];
 
-export const isInstrumentKind =(k: unknown): k is InstrumentKind => k === "subtractive" || k === "drums";
+export const isInstrumentKind =(k: unknown): k is InstrumentKind => k === "subtractive" || k === "drums" || k === "fm" || k === "wavetable";
 
 /** Values by name, each known one clamped to its range (a wave a whole number), unknown names dropped. */
 export function cleanInstrumentValues(kind: InstrumentKind, values: unknown): Record<string, number> {
@@ -70,7 +110,7 @@ export function cleanInstrumentValues(kind: InstrumentKind, values: unknown): Re
     const v = Number(given[q.id]);
     if (given[q.id] === undefined || !Number.isFinite(v)) continue;
     const c = Math.max(q.min, Math.min(q.max, v));
-    out[q.id] = q.unit === "wave" ? Math.round(c) : c;
+    out[q.id] = q.unit === "wave" || q.unit === "table" ? Math.round(c) : c;
   }
   return out;
 }

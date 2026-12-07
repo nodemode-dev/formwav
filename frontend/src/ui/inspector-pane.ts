@@ -10,7 +10,8 @@ import { LAYOUT_IDS, layoutTable, type LayoutRow } from "../audio/surround";
 import { fitToRange } from "../engine/editing";
 import { assignLyrics } from "../engine/align-lyrics";
 import { PROCESSOR_BY_ID, PROCESSORS, processorValues } from "../engine/processors";
-import { INSTRUMENT_PARAMS, instrumentValues, isInstrumentKind, WAVE_NAMES, type InstrumentKind } from "../engine/instruments";
+import { INSTRUMENT_PARAMS, instrumentValues, isInstrumentKind, TABLE_NAMES, WAVE_NAMES, type InstrumentKind } from "../engine/instruments";
+import { mountSamplerZones } from "./sampler-zones";
 
 const COLOURS = PALETTE.filter((k) => k !== "cyan" && k !== "green").map((k) => `<option value="${k}">${k[0].toUpperCase()}${k.slice(1)}</option>`).join("");
 const PROCESSOR_OPTIONS = `<optgroup label="Studio processors">${PROCESSORS.map((p) => `<option value="processor:${p.id}">${p.name}</option>`).join("")}</optgroup>`;
@@ -18,7 +19,7 @@ const rtKey = (f: TrackFx) => (f.kind === "processor" ? `rt:processor:${f.id}` :
 const INSTRUMENT_FIELDS = (Object.keys(INSTRUMENT_PARAMS) as InstrumentKind[])
   .map((kind) => {
     const fields = INSTRUMENT_PARAMS[kind].map((q) => {
-      if (q.unit === "wave") return `<label class="fw-q-field">${q.name} <select data-inst-param="${q.id}" aria-label="${q.name}">${WAVE_NAMES.map((w, i) => `<option value="${i}">${w}</option>`).join("")}</select></label>`;
+      if (q.unit === "wave" || q.unit === "table") return `<label class="fw-q-field">${q.name} <select data-inst-param="${q.id}" aria-label="${q.name}">${(q.unit === "wave" ? WAVE_NAMES : TABLE_NAMES).map((w, i) => `<option value="${i}">${w}</option>`).join("")}</select></label>`;
       const step = q.max - q.min > 100 ? 1 : q.unit === "s" ? 0.001 : 0.01;
       return `<label class="fw-q-field">${q.name} <input type="number" min="${q.min}" max="${q.max}" step="${step}" value="${q.default}" data-inst-param="${q.id}" aria-label="${q.name}"></label>`;
     });
@@ -141,7 +142,7 @@ const BODY = `
   <div class="fw-rtfx-list" data-scope="track" data-empty="No realtime effects yet"></div>
   <div class="fw-analyze-buttons" data-midifx-row title="MIDI effects on this note track, before the instrument: its clips keep the notes as played and sound them after these, and live MIDI passes through them"><select data-midifx="kind" aria-label="MIDI effect to add"><option value="transpose">Transpose</option><option value="velocity">Velocity</option><option value="quantize">Quantize</option><option value="duration">Duration</option><option value="delay">Delay</option><option value="arpeggio">Arpeggio</option></select><button type="button" class="fw-ibtn" data-midifx="add">Add MIDI effect</button></div>
   <div data-midifx-list></div>
-  <div class="fw-analyze-buttons" title="What plays this note track's clips: the built-in synth, a sampler re-pitching a session clip from its root note, or a CLAP or VST3 instrument from the plugin folder"><label class="fw-q-field">Instrument <select data-instrument aria-label="Instrument"><option value="synth">Synth</option><option value="subtractive">Subtractive synth</option><option value="drums">Drum synth</option><option value="sampler">Sampler</option><option value="external">External MIDI</option></select></label><button type="button" class="fw-ibtn" data-instrument-edit hidden title="Open the instrument's own window: the sound set there is kept with the track, and its note clips play again with it when you close the window or press Done">Edit</button><label class="fw-q-field" data-sampler-only hidden>Sample <select data-sampler-media aria-label="Sample"></select></label><label class="fw-q-field" data-sampler-only hidden>Root <input type="number" min="0" max="127" step="1" value="60" data-sampler-root aria-label="Root note"></label><label class="fw-q-field" data-external-only hidden title="The MIDI output this track's notes are sent to while the session plays, and what is played on it while it is armed">Device <select data-external-device aria-label="MIDI output" translate="no"></select></label><label class="fw-q-field" data-external-only hidden>Channel <input type="number" min="1" max="16" step="1" value="1" data-external-channel aria-label="MIDI channel"></label></div>
+  <div class="fw-analyze-buttons" title="What plays this note track's clips: the built-in synth, a sampler re-pitching a session clip from its root note, or a CLAP or VST3 instrument from the plugin folder"><label class="fw-q-field">Instrument <select data-instrument aria-label="Instrument"><option value="synth">Synth</option><option value="subtractive">Subtractive synth</option><option value="drums">Drum synth</option><option value="fm">FM synth</option><option value="wavetable">Wavetable synth</option><option value="sampler">Sampler</option><option value="external">External MIDI</option></select></label><button type="button" class="fw-ibtn" data-instrument-edit hidden title="Open the instrument's own window: the sound set there is kept with the track, and its note clips play again with it when you close the window or press Done">Edit</button><label class="fw-q-field" data-sampler-only data-single-only hidden>Sample <select data-sampler-media aria-label="Sample"></select></label><label class="fw-q-field" data-sampler-only data-single-only hidden>Root <input type="number" min="0" max="127" step="1" value="60" data-sampler-root aria-label="Root note"></label><span class="fw-sampler-zones-note" data-sampler-only data-zones-only hidden><span data-zones-count></span><span data-zones-name translate="no"></span></span><label class="fw-q-field" data-sampler-only data-preset-only hidden>Preset <select data-sampler-preset aria-label="SoundFont preset" translate="no"></select></label><button type="button" class="fw-ibtn" data-sampler-only data-sampler-load hidden title="Play a SoundFont (.sf2), or an SFZ with its sample files chosen with it, over key zones and velocity layers">Load SF2 or SFZ…</button><button type="button" class="fw-ibtn" data-sampler-only data-sampler-zones hidden title="The sampler's zones: which sample plays for which keys and velocities, from what root, and its loop">Zones…</button><input type="file" data-sampler-file multiple hidden accept=".sf2,.sfz,.wav,.flac,.aif,.aiff,.ogg,.mp3"><label class="fw-q-field" data-external-only hidden title="The MIDI output this track's notes are sent to while the session plays, and what is played on it while it is armed">Device <select data-external-device aria-label="MIDI output" translate="no"></select></label><label class="fw-q-field" data-external-only hidden>Channel <input type="number" min="1" max="16" step="1" value="1" data-external-channel aria-label="MIDI channel"></label></div>
   ${INSTRUMENT_FIELDS}
   <div class="fw-analyze-buttons"><button type="button" class="fw-ibtn" data-fill-gaps title="Fill every gap between this track's clips with room tone: learned from half a second at each side, moving from the one background to the other across the gap">Fill gaps with room tone</button></div>
   <div data-stems></div>
@@ -1407,6 +1408,18 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
     })
     .catch(() => undefined);
   let mediaSig = "";
+  const samplerZones = mountSamplerZones({
+    host,
+    body,
+    engine,
+    notice,
+    track: () => find(engine.get("document"))?.track ?? null,
+    rerender: async (trackId) => {
+      const t = engine.get("document").tracks.find((x) => x.id === trackId);
+      const clips = (t?.clips ?? []).filter((c) => c.notes?.length);
+      for (const c of clips) await renderNotes(engine, trackId, c.id, c.notes ?? []).catch((err) => setText(notice, `Could not play the notes: ${err instanceof Error ? err.message : String(err)}`));
+    },
+  });
   const instEdit = body.querySelector<HTMLButtonElement>("[data-instrument-edit]");
   // the plug-in instrument whose own window is open now (by its id), so its button reads Done
   let editingInstrument = "";
@@ -1486,7 +1499,9 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
       if (sampleSel && document.activeElement !== sampleSel && sampleSel.value !== inst.media) sampleSel.value = inst.media;
       if (rootField && document.activeElement !== rootField && rootField.value !== String(inst.root)) rootField.value = String(inst.root);
     }
-    for (const el of body.querySelectorAll<HTMLElement>("[data-sampler-only]")) el.hidden = inst?.kind !== "sampler";
+    // v2.38.0: the sample and root for a single sample, the zones' count and the preset for zones (sampler-zones.ts)
+    for (const el of body.querySelectorAll<HTMLElement>("[data-sampler-only]:not([data-single-only], [data-zones-only], [data-preset-only])")) if (el.hidden !== (inst?.kind !== "sampler")) el.hidden = inst?.kind !== "sampler";
+    samplerZones.sync(track);
   };
   const setInstrument = (choice?: unknown) => {
     const hit = find(engine.get("document"));
@@ -1502,7 +1517,7 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
       });
       return;
     }
-    const next: Instrument | null = v === "synth" ? null : v === "sampler" ? { kind: "sampler", media: sampleSel?.value ?? "", root: Number(rootField?.value ?? 60) } : v === "external" ? { kind: "external", device: extDevice?.value ?? "", channel: Math.max(0, Math.min(15, Math.round(Number(extChannel?.value ?? 1)) - 1)) } : isInstrumentKind(v) ? { kind: v, values: had?.kind === v ? (had as { values: Record<string, number> }).values : {} } : { kind: "plugin", id: v, name: label.replace(/ \((CLAP|VST3|LV2)\)$/, ""), ...(had?.kind === "plugin" && had.id === v && had.state ? { state: had.state } : {}) };
+    const next: Instrument | null = v === "synth" ? null : v === "sampler" ? { kind: "sampler", media: sampleSel?.value ?? "", root: Number(rootField?.value ?? 60), ...(had?.kind === "sampler" && had.zones?.length ? { zones: had.zones, attack: had.attack, release: had.release, name: had.name } : {}) } : v === "external" ? { kind: "external", device: extDevice?.value ?? "", channel: Math.max(0, Math.min(15, Math.round(Number(extChannel?.value ?? 1)) - 1)) } : isInstrumentKind(v) ? { kind: v, values: had?.kind === v ? (had as { values: Record<string, number> }).values : {} } : { kind: "plugin", id: v, name: label.replace(/ \((CLAP|VST3|LV2)\)$/, ""), ...(had?.kind === "plugin" && had.id === v && had.state ? { state: had.state } : {}) };
     if (next?.kind === "sampler" && !next.media) {
       setText(notice, "Choose a clip to sample first");
       return;

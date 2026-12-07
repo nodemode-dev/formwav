@@ -92,6 +92,8 @@ export async function renderNoteMedia(engine: Engine, trackId: string, clipId: s
 /** What /api/midi/render needs to play notes through an instrument: a sampler (its sample's own shape, so a near-flat
  *  envelope), a plugin, the subtractive or drum synth with its values in the core's order, or the built-in synth. */
 export function instrumentBody(inst: Instrument | undefined, synth: SynthPatch): object {
+  // v2.38.0: zones play instead of the one sample, under the sampler's own attack and release
+  if (inst?.kind === "sampler" && inst.zones?.length) return { sampler: { media: inst.media, root: inst.root, zones: inst.zones, attack: inst.attack ?? 0.002, release: inst.release ?? 0.3 } };
   if (inst?.kind === "sampler") return { sampler: { media: inst.media, root: inst.root }, patch: { wave: "sine", attack: 0.002, decay: 0, sustain: 1, release: 0.1, gain: 1 } };
   if (inst?.kind === "plugin") return { plugin: inst.id, ...(inst.state ? { pluginState: inst.state } : {}) };
   // P2: an external instrument sounds on its MIDI device, so the clip's own media is silence of the notes' length
