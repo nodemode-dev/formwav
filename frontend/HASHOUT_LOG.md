@@ -98,6 +98,7 @@ frontend/
 
 ## Table of contents
 
+- [The sampler played live, and the effects' labels in every language (v2.39.0)](#sampler-live-i18n)
 - [A sampler of many zones from SF2, SFZ or files, FM and wavetable synths (v2.38.0)](#sampler-zones)
 - [The note editor's tools, Fold, Ghosts and note changes (v2.37.0)](#note-tools)
 - [Plug-in instruments: named by format, and their own window (v2.37.0)](#plugin-instruments)
@@ -202,6 +203,23 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## audio/player.ts, audio/player-worklet.ts, ui/midi-input.ts, engine/document.ts, ui/i18n.ts, ui/editor-tabs.ts, i18n/added/effect-params (25 files) · The sampler played live, and the effects' labels in every language (v2.39.0) {#sampler-live-i18n}
+
+- refers-to: audio/player.ts :: `useLiveInstrument`, `liveSampler`, `sendSampler`, `sendLive`, `setLivePatch`; audio/player-worklet.ts :: the `live-sampler` message, `fw_live_sampler_source`, `fw_live_sampler`; ui/midi-input.ts :: `preload`; engine/document.ts :: `SamplerZone` (the new fields), `ZONE_EXTRAS`, `zoneValues`, `cleanZones`; ui/i18n.ts :: `UNITS`, `UNIT_TAIL`, `lookup`; ui/editor-tabs.ts :: `card` (the knob, On and Remove labels)
+- kind: feature, fix
+- logged: v2.39.0 · 2026-12-06 · issue #34
+
+- A Sampler track plays live from a keyboard on its own zones, or on its one sample with the attack and release its clips render with (2 ms, 0.1 s). Before, the built-in synth answered.
+  - Each zone's media is loaded into the player like a clip's (`loadInto`) and sent as a source id with its values; the media need not be in the session's list, as a SoundFont's samples are engine media only.
+  - The samples load when the track is armed or its instrument changes (`preload` in midi-input), so the first key is heard on them.
+  - Native output has no live instrument (as before); there the sampler is heard in renders only.
+- The zone type keeps the fields a SoundFont or SFZ now brings (`ZONE_EXTRAS`, each with its range and the value it has when absent, so a zone without them is stored as before).
+- Fix, i18n: about 400 effect and processor labels were untranslated in every language. Three changes cover them:
+  - the Effects cards write an effect and its control as "Compressor · Ratio", its switch as "Compressor · On" and its remove button as "Remove: Compressor" (aria labels), so each part is looked up alone;
+  - `lookup` keeps a value made only of units as it is ("+3 dB", "{0} Hz", "pcm24, 48 kHz"), and translates a label followed by its unit ("Attack ms", "Ratio :4") as the label plus the same unit;
+  - effect-params holds the 77 words left (control names, short labels such as Atk and Thr, the GR meter) in 25 languages.
+- Checked: with every realtime effect on a track, a clip, a bus and the master, and each side tab open, `__fwI18n.missing()` is empty in all 25 languages.
 
 ## ui/sampler-zones.ts, ui/inspector-pane.ts, engine/instruments.ts, engine/document.ts, i18n/added/sampler-synths (25 files) · A sampler of many zones from SF2, SFZ or files, FM and wavetable synths (v2.38.0) {#sampler-zones}
 

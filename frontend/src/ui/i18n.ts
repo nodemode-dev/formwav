@@ -37,6 +37,8 @@ const NUM = /-?\d+(?:[.,]\d+)?/g;
 const FILE = /[^\s"'()]+\.(?:wav|mp3|flac|aiff?|ogg|opus|m4a|mp4|mov|webm|fmw|otioz|aaf|json|mid|midi|musicxml|txt|srt|vtt)\b/gi;
 const SEPARATORS = [" · ", ": ", "; ", " (", ", "];
 const LETTERS = /\p{L}{2}/u;
+const UNITS = new Set(["ms", "s", "dB", "Hz", "kHz", "%", "st", "ct", "x", "dB/oct", "pcm"]);
+const UNIT_TAIL = /^(.*\p{L}.*) (ms|s|dB|Hz|kHz|%|st|ct|x|dB\/oct|:\d+(?:[.,]\d+)?)$/u;
 const PATH = /^\S*[/\\]\S*$/;
 const tables = import.meta.glob<Table>("../i18n/*.json", { import: "default" });
 const added = import.meta.glob<Table>("../i18n/added/**/*.json", { import: "default" });
@@ -87,6 +89,14 @@ function lookup(norm: string, depth = 0): string | null {
   if (exact !== undefined) return exact;
   const { key, nums, named } = keyOf(norm);
   if (!LETTERS.test(key.replace(/\{[0-9a-z]\}/g, ""))) return norm;
+  // v2.39.0: a value with only units around it is written the same in every language; a label followed by its unit
+  // is the label translated and the unit kept
+  if (key.replace(/\{[0-9]\}/g, " ").split(/[\s,:+\-]+/).filter(Boolean).every((w) => UNITS.has(w))) return norm;
+  const unit = UNIT_TAIL.exec(norm);
+  if (unit && depth < 3) {
+    const head = lookup(unit[1], depth + 1);
+    if (head !== null) return `${head} ${unit[2]}`;
+  }
   const templated = pick(table[key], nums[0]);
   if (templated !== undefined) return fill(templated, nums, named);
   if (depth < 3) {
