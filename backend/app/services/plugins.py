@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import shutil
+import struct
 import subprocess
 import tempfile
 from pathlib import Path
@@ -106,12 +107,81 @@ def instruments() -> list[dict]:
     return [{"id": f"plugin:{p['format']}:{p['path']}", "name": p["name"], "format": p["format"], "editor": p["format"] == "clap"} for p in scan() if "error" not in p and p.get("instrument")]
 
 
-def play_instrument(name: str, notes: list[tuple[int, int, int, int]], rate: int, label: str, state: str | None = None) -> dict:
+def _play_live(command: list[str], notes: list[tuple[int, int, int, int]], rate: int, label: str, expression: dict, plugin_name: str) -> dict:
+    """v2.39.0: a performance with bend or the mod wheel played through the instrument's live helper (the same one a
+    keyboard plays), block by block from its start, so every format hears them as MIDI; the helper's latency is taken
+    off the front."""
+    events: list[tuple[int, int, int, int]] = []
+    for s, n, k, v in notes:
+        events += [(s, 0x90, k, v), (s + n, 0x80, k, 0)]
+    for frame, semitones in expression.get("bend", []):
+        value = max(0, min(16383, round(max(-2.0, min(2.0, semitones)) / 2 * 8192) + 8192))
+        events.append((frame, 0xE0, value & 0x7F, value >> 7))
+    for frame, depth in expression.get("modulation", []):
+        events.append((frame, 0xB0, 1, round(max(0.0, min(1.0, depth)) * 127)))
+    events.sort(key=lambda e: (e[0], e[1] == 0x90))
+    total = max(s + n for s, n, _, _ in notes) + 2 * rate
+    command = [rate_arg.replace("{rate}", str(rate)) for rate_arg in command]
+    env = {**os.environ, "QT_QPA_PLATFORM": os.environ.get("QT_QPA_PLATFORM", "offscreen")}
+    try:
+        proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+    except OSError as err:
+        raise media.MediaError(f"the plugin host could not start: {err}") from err
+    try:
+        head = proc.stdout.read(4) if proc.stdout else b""
+        if len(head) < 4:
+            reason = (proc.stderr.read() if proc.stderr else b"").decode(errors="replace").strip().splitlines()[-1:] or ["it would not start"]
+            raise media.MediaError(f"{plugin_name} failed: {reason[0][:300]}")
+        latency = max(0, int.from_bytes(head, "little", signed=True))
+        block, at, nxt = 4096, 0, 0
+        chunks: list[bytes] = []
+        silence = bytes(block * 8)
+        while at < total + latency:
+            n = min(block, total + latency - at)
+            mine = []
+            while nxt < len(events) and events[nxt][0] < at + n:
+                frame, status, d1, d2 = events[nxt]
+                mine.append(struct.pack("<IBBBB", max(0, frame - at), status, d1, d2, 0))
+                nxt += 1
+            proc.stdin.write(struct.pack("<II", n, len(mine)) + b"".join(mine) + silence[: n * 8])
+            proc.stdin.flush()
+            back = proc.stdout.read(n * 8)
+            if len(back) < n * 8:
+                raise media.MediaError(f"{plugin_name} stopped while playing")
+            chunks.append(back)
+            at += n
+        proc.stdin.write(bytes(8))
+        proc.stdin.flush()
+    except (OSError, BrokenPipeError) as err:
+        raise media.MediaError(f"{plugin_name} stopped while playing: {err}") from err
+    finally:
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+    import numpy as np
+
+    from .render import wav_float32_stereo
+
+    blocks = [np.frombuffer(c, dtype="<f4").reshape(2, -1) for c in chunks]
+    both = np.concatenate(blocks, axis=1)[:, latency:]
+    return media.import_wav(f"{label}.wav", wav_float32_stereo(np.ascontiguousarray(both.T).astype("<f4").tobytes(), rate))
+
+
+def play_instrument(name: str, notes: list[tuple[int, int, int, int]], rate: int, label: str, state: str | None = None, expression: dict | None = None) -> dict:
     """PT-15: notes (first frame, length, key, velocity) played on the instrument `name` (as listed) into new media; a
-    CLAP instrument starts from `state` (base64, as its own editor left it) when one is given."""
+    CLAP instrument starts from `state` (base64, as its own editor left it) when one is given. v2.39.0: with bend or
+    mod wheel changes ({"bend": [(frame, semitones)], "modulation": [(frame, depth)]}) it is played through its live
+    helper, which takes them as MIDI."""
     fmt, path, plugin = _installed(name)
     if not plugin.get("instrument"):
         raise media.MediaError(f"{plugin['name']} is not an instrument")
+    if expression and notes:
+        try:
+            given = base64.b64decode(state, validate=True) if state else None
+        except ValueError as err:
+            raise media.MediaError(f"{plugin['name']}: its saved state is not base64") from err
+        return _play_live(helper_command(fmt, "instrument", path, plugin["name"], given, []), notes, rate, label, expression, plugin["name"])
     with tempfile.TemporaryDirectory(prefix="formwav-instrument-") as tmp:
         listing = Path(tmp) / "notes.txt"
         listing.write_text("".join(f"{s} {n} {k} {v}\n" for s, n, k, v in notes))

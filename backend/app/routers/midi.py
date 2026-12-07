@@ -350,7 +350,7 @@ def _render(notes: list[dict], rate: int, patch: Patch, name: str, sampler: Samp
         from ..services import plugins
 
         try:
-            return plugins.play_instrument(plugin, frames, rate, name, plugin_state)
+            return plugins.play_instrument(plugin, frames, rate, name, plugin_state, expression)
         except media.MediaError as err:
             raise HTTPException(status_code=422, detail=str(err)) from err
     core = media._require_core()
