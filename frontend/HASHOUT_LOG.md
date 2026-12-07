@@ -98,6 +98,7 @@ frontend/
 
 ## Table of contents
 
+- [A plug-in instrument played live from a keyboard (v2.39.0)](#plugin-live)
 - [The sampler played live, and the effects' labels in every language (v2.39.0)](#sampler-live-i18n)
 - [A sampler of many zones from SF2, SFZ or files, FM and wavetable synths (v2.38.0)](#sampler-zones)
 - [The note editor's tools, Fold, Ghosts and note changes (v2.37.0)](#note-tools)
@@ -203,6 +204,19 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## audio/player.ts, ui/midi-input.ts · A plug-in instrument played live from a keyboard (v2.39.0) {#plugin-live}
+
+- refers-to: audio/player.ts :: `useLiveInstrument`, `livePlugin`, `openLiveSocket`, `closeLiveSocket`, `sendLiveMessage`, `sendLive`, `liveNote`, `liveAllOff`, `liveBend`, `liveModulation`, `setLivePatch`; ui/midi-input.ts :: `preload`
+- kind: feature
+- logged: v2.39.0 · 2026-12-06 · issue #34
+
+- An armed track whose instrument is a plug-in (VST3, CLAP, LV2, AU) is played live by the engine: the page cannot run one.
+  - With the engine's native output, the player's node forwards `live-plugin` and the notes to it.
+  - With the output in the browser, the page opens `/api/audio/live` and sends the notes, bend and mod wheel there (`sendLiveMessage`); the engine plays them on its own output device. The browser's player stays silent for those notes, so nothing doubles.
+- The helper starts when the track is armed or its instrument changes (`preload`), so the first key is heard. Choosing any other instrument, or the session's synth (`setLivePatch`), ends it and closes the socket.
+- An error the engine reports there reaches the person as a plug-in error, like an insert's (`fw-plugin-error`).
+- Checked in Chromium with a VST3 test synth, unthrottled and with the CPU throttled 4x: silent before the note, 0.236 at its peak, silent after the release, the worklet silent throughout; no console error, no layout shift.
 
 ## audio/player.ts, audio/player-worklet.ts, ui/midi-input.ts, engine/document.ts, ui/i18n.ts, ui/editor-tabs.ts, i18n/added/effect-params (25 files) · The sampler played live, and the effects' labels in every language (v2.39.0) {#sampler-live-i18n}
 

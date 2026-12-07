@@ -91,14 +91,14 @@ export function mountMidiInput(engine: Engine, player: Player, notice?: (text: s
   // P1: the live arpeggiator on the armed track: the keys it holds (in the order they went down), its next step and timer
   const arp = { held: [] as { pitch: number; velocity: number }[], step: 0, timer: 0, next: 0, sounding: null as number | null, offTimer: 0 };
   const armedFx = () => engine.get("document").tracks.find((t) => t.id === armedTrack());
-  // v2.39.0: an armed Sampler track's samples are loaded for live play when it is armed or its zones change, so the
-  // first key played is heard on them
+  // v2.39.0: an armed Sampler track's samples are loaded, and an armed plug-in instrument started in the engine, when
+  // the track is armed or its instrument changes, so the first key played is heard on them
   let preloaded: unknown;
   const preload = () => {
     const inst = armedFx()?.instrument;
     if (inst === preloaded) return;
     preloaded = inst;
-    if (inst?.kind === "sampler") player.useLiveInstrument(inst);
+    if (inst?.kind === "sampler" || inst?.kind === "plugin") player.useLiveInstrument(inst);
   };
   engine.subscribe("document", preload);
   onArm(preload);

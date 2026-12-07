@@ -730,7 +730,62 @@ export class Player {
   useLiveInstrument(inst: Instrument | undefined): void {
     this.liveWanted = inst && isInstrumentKind(inst.kind) ? (inst as { kind: InstrumentKind; values?: Record<string, number> }) : undefined;
     this.liveSampler = inst?.kind === "sampler" && (inst.zones?.length || inst.media) ? inst : undefined;
+    this.livePlugin = inst?.kind === "plugin" ? { id: inst.id, state: inst.state } : undefined;
     if (this.node) this.sendLive(this.node);
+  }
+
+  private livePlugin: { id: string; state?: string } | undefined;
+  private liveSocket: WebSocket | null = null;
+  private liveSocketReady: Promise<WebSocket | null> | null = null;
+
+  /** v2.39.0: the engine's own output for a plug-in instrument played live while the page plays in the browser (the
+   *  page cannot run a VST3, CLAP, LV2 or AU instrument); opened once and kept while one is played. */
+  private openLiveSocket(): Promise<WebSocket | null> {
+    if (this.liveSocketReady) return this.liveSocketReady;
+    const scheme = location.protocol === "https:" ? "wss" : "ws";
+    const ws = new WebSocket(`${scheme}://${location.host}/api/audio/live`);
+    this.liveSocket = ws;
+    ws.addEventListener("message", (e: MessageEvent) => {
+      try {
+        const reply = JSON.parse(String(e.data)) as { type?: string; message?: string };
+        if (reply.type === "error") window.dispatchEvent(new CustomEvent("fw-plugin-error", { detail: reply.message ?? "" }));
+      } catch {
+        /* not a reply */
+      }
+    });
+    this.liveSocketReady = new Promise((resolve) => {
+      ws.addEventListener("open", () => {
+        ws.send(JSON.stringify({ type: "open", rate: this.ctx?.sampleRate ?? 48000 }));
+        resolve(ws);
+      }, { once: true });
+      ws.addEventListener("error", () => resolve(null), { once: true });
+      ws.addEventListener("close", () => {
+        if (this.liveSocket === ws) {
+          this.liveSocket = null;
+          this.liveSocketReady = null;
+        }
+      }, { once: true });
+    });
+    return this.liveSocketReady;
+  }
+
+  private closeLiveSocket(): void {
+    const ws = this.liveSocket;
+    this.liveSocket = null;
+    this.liveSocketReady = null;
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "live-plugin-off" }));
+    ws?.close();
+  }
+
+  /** Where a live message goes: the engine's live socket while a plug-in instrument plays beside the browser's output,
+   *  else the player's node (the worklet, or the engine's native output, which forwards it). */
+  private sendLiveMessage(node: AudioWorkletNode, msg: WorkletMessage | { type: string; [key: string]: unknown }): void {
+    if (this.livePlugin && !((node as unknown) instanceof NativeNode)) {
+      const ws = this.liveSocket;
+      if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+      return;
+    }
+    send(node, msg as WorkletMessage);
   }
 
   private liveSampler: Extract<Instrument, { kind: "sampler" }> | undefined;
@@ -760,6 +815,19 @@ export class Player {
   }
 
   private sendLive(node: AudioWorkletNode): void {
+    const plugin = this.livePlugin;
+    const native = (node as unknown) instanceof NativeNode;
+    if (plugin) {
+      const key = JSON.stringify(["plugin", plugin.id, plugin.state ?? "", native]);
+      if (key === this.liveSent) return;
+      this.liveSent = key;
+      const msg = { type: "live-plugin", id: plugin.id, ...(plugin.state ? { state: plugin.state } : {}) };
+      if (native) send(node, msg as unknown as WorkletMessage);
+      else void this.openLiveSocket().then((ws) => ws?.send(JSON.stringify(msg)));
+      return;
+    }
+    if (this.liveSocket) this.closeLiveSocket();
+    if (native && this.liveSent.startsWith('["plugin"')) send(node, { type: "live-plugin-off" } as unknown as WorkletMessage);
     if (this.liveSampler) {
       void this.sendSampler(node, this.liveSampler);
       return;
@@ -795,6 +863,11 @@ export class Player {
     const node = await this.ensure();
     this.liveWanted = undefined;
     this.liveSampler = undefined;
+    if (this.livePlugin) {
+      this.livePlugin = undefined;
+      if ((node as unknown) instanceof NativeNode) send(node, { type: "live-plugin-off" } as unknown as WorkletMessage);
+      else this.closeLiveSocket();
+    }
     this.liveSent = "";
     this.sendPatch(node, patch);
   }
@@ -1070,7 +1143,8 @@ export class Player {
     const node = await this.ensure();
     await this.ctx?.resume();
     this.sendLive(node);
-    send(node, { type: "live-note", pitch: Math.max(0, Math.min(127, Math.round(pitch))), velocity: Math.max(0, Math.min(127, Math.round(velocity))) });
+    if (this.livePlugin && !((node as unknown) instanceof NativeNode)) await this.openLiveSocket();
+    this.sendLiveMessage(node, { type: "live-note", pitch: Math.max(0, Math.min(127, Math.round(pitch))), velocity: Math.max(0, Math.min(127, Math.round(velocity))) });
   }
 
   /** AP-05: the audio core's memory in bytes (null before it runs), so a long file's bound can be measured. */
@@ -1082,17 +1156,17 @@ export class Player {
 
   /** Releases every live note (a panic, or the input going away). */
   liveAllOff(): void {
-    if (this.node) send(this.node, { type: "live-all-off" });
+    if (this.node) this.sendLiveMessage(this.node, { type: "live-all-off" });
   }
 
   /** P1: the live instrument's pitch bend in semitones (0 is none), as a keyboard's bend wheel sets it. */
   liveBend(semitones: number): void {
-    if (this.node && Number.isFinite(semitones)) send(this.node, { type: "live-bend", semitones });
+    if (this.node && Number.isFinite(semitones)) this.sendLiveMessage(this.node, { type: "live-bend", semitones });
   }
 
   /** P1: the live instrument's mod wheel, 0 to 1, heard as vibrato. */
   liveModulation(depth: number): void {
-    if (this.node && Number.isFinite(depth)) send(this.node, { type: "live-modulation", depth: Math.max(0, Math.min(1, depth)) });
+    if (this.node && Number.isFinite(depth)) this.sendLiveMessage(this.node, { type: "live-modulation", depth: Math.max(0, Math.min(1, depth)) });
   }
 
   async play(open = false): Promise<void> {
