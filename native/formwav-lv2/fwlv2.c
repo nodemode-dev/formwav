@@ -21,6 +21,7 @@
 #include <lv2/core/lv2.h>
 #include <lv2/midi/midi.h>
 #include <lv2/options/options.h>
+#include <lv2/state/state.h>
 #include <lv2/urid/urid.h>
 #include <lv2/worker/worker.h>
 #include <sndfile.h>
@@ -254,6 +255,16 @@ static int list(void) {
             printf("]}");
         }
         printf("], \"audio_in\": %u, \"audio_out\": %u, \"supported\": %s", ins, outs, refused ? "false" : "true");
+        /* v2.39.0: whether its own editor opens here (an X11 UI, on Linux and the BSDs) */
+        int editor = 0;
+#if defined(__linux__) || defined(__FreeBSD__)
+        LilvNode *x11ui = lilv_new_uri(world, "http://lv2plug.in/ns/extensions/ui#X11UI");
+        LilvUIs *uis = lilv_plugin_get_uis(p);
+        LILV_FOREACH (uis, k, uis) editor = editor || lilv_ui_is_a(lilv_uis_get(uis, k), x11ui);
+        lilv_uis_free(uis);
+        lilv_node_free(x11ui);
+#endif
+        printf(", \"editor\": %s", editor ? "true" : "false");
         if (refused) {
             printf(", \"reason\": ");
             js(refused);
@@ -654,6 +665,66 @@ static int instrument(int argc, char **argv) {
     return 0;
 }
 
+/* ---- v2.39.0: a plugin's saved state (LV2 state: its control inputs and what its state interface keeps), as text ---- */
+typedef struct {
+    LilvWorld *world;
+    const LilvPlugin *plugin;
+    float *controls;
+    const Kind *kinds;
+    uint32_t n;
+    LV2_URID atom_float;
+} PortCtx;
+
+static long port_of(PortCtx *c, const char *symbol) {
+    LilvNode *sym = lilv_new_string(c->world, symbol);
+    const LilvPort *port = lilv_plugin_get_port_by_symbol(c->plugin, sym);
+    lilv_node_free(sym);
+    return port ? (long)lilv_port_get_index(c->plugin, port) : -1;
+}
+
+static void set_port(const char *symbol, void *user, const void *value, uint32_t size, uint32_t type) {
+    PortCtx *c = user;
+    long i = port_of(c, symbol);
+    if (i >= 0 && (uint32_t)i < c->n && c->kinds[i] == CONTROL_IN && size == sizeof(float) && type == c->atom_float) c->controls[i] = *(const float *)value;
+}
+
+static const void *get_port(const char *symbol, void *user, uint32_t *size, uint32_t *type) {
+    PortCtx *c = user;
+    long i = port_of(c, symbol);
+    if (i < 0 || (uint32_t)i >= c->n || c->kinds[i] != CONTROL_IN) return NULL;
+    *size = sizeof(float);
+    *type = c->atom_float;
+    return &c->controls[i];
+}
+
+/* Restores a saved state (`@file`, its text) into a running instance; 0 when it would not parse. */
+static int restore_state(PortCtx *c, LilvInstance *inst, const char *file) {
+    FILE *f = fopen(file, "rb");
+    if (!f) return 0;
+    fseek(f, 0, SEEK_END);
+    long len = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    char *text = calloc((size_t)len + 1, 1);
+    size_t got = fread(text, 1, (size_t)len, f);
+    fclose(f);
+    text[got] = 0;
+    LilvState *state = lilv_state_new_from_string(c->world, &urid_map, text);
+    free(text);
+    if (!state) return 0;
+    lilv_state_restore(state, inst, set_port, c, 0, features);
+    lilv_state_free(state);
+    return 1;
+}
+
+/* The instance's state as text (lilv's Turtle), or NULL; free with lilv_free(). */
+static char *save_state(PortCtx *c, LilvInstance *inst) {
+    LilvState *state = lilv_state_new_from_instance(c->plugin, inst, &urid_map, NULL, NULL, NULL, NULL, get_port, c, LV2_STATE_IS_POD | LV2_STATE_IS_PORTABLE, features);
+    if (!state) return NULL;
+    char *text = lilv_state_to_string(c->world, &urid_map, &urid_unmap, state, "urn:formwav:state", NULL);
+    lilv_state_free(state);
+    return text;
+}
+
 /* v2.39.0: a plugin hosted live for the engine, block by block over standard input and output (the protocol is in
    native/HASHOUT_LOG.md, #live-helper): an effect's first two audio inputs take the block, an instrument's first atom
    input takes its MIDI events, and its first two audio outputs (one spread to both) answer. */
@@ -697,7 +768,12 @@ static int live(int argc, char **argv) {
     }
     if (as_instrument && midi_port < 0) return fail("the plugin takes no MIDI (it has no atom input)", uri);
     if (n_out == 0) return fail("the plugin has no audio output", uri);
+    const char *state_file = NULL;
     for (int a = 5; a < argc; ++a) {
+        if (argv[a][0] == '@') { /* a saved state's file */
+            state_file = argv[a] + 1;
+            continue;
+        }
         char *eq = strchr(argv[a], '=');
         if (!eq) continue;
         *eq = 0;
@@ -743,6 +819,8 @@ static int live(int argc, char **argv) {
         }
     }
     (void)n_in;
+    PortCtx ctx = {world, p, controls, kinds, n, map_uri(NULL, LV2_ATOM__Float)};
+    if (state_file && !restore_state(&ctx, inst, state_file)) return fail("the saved state would not load", state_file);
     lilv_instance_activate(inst);
     int32_t latency = 0;
     if (lilv_plugin_has_latency(p)) {
@@ -772,10 +850,13 @@ static int live(int argc, char **argv) {
         memcpy(&count, head + 4, 4);
         if (count > 1024) count = 1024;
         if (!read_all(raw, (size_t)count * 8)) break;
-        if (frames == 0) { /* no saved state for LV2 plugins here: an empty one */
-            uint32_t none = 0;
-            fwrite(&none, 4, 1, stdout);
+        if (frames == 0) { /* the state as it is now (its text), or none */
+            char *text = save_state(&ctx, inst);
+            uint32_t len = text ? (uint32_t)strlen(text) : 0;
+            fwrite(&len, 4, 1, stdout);
+            if (len) fwrite(text, 1, len, stdout);
             fflush(stdout);
+            if (text) lilv_free(text);
             break;
         }
         if (frames > (uint32_t)block) return fail("a block longer than 4096 frames", NULL);
@@ -821,11 +902,255 @@ static int live(int argc, char **argv) {
     return 0;
 }
 
+#if defined(__linux__) || defined(__FreeBSD__)
+/* v2.39.0: a plugin's own editor (an LV2 X11 UI, hosted directly as suil would host one of the host's own kind) in an
+   X11 window, the plugin running beside it on silence so what the UI sends reaches it and what it reports reaches the
+   UI; until the window is closed, a line `close` (or the end) on standard input, or the seconds pass; then its state is
+   written as text. */
+#include <X11/Xlib.h>
+#include <dlfcn.h>
+#include <lv2/atom/util.h>
+#include <lv2/instance-access/instance-access.h>
+#include <lv2/ui/ui.h>
+#include <poll.h>
+#include <time.h>
+#include <unistd.h>
+
+typedef struct {
+    float *controls;
+    const Kind *kinds;
+    uint32_t n;
+    uint8_t **atoms;
+    LV2_URID event_transfer;
+} UiCtx;
+
+static void ui_write(LV2UI_Controller controller, uint32_t port, uint32_t size, uint32_t protocol, const void *buffer) {
+    UiCtx *c = controller;
+    if (port >= c->n) return;
+    if (protocol == 0 && c->kinds[port] == CONTROL_IN && size == sizeof(float)) {
+        c->controls[port] = *(const float *)buffer;
+    } else if (protocol == c->event_transfer && c->kinds[port] == ATOM_IN && c->atoms[port]) {
+        /* an atom for the plugin's input, at the start of the next run */
+        LV2_Atom_Sequence *seq = (LV2_Atom_Sequence *)c->atoms[port];
+        const LV2_Atom *atom = buffer;
+        uint32_t need = (uint32_t)sizeof(LV2_Atom_Event) + lv2_atom_pad_size(atom->size);
+        if (sizeof(LV2_Atom) + seq->atom.size + need > ATOM_CAPACITY) return;
+        LV2_Atom_Event *ev = (LV2_Atom_Event *)((uint8_t *)LV2_ATOM_BODY(&seq->atom) + seq->atom.size);
+        ev->time.frames = 0;
+        memcpy(&ev->body, atom, sizeof(LV2_Atom) + atom->size);
+        seq->atom.size += need;
+    }
+}
+
+static double now_s(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
+}
+
+static int edit(int argc, char **argv) {
+    const char *uri = argv[2], *state_in = argv[3], *state_out = argv[4];
+    double seconds = argc > 5 ? atof(argv[5]) : 3600.0;
+    const int block = 512, rate = 48000;
+    LilvWorld *world = lilv_world_new();
+    lilv_world_load_all(world);
+    Uris u = uris_for(world);
+    LilvNode *uri_node = lilv_new_uri(world, uri);
+    const LilvPlugin *p = lilv_plugins_get_by_uri(lilv_world_get_all_plugins(world), uri_node);
+    lilv_node_free(uri_node);
+    if (!p) return fail("no LV2 plugin", uri);
+    char why[512];
+    const char *refused = refusal(p, &u, why, sizeof why);
+    if (refused) return fail("cannot host this plugin:", refused);
+    /* its X11 UI */
+    LilvNode *x11 = lilv_new_uri(world, LV2_UI__X11UI);
+    const LilvUI *ui = NULL;
+    LilvUIs *uis = lilv_plugin_get_uis(p);
+    LILV_FOREACH (uis, i, uis) {
+        const LilvUI *candidate = lilv_uis_get(uis, i);
+        if (lilv_ui_is_a(candidate, x11)) {
+            ui = candidate;
+            break;
+        }
+    }
+    if (!ui) return fail("the plugin has no X11 editor of its own", uri);
+    uint32_t n = lilv_plugin_get_num_ports(p);
+    Kind *kinds = calloc(n, sizeof(Kind));
+    float *controls = calloc(n, sizeof(float));
+    float *last = calloc(n, sizeof(float));
+    lilv_plugin_get_port_ranges_float(p, NULL, NULL, controls);
+    for (uint32_t i = 0; i < n; ++i) {
+        kinds[i] = kind_of(p, lilv_plugin_get_port_by_index(p, i), &u);
+        if (isnan(controls[i])) controls[i] = 0.0f;
+    }
+    max_block = block;
+    min_block = 1;
+    set_options();
+    LV2_URID atom_sequence = map_uri(NULL, LV2_ATOM__Sequence), atom_chunk = map_uri(NULL, LV2_ATOM__Chunk);
+    LilvInstance *inst = lilv_plugin_instantiate(p, rate, features);
+    if (!inst) return fail("the plugin would not instantiate", uri);
+    uint8_t **atoms = calloc(n, sizeof(uint8_t *));
+    for (uint32_t i = 0; i < n; ++i) {
+        switch (kinds[i]) {
+            case CONTROL_IN:
+            case CONTROL_OUT:
+                lilv_instance_connect_port(inst, i, &controls[i]);
+                break;
+            case AUDIO_IN:
+            case AUDIO_OUT:
+                lilv_instance_connect_port(inst, i, calloc(block, sizeof(float)));
+                break;
+            case ATOM_IN:
+            case ATOM_OUT:
+                atoms[i] = calloc(1, ATOM_CAPACITY);
+                lilv_instance_connect_port(inst, i, atoms[i]);
+                break;
+            default:
+                lilv_instance_connect_port(inst, i, NULL);
+        }
+    }
+    PortCtx ctx = {world, p, controls, kinds, n, map_uri(NULL, LV2_ATOM__Float)};
+    if (strcmp(state_in, "-") && !restore_state(&ctx, inst, state_in)) return fail("the saved state would not load", state_in);
+    lilv_instance_activate(inst);
+    for (uint32_t i = 0; i < n; ++i)
+        if (atoms[i] && kinds[i] == ATOM_IN) {
+            LV2_Atom_Sequence *seq = (LV2_Atom_Sequence *)atoms[i];
+            seq->atom.type = atom_sequence;
+            seq->atom.size = sizeof(LV2_Atom_Sequence_Body);
+            seq->body.unit = 0;
+            seq->body.pad = 0;
+        }
+    /* the window */
+    Display *dpy = XOpenDisplay(NULL);
+    if (!dpy) return fail("no X display", NULL);
+    Window win = XCreateSimpleWindow(dpy, DefaultRootWindow(dpy), 40, 40, 400, 300, 0, 0, BlackPixel(dpy, DefaultScreen(dpy)));
+    char title[300];
+    LilvNode *name = lilv_plugin_get_name(p);
+    snprintf(title, sizeof title, "%s (formwav)", name ? lilv_node_as_string(name) : uri);
+    if (name) lilv_node_free(name);
+    XStoreName(dpy, win, title);
+    Atom delete_window = XInternAtom(dpy, "WM_DELETE_WINDOW", False);
+    XSetWMProtocols(dpy, win, &delete_window, 1);
+    XSelectInput(dpy, win, StructureNotifyMask);
+    XMapWindow(dpy, win);
+    XFlush(dpy);
+    /* the UI's library, its descriptor and its instance */
+    char *binary = lilv_file_uri_parse(lilv_node_as_uri(lilv_ui_get_binary_uri(ui)), NULL);
+    char *bundle = lilv_file_uri_parse(lilv_node_as_uri(lilv_ui_get_bundle_uri(ui)), NULL);
+    void *lib = dlopen(binary, RTLD_NOW | RTLD_LOCAL);
+    if (!lib) return fail("the editor's library would not load:", dlerror());
+    LV2UI_DescriptorFunction get = (LV2UI_DescriptorFunction)dlsym(lib, "lv2ui_descriptor");
+    const LV2UI_Descriptor *desc = NULL;
+    for (uint32_t i = 0; get && (desc = get(i)); ++i)
+        if (!strcmp(desc->URI, lilv_node_as_uri(lilv_ui_get_uri(ui)))) break;
+    if (!desc) return fail("the editor's library has no such editor", binary);
+    UiCtx uictx = {controls, kinds, n, atoms, map_uri(NULL, LV2_ATOM__eventTransfer)};
+    LV2_Feature f_parent = {LV2_UI__parent, (void *)(uintptr_t)win};
+    LV2_Feature f_instance = {LV2_INSTANCE_ACCESS_URI, lilv_instance_get_handle(inst)};
+    const LV2_Feature *ui_features[] = {&f_map, &f_unmap, &f_options, &f_parent, &f_instance, NULL};
+    LV2UI_Widget widget = NULL;
+    LV2UI_Handle handle = desc->instantiate(desc, lilv_node_as_uri(lilv_plugin_get_uri(p)), bundle, ui_write, &uictx, &widget, ui_features);
+    if (!handle) return fail("the editor would not open", binary);
+    const LV2UI_Idle_Interface *idle = desc->extension_data ? desc->extension_data(LV2_UI__idleInterface) : NULL;
+    const LV2UI_Show_Interface *show = desc->extension_data ? desc->extension_data(LV2_UI__showInterface) : NULL;
+    if (show && show->show) show->show(handle);
+    /* the UI shown the values as they are */
+    if (desc->port_event)
+        for (uint32_t i = 0; i < n; ++i)
+            if (kinds[i] == CONTROL_IN || kinds[i] == CONTROL_OUT) desc->port_event(handle, i, sizeof(float), 0, &controls[i]);
+    memcpy(last, controls, n * sizeof(float));
+    fprintf(stderr, "fwlv2: editor in X11 window 0x%lx\n", (unsigned long)win);
+    const char *ended = "time";
+    double deadline = now_s() + (seconds < 1 ? 1 : seconds);
+    char line[256];
+    size_t have = 0;
+    while (now_s() < deadline) {
+        struct pollfd pin = {0, POLLIN, 0};
+        if (poll(&pin, 1, 0) > 0) {
+            ssize_t got = read(0, line + have, sizeof line - 1 - have);
+            if (got <= 0) {
+                ended = "input closed";
+                break;
+            }
+            have += (size_t)got;
+            line[have] = 0;
+            if (strstr(line, "close")) {
+                ended = "closed from the app";
+                break;
+            }
+            if (have > 200) have = 0;
+        }
+        int closed = 0;
+        while (XPending(dpy)) {
+            XEvent ev;
+            XNextEvent(dpy, &ev);
+            if ((ev.type == ClientMessage && (Atom)ev.xclient.data.l[0] == delete_window) || (ev.type == DestroyNotify && ev.xdestroywindow.window == win)) closed = 1;
+        }
+        if (closed) {
+            ended = "window closed";
+            break;
+        }
+        for (uint32_t i = 0; i < n; ++i)
+            if (atoms[i] && kinds[i] == ATOM_OUT) {
+                LV2_Atom_Sequence *seq = (LV2_Atom_Sequence *)atoms[i];
+                seq->atom.type = atom_chunk;
+                seq->atom.size = ATOM_CAPACITY - sizeof(LV2_Atom);
+            }
+        worker_for(inst);
+        lilv_instance_run(inst, block);
+        worker_after_run();
+        for (uint32_t i = 0; i < n; ++i) {
+            if (atoms[i] && kinds[i] == ATOM_IN) { /* sent; empty for the next run */
+                LV2_Atom_Sequence *seq = (LV2_Atom_Sequence *)atoms[i];
+                seq->atom.type = atom_sequence;
+                seq->atom.size = sizeof(LV2_Atom_Sequence_Body);
+            }
+            if (!desc->port_event) continue;
+            if (kinds[i] == CONTROL_OUT && controls[i] != last[i]) desc->port_event(handle, i, sizeof(float), 0, &controls[i]);
+            if (atoms[i] && kinds[i] == ATOM_OUT) {
+                LV2_Atom_Sequence *seq = (LV2_Atom_Sequence *)atoms[i];
+                LV2_ATOM_SEQUENCE_FOREACH (seq, ev) desc->port_event(handle, i, sizeof(LV2_Atom) + ev->body.size, uictx.event_transfer, &ev->body);
+            }
+            last[i] = controls[i];
+        }
+        if (idle && idle->idle && idle->idle(handle)) {
+            ended = "window closed";
+            break;
+        }
+        usleep(10000);
+    }
+    desc->cleanup(handle);
+    XDestroyWindow(dpy, win);
+    XCloseDisplay(dpy);
+    char *text = save_state(&ctx, inst);
+    lilv_instance_deactivate(inst);
+    FILE *out = fopen(state_out, "wb");
+    if (!out) return fail("cannot write", state_out);
+    size_t len = text ? strlen(text) : 0;
+    if (len) fwrite(text, 1, len, out);
+    fclose(out);
+    if (text) lilv_free(text);
+    printf("{\"format\": \"lv2\", \"ended\": \"%s\", \"state_bytes\": %zu}\n", ended, len);
+    lilv_instance_free(inst);
+    lilv_free(binary);
+    lilv_free(bundle);
+    lilv_node_free(x11);
+    lilv_world_free(world);
+    return 0;
+}
+#else
+static int edit(int argc, char **argv) {
+    (void)argc;
+    return fail("an LV2 plugin's own editor opens on Linux here, not for", argv[2]);
+}
+#endif
+
 int main(int argc, char **argv) {
     if (argc >= 5 && !strcmp(argv[1], "live")) return live(argc, argv);
+    if (argc >= 5 && !strcmp(argv[1], "edit")) return edit(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "list")) return list();
     if (argc >= 5 && !strcmp(argv[1], "run")) return run(argc, argv);
     if (argc >= 5 && !strcmp(argv[1], "instrument")) return instrument(argc, argv);
-    fprintf(stderr, "usage: fwlv2 list | fwlv2 run <uri> <in.wav> <out.wav> [--block N] [--tail S] [port=value ...] | fwlv2 instrument <uri> <notes.txt> <out.wav> [rate] [seconds] [port=value ...] | fwlv2 live <effect|instrument> <uri> <rate> [port=value ...]\n");
+    fprintf(stderr, "usage: fwlv2 list | fwlv2 run <uri> <in.wav> <out.wav> [--block N] [--tail S] [port=value ...] | fwlv2 instrument <uri> <notes.txt> <out.wav> [rate] [seconds] [port=value ...] | fwlv2 live <effect|instrument> <uri> <rate> [@state] [port=value ...] | fwlv2 edit <uri> <state-in|-> <state-out> [seconds]\n");
     return 2;
 }

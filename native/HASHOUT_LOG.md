@@ -50,6 +50,7 @@ native/
 
 ## Table of contents
 
+- [Plug-in editors on macOS and Windows, VST3 editors, and LV2 editors with their state (v2.39.0)](#editors-all)
 - [Plug-ins live in helper processes: VST3, AU and LV2 inserts, and plug-in instruments from a keyboard (v2.39.0)](#live-helper)
 - [The sampler played live, with each zone's envelope, low-pass, layers and chokes (v2.39.0)](#sampler-live)
 - [FM and wavetable synths, and a sampler of many zones (v2.38.0)](#synths-zones)
@@ -81,6 +82,24 @@ native/
 - [Plug-in host and helper fixes (v2.26.2)](#host-fixes-2-26-2)
 
 ---
+
+## Plug-in editors on macOS and Windows, VST3 editors, and LV2 editors with their state (v2.39.0) {#editors-all}
+
+- refers-to: formwav-host/src/window.rs :: `StdinWatch`, `Window` (X11 on Linux and the BSDs, Cocoa on macOS, Win32 on Windows: `open`, `handle`, `pump`); formwav-host/src/editors.rs :: `Edited`, `run`, `edit_clap` (macOS and Windows), `Handler`, `edit_vst3`; formwav-host/src/main.rs :: `run_edit` (one function for every system now), the `editor` module (Linux and the BSDs only); formwav-host/src/editor.rs :: `Edited` (no window id); formwav-lv2/fwlv2.c :: `PortCtx`, `port_of`, `set_port`, `get_port`, `restore_state`, `save_state`, `live` (`@state`, the state on a block of 0 frames), `UiCtx`, `ui_write`, `now_s`, `edit`, `list` (`editor`); formwav-lv2/build_fwlv2 (x11 and dl on Linux)
+- kind: feature
+- logged: v2.39.0 · 2026-12-06 · issue #34
+
+- `fwhost edit <clap|vst3> <plugin> <state-in|-> <state-out> [seconds] [effect|instrument]`. A CLAP editor keeps editor.rs's X11 window on Linux; on macOS it sits in an NSWindow's content view (CLAP's cocoa API) and on Windows in a Win32 window (win32). A VST3 editor attaches to the same window on each (X11EmbedWindowID, NSView, HWND).
+- window.rs makes the windows with each system's own calls, declared in the file rather than through a crate: Xlib's protocol through x11rb as before; the Objective-C runtime (objc_msgSend cast to each call's shape) for NSApplication, NSWindow and NSDate, and CoreFoundation's run loop for a plug-in's timers; user32 and kernel32 for a window class, its window procedure (WM_CLOSE marks the window closed) and the message pump.
+- `StdinWatch` reads the app's `close` (or the end of input) on a thread, so the same loop serves every system; editor.rs's own polling of standard input is unchanged on Linux.
+- VST3: the controller is the component when it implements IEditController, else made from the controller class and connected to it. A saved state goes to the component (setState) and the controller (setComponentState). The view's edits come through `Handler` (IComponentHandler, the last value of each parameter); after the window closes they go to the processor in one process call of eight silent frames (a plug-in may apply a change only at a sample it processes), then the component's state is read. On Linux the view's descriptors and timers run through the frame's IRunLoop (EditorFrame in main.rs).
+- LV2: `fwlv2 edit <uri> <state-in|-> <state-out> [seconds]` hosts the plugin's X11 UI itself (as suil passes through a UI of the host's own kind; suil is not needed), parented to an Xlib window, with instance access. The plugin runs beside it on 512 silent frames about every 10 ms: a control value from the UI is set on its port, an atom from the UI is queued on its atom input, control outputs that changed and every output atom go back to the UI. The UI's idle interface ends the editing when it reports its window gone.
+- LV2 state: lilv's state, as text (Turtle), with the control inputs and whatever the plugin's state interface keeps. `fwlv2 live` restores one given as `@file` and returns the state on a block of 0 frames. `fwlv2 list` says whether a plugin has an X11 editor (`editor`).
+- Measured here, under Xvfb:
+  - a test VST3 built outside the repository from fixtures/vst3-gain with a view that sets its gain to 0.25 on its third timer call: the run loop's timer fired, the saved state read 0.25 (it read 1.0 before the edits were processed), and played through `fwhost live` with that state it halved a 0.5 signal to 0.125;
+  - knob-synth (CLAP) still opens in its X11 window and closes from the app;
+  - setBfree's editor (an X11 OpenGL UI) opened in its window, closed from the app, and its 7793-byte state, with one drawbar changed by hand, played through `fwlv2 live` with the drawbar kept and the sound changed.
+- Not run here: the Cocoa and Win32 windows and the VST3 editor on macOS and Windows; fwhost type-checks for x86_64-apple-darwin and x86_64-pc-windows-msvc. fwlv2's editor is Linux and the BSDs only (on macOS and Windows it says so); a Qt or GTK LV2 UI that is not an X11 UI does not open.
 
 ## Plug-ins live in helper processes: VST3, AU and LV2 inserts, and plug-in instruments from a keyboard (v2.39.0) {#live-helper}
 
