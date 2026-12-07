@@ -56,7 +56,7 @@ formwav loads extensions made to the Form Extension Contract (installed through 
 | `formwav_extensions_list` | list the loaded extensions: id, name, version, source, state (`ready`, `needs-permission`, or `refused` with the reason), permissions, panels and commands |
 | `formwav_extension_command` | run one contributed command by the extension's `id` and the command's id, with `args` if it takes any |
 
-The first run of an extension's version shows the person its permissions in the window with Allow and Not now; say so before the call and wait, as with the outside-agent permission. A refused extension cannot run: report its reason (most often "made for another app" or "needs formwav X or newer"). The same tools are the window's `extensions_list` and `extension_command` through `formwav_open_session_call` or the engine's own `/mcp`, and `./formwav cli extensions` and `./formwav cli extension <id> <command> key=value` on the command line. What extensions may do to a session is in `docs/EXTENSIONS.md`.
+The first run of an extension's version shows the person its permissions in the window with Allow and Not now; say so before the call and wait, as with the outside-agent permission. A refused extension cannot run: report its reason (most often "made for another app" or "needs formwav X or newer"). The same tools are the window's `extensions_list` and `extension_command` through `formwav_open_session_call` or the engine's own `/mcp`, and `./formwav cli extensions` and `./formwav cli extension [id] [command] key=value` on the command line. What extensions may do to a session is in `docs/EXTENSIONS.md`.
 
 ## Recipes
 
