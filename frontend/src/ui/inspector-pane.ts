@@ -141,7 +141,7 @@ const BODY = `
   <div class="fw-rtfx-list" data-scope="track" data-empty="No realtime effects yet"></div>
   <div class="fw-analyze-buttons" data-midifx-row title="MIDI effects on this note track, before the instrument: its clips keep the notes as played and sound them after these, and live MIDI passes through them"><select data-midifx="kind" aria-label="MIDI effect to add"><option value="transpose">Transpose</option><option value="velocity">Velocity</option><option value="quantize">Quantize</option><option value="duration">Duration</option><option value="delay">Delay</option><option value="arpeggio">Arpeggio</option></select><button type="button" class="fw-ibtn" data-midifx="add">Add MIDI effect</button></div>
   <div data-midifx-list></div>
-  <div class="fw-analyze-buttons" title="What plays this note track's clips: the built-in synth, a sampler re-pitching a session clip from its root note, or a CLAP or VST3 instrument from the plugin folder"><label class="fw-q-field">Instrument <select data-instrument aria-label="Instrument"><option value="synth">Synth</option><option value="subtractive">Subtractive synth</option><option value="drums">Drum synth</option><option value="sampler">Sampler</option><option value="external">External MIDI</option></select></label><label class="fw-q-field" data-sampler-only hidden>Sample <select data-sampler-media aria-label="Sample"></select></label><label class="fw-q-field" data-sampler-only hidden>Root <input type="number" min="0" max="127" step="1" value="60" data-sampler-root aria-label="Root note"></label><label class="fw-q-field" data-external-only hidden title="The MIDI output this track's notes are sent to while the session plays, and what is played on it while it is armed">Device <select data-external-device aria-label="MIDI output" translate="no"></select></label><label class="fw-q-field" data-external-only hidden>Channel <input type="number" min="1" max="16" step="1" value="1" data-external-channel aria-label="MIDI channel"></label></div>
+  <div class="fw-analyze-buttons" title="What plays this note track's clips: the built-in synth, a sampler re-pitching a session clip from its root note, or a CLAP or VST3 instrument from the plugin folder"><label class="fw-q-field">Instrument <select data-instrument aria-label="Instrument"><option value="synth">Synth</option><option value="subtractive">Subtractive synth</option><option value="drums">Drum synth</option><option value="sampler">Sampler</option><option value="external">External MIDI</option></select></label><button type="button" class="fw-ibtn" data-instrument-edit hidden title="Open the instrument's own window: the sound set there is kept with the track, and its note clips play again with it when you close the window or press Done">Edit</button><label class="fw-q-field" data-sampler-only hidden>Sample <select data-sampler-media aria-label="Sample"></select></label><label class="fw-q-field" data-sampler-only hidden>Root <input type="number" min="0" max="127" step="1" value="60" data-sampler-root aria-label="Root note"></label><label class="fw-q-field" data-external-only hidden title="The MIDI output this track's notes are sent to while the session plays, and what is played on it while it is armed">Device <select data-external-device aria-label="MIDI output" translate="no"></select></label><label class="fw-q-field" data-external-only hidden>Channel <input type="number" min="1" max="16" step="1" value="1" data-external-channel aria-label="MIDI channel"></label></div>
   ${INSTRUMENT_FIELDS}
   <div class="fw-analyze-buttons"><button type="button" class="fw-ibtn" data-fill-gaps title="Fill every gap between this track's clips with room tone: learned from half a second at each side, moving from the one background to the other across the gap">Fill gaps with room tone</button></div>
   <div data-stems></div>
@@ -1392,22 +1392,70 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
   };
   fetch("/api/midi/instruments")
     .then((r) => (r.ok ? r.json() : []))
-    .then((list: { id: string; name: string }[]) => {
+    .then((list: { id: string; name: string; format?: string; editor?: boolean }[]) => {
       for (const p of list) {
         const o = document.createElement("option");
         o.value = p.id;
-        o.textContent = `${p.name} (CLAP)`;
+        // the format as the plug-in is installed (a VST3 or LV2 instrument was shown as CLAP before)
+        o.textContent = `${p.name} (${(p.format ?? p.id.split(":")[1] ?? "clap").toUpperCase()})`;
+        if (p.editor) o.dataset.editor = "true";
         o.setAttribute("translate", "no");
         instSel?.append(o);
       }
+      const hit = find(engine.get("document"));
+      if (hit) instrumentRef?.(hit.track);
     })
     .catch(() => undefined);
   let mediaSig = "";
+  const instEdit = body.querySelector<HTMLButtonElement>("[data-instrument-edit]");
+  // the plug-in instrument whose own window is open now (by its id), so its button reads Done
+  let editingInstrument = "";
+  instEdit?.addEventListener("click", () => {
+    const hit = find(engine.get("document"));
+    const inst = hit?.track.instrument;
+    if (!hit || inst?.kind !== "plugin") return;
+    instEdit.blur();
+    if (editingInstrument === inst.id) {
+      void fetch(`/api/plugins/edit/close?name=${encodeURIComponent(inst.id)}`, { method: "POST" });
+      return;
+    }
+    editingInstrument = inst.id;
+    instrumentRef?.(hit.track);
+    setText(notice, "The instrument is open in its own window: press Done or close the window to keep its sound");
+    const trackId = hit.track.id;
+    void fetch("/api/plugins/edit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: inst.id, ...(inst.state ? { state: inst.state } : {}) }) })
+      .then(async (r) => {
+        const got = (await r.json().catch(() => ({}))) as { state?: string; detail?: string };
+        if (!r.ok || typeof got.state !== "string") throw new Error(got.detail ?? `the editor answered ${r.status}`);
+        return got.state;
+      })
+      .then(async (state) => {
+        const track = engine.get("document").tracks.find((t) => t.id === trackId);
+        const now = track?.instrument;
+        if (!track || now?.kind !== "plugin" || now.id !== inst.id || now.state === state) return;
+        engine.dispatch({ type: "set-track-instrument", trackId, instrument: { ...now, state } });
+        const clips = track.clips.filter((c) => c.notes?.length);
+        for (const c of clips) await renderNotes(engine, trackId, c.id, c.notes ?? []);
+        setText(notice, `Kept the instrument's sound: ${clips.length} note clip${clips.length === 1 ? "" : "s"} re-rendered`);
+      })
+      .catch((err) => setText(notice, `The instrument's window could not open: ${err instanceof Error ? err.message : String(err)}`))
+      .finally(() => {
+        editingInstrument = "";
+        const t = engine.get("document").tracks.find((x) => x.id === trackId);
+        if (t && find(engine.get("document"))?.track.id === trackId) instrumentRef?.(t);
+      });
+  });
   instrumentRef = (track) => {
     const doc = engine.get("document");
     const inst = track.instrument;
     const value = inst?.kind === "sampler" ? "sampler" : inst?.kind === "plugin" ? inst.id : inst?.kind === "external" ? "external" : inst && isInstrumentKind(inst.kind) ? inst.kind : "synth";
     for (const el of body.querySelectorAll<HTMLElement>("[data-external-only]")) if (el.hidden === (inst?.kind === "external")) el.hidden = inst?.kind !== "external";
+    // a plug-in instrument whose own window opens here (CLAP) offers Edit, Done while its window is open
+    const editable = inst?.kind === "plugin" && [...(instSel?.options ?? [])].some((o) => o.value === inst.id && o.dataset.editor === "true");
+    if (instEdit) {
+      if (instEdit.hidden === editable) instEdit.hidden = !editable;
+      setText(instEdit, inst?.kind === "plugin" && editingInstrument === inst.id ? "Done" : "Edit");
+    }
     if (inst?.kind === "external") {
       void fillMidiOutputs(inst.device);
       const ch = String(inst.channel + 1);
@@ -1454,7 +1502,7 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
       });
       return;
     }
-    const next: Instrument | null = v === "synth" ? null : v === "sampler" ? { kind: "sampler", media: sampleSel?.value ?? "", root: Number(rootField?.value ?? 60) } : v === "external" ? { kind: "external", device: extDevice?.value ?? "", channel: Math.max(0, Math.min(15, Math.round(Number(extChannel?.value ?? 1)) - 1)) } : isInstrumentKind(v) ? { kind: v, values: had?.kind === v ? (had as { values: Record<string, number> }).values : {} } : { kind: "plugin", id: v, name: label.replace(/ \(CLAP\)$/, "") };
+    const next: Instrument | null = v === "synth" ? null : v === "sampler" ? { kind: "sampler", media: sampleSel?.value ?? "", root: Number(rootField?.value ?? 60) } : v === "external" ? { kind: "external", device: extDevice?.value ?? "", channel: Math.max(0, Math.min(15, Math.round(Number(extChannel?.value ?? 1)) - 1)) } : isInstrumentKind(v) ? { kind: v, values: had?.kind === v ? (had as { values: Record<string, number> }).values : {} } : { kind: "plugin", id: v, name: label.replace(/ \((CLAP|VST3|LV2)\)$/, ""), ...(had?.kind === "plugin" && had.id === v && had.state ? { state: had.state } : {}) };
     if (next?.kind === "sampler" && !next.media) {
       setText(notice, "Choose a clip to sample first");
       return;
@@ -3026,18 +3074,37 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
               : f.kind === "reverb"
                 ? num("Room", "room", 0, 1, 0.05) + num("Damp", "damping", 0, 1, 0.05) + num("Mix", "mix", 0, 1, 0.05) + num("Width", "width", 0, 1, 0.05)
               : num("Hz", "freq", 20, 20000, 1) + (shaped ? num("dB", "gainDb", -24, 24, 0.5) : "") + num("Q", "q", 0.1, 18, 0.1);
-        row.innerHTML = `<span class="fw-rtfx-name"></span>${fields}<label><input type="checkbox" data-p="on"> On</label><button type="button" class="fw-ibtn" data-rtfx="up">Up</button><button type="button" class="fw-ibtn" data-rtfx="down">Down</button><button type="button" class="fw-ibtn" data-rtfx="remove">Remove</button><select data-preset="rt" aria-label="Preset for this effect"></select><button type="button" class="fw-ibtn" data-preset="rt-save">Save</button>`;
+        // a sidechain: on a track's or a bus's chain a compressor or a gate may listen to another track or bus
+        const keyable = (f.kind === "compressor" || f.kind === "gate") && (entry.scope === "track" || entry.scope === "bus");
+        const keyField = keyable ? `<label title="Sidechain: the track or bus whose signal drives this effect, after its effects and before its fader">Sidechain <select data-p="key"><option value="">Own signal</option></select></label>` : "";
+        row.innerHTML = `<span class="fw-rtfx-name"></span>${fields}${keyField}<label><input type="checkbox" data-p="on"> On</label><button type="button" class="fw-ibtn" data-rtfx="up">Up</button><button type="button" class="fw-ibtn" data-rtfx="down">Down</button><button type="button" class="fw-ibtn" data-rtfx="remove">Remove</button><select data-preset="rt" aria-label="Preset for this effect"></select><button type="button" class="fw-ibtn" data-preset="rt-save">Save</button>`;
         fillPresets(row.querySelector<HTMLSelectElement>('[data-preset="rt"]'), rtKey(f));
         const name = row.querySelector<HTMLElement>(".fw-rtfx-name");
         if (name) name.textContent = f.kind === "processor" ? PROCESSOR_BY_ID.get(f.id)?.name ?? f.id : f.kind === "plugin" ? f.label : RTFX_LABEL[f.kind];
         // a plug-in's own name is the user's installed software, not interface text
         if (name && f.kind === "plugin") name.setAttribute("translate", "no");
+        const keySelect = row.querySelector<HTMLSelectElement>('select[data-p="key"]');
+        if (keySelect) {
+          const doc = engine.get("document");
+          const self = entry.scope === "bus" ? currentBus()?.id : find(doc)?.track.id;
+          // the tracks' and buses' own names are the user's words, not interface text
+          for (const [id, label] of [...doc.tracks.map((t) => [t.id, t.name] as const), ...(doc.buses ?? []).map((b) => [b.id, b.name] as const)]) {
+            if (id === self) continue;
+            const option = document.createElement("option");
+            option.value = id;
+            option.textContent = label;
+            option.setAttribute("translate", "no");
+            keySelect.append(option);
+          }
+        }
         for (const input of row.querySelectorAll<HTMLInputElement>("input[data-p], select[data-p]")) {
           const p = input.dataset.p;
           if (p === "on") input.checked = !f.bypass;
           else if (p?.startsWith("v:") && f.kind === "processor") input.value = String(f.values[p.slice(2)] ?? "");
           else if (p) input.value = String((f as unknown as Record<string, number>)[p] ?? "");
         }
+        // a key naming a removed track or bus is not heard: the effect listens to its own signal
+        if (keySelect && keySelect.selectedIndex < 0) keySelect.value = "";
         const up = row.querySelector<HTMLButtonElement>('[data-rtfx="up"]');
         const down = row.querySelector<HTMLButtonElement>('[data-rtfx="down"]');
         if (up) up.disabled = i === 0;
@@ -3090,6 +3157,10 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
     const index = Number(input.closest<HTMLElement>(".fw-rtfx-row")?.dataset.index);
     const p = input.dataset.p;
     if (!scope || !Number.isInteger(index) || !p) return;
+    if (p === "key") {
+      commitRtfx(scope, (fx) => fx.map((f, k) => (k !== index || (f.kind !== "compressor" && f.kind !== "gate") ? f : input.value ? { ...f, key: input.value } : (({ key: _key, ...rest }) => rest)(f))));
+      return;
+    }
     commitRtfx(scope, (fx) => fx.map((f, k) => (k !== index ? f : p === "on" ? { ...f, bypass: !input.checked } : p.startsWith("v:") && f.kind === "processor" ? { ...f, values: { ...f.values, [p.slice(2)]: Number(input.value) } } : { ...f, [p]: Number(input.value) })));
   });
   body.addEventListener("click", (e) => {

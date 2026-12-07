@@ -57,6 +57,8 @@ class RenderRequest(BaseModel):
     sampler: Sampler | None = None
     # PT-15, S17: a CLAP or VST3 instrument from the plugin folder (plugin:<format>:<path>, as /api/midi/instruments lists them)
     plugin: str | None = None
+    # the CLAP instrument's saved state (base64), the sound set in its own editor
+    plugin_state: str | None = Field(None, alias="pluginState", max_length=16_000_000)
     # S7: the rendering lasts at least this long (seconds), silent after its notes; with no notes, an empty note clip
     length: float = Field(0.0, ge=0, le=3600)
     instrument: CoreInstrument | None = None
@@ -233,7 +235,7 @@ def _changes(points: list[tuple[float, float]] | None, rate: int, low: float, hi
     return [(max(0, int(round(t * rate))), min(high, max(low, float(v)))) for t, v in points or [] if np.isfinite(t) and np.isfinite(v)]
 
 
-def _render(notes: list[dict], rate: int, patch: Patch, name: str, sampler: Sampler | None = None, plugin: str | None = None, length: float = 0.0, instrument: CoreInstrument | None = None, bend: list | None = None, modulation: list | None = None) -> dict:
+def _render(notes: list[dict], rate: int, patch: Patch, name: str, sampler: Sampler | None = None, plugin: str | None = None, length: float = 0.0, instrument: CoreInstrument | None = None, bend: list | None = None, modulation: list | None = None, plugin_state: str | None = None) -> dict:
     expression = {"bend": _changes(bend, rate, -48.0, 48.0), "modulation": _changes(modulation, rate, 0.0, 1.0)}
     expression = {k: v for k, v in expression.items() if v}
     if patch.wave not in WAVES:
@@ -249,7 +251,7 @@ def _render(notes: list[dict], rate: int, patch: Patch, name: str, sampler: Samp
         from ..services import plugins
 
         try:
-            return plugins.play_instrument(plugin, frames, rate, name)
+            return plugins.play_instrument(plugin, frames, rate, name, plugin_state)
         except media.MediaError as err:
             raise HTTPException(status_code=422, detail=str(err)) from err
     core = media._require_core()
@@ -349,7 +351,7 @@ def vocal_to_notes(media_id: str, start: float = 0.0, length: float | None = Non
 def render_notes(body: RenderRequest) -> dict:
     """Edited notes rendered again by the built-in instrument, as new media (S7: at least `length` seconds long, and
     silence of that length for no notes)."""
-    return _render([n.model_dump() for n in body.notes], body.rate, body.patch, body.name, body.sampler, body.plugin, body.length, body.instrument, body.bend, body.modulation)
+    return _render([n.model_dump() for n in body.notes], body.rate, body.patch, body.name, body.sampler, body.plugin, body.length, body.instrument, body.bend, body.modulation, body.plugin_state)
 
 
 @router.get("/instrument-params")

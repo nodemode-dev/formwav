@@ -189,6 +189,19 @@ def track_volume(track: dict, vca: dict | None) -> list[tuple[int, float]] | Non
     return out
 
 
+def keyed_stages(fx: object) -> list[tuple[int, str]]:
+    """A chain's sidechains: each live compressor or gate naming a key (a track's or a bus's id), by its place among the
+    chain's live stages as _stage builds them."""
+    live = [f for f in (fx if isinstance(fx, list) else []) if _stage(f)]
+    return [(si, f["key"]) for si, f in enumerate(live) if f.get("kind") in ("compressor", "gate") and isinstance(f.get("key"), str) and f["key"]]
+
+
+def key_refs(doc: dict) -> set[str]:
+    """The ids every sidechain in the session listens to."""
+    chains = [t.get("fx") for t in doc.get("tracks") or [] if isinstance(t, dict)] + [b.get("fx") for b in doc.get("buses") or [] if isinstance(b, dict)]
+    return {ref for fx in chains for _, ref in keyed_stages(fx)}
+
+
 def bus_order(doc: dict) -> list[dict]:
     """S10, as the browser plans it: the buses that sound (neither muted nor playing into a muted bus), each after
     every bus that plays into it (the longest way to the master first, the document's order kept among equals)."""
@@ -232,12 +245,13 @@ def _fade_code(clip: dict) -> int:
     return a if b == a else a + 16 * (b + 1)
 
 
-def plan(doc: object, own_buses: list | None = None, routes: list | None = None) -> tuple[int, dict[str, int], list[tuple], int, int]:
+def plan(doc: object, own_buses: list | None = None, routes: list | None = None, keys: list | None = None) -> tuple[int, dict[str, int], list[tuple], int, int]:
     """The session as the core's lists. `own_buses` collects each placed track's own bus (its core id, the track's
     index); `routes` each own bus of a track routed to a user bus (its core id, the user bus's), C7: pass them to the
-    core with bus_outs."""
+    core with bus_outs. `keys` collects the sidechains (bus core id, stage, key bus core id, 0 for silence)."""
     own_buses = [] if own_buses is None else own_buses
     routes = [] if routes is None else routes
+    keys = [] if keys is None else keys
     if not isinstance(doc, dict) or not isinstance(doc.get("tracks"), list) or not isinstance(doc.get("media"), dict):
         raise RenderError("not a session document")
     rate = doc.get("sampleRate")
@@ -248,12 +262,16 @@ def plan(doc: object, own_buses: list | None = None, routes: list | None = None)
     buses: dict[str, tuple[int, float, float]] = {}
     muted_buses: set[str] = set()
     bus_chains: list[tuple] = []
+    # sidechains as (bus core id, stage, the id the key names), resolved once every bus has its core id
+    keyed: list[tuple[int, int, str]] = []
+    refs = key_refs(doc)
     live = bus_order(doc)
     muted_buses.update(b["id"] for b in doc.get("buses") or [] if isinstance(b, dict) and isinstance(b.get("id"), str) and b not in live)
     for bus in live:
         buses[bus["id"]] = (len(buses) + 1, math.pow(10, float(bus.get("gainDb", 0)) / 20), float(bus.get("pan") or 0))
         # A bus's own effects (a routing folder processes the summed stem) run on its sum, in order.
         bus_chains.extend((1, len(buses) - 1, *s) for s in (_stage(f) for f in (bus.get("fx") or [])) if s)
+        keyed.extend((len(buses), si, ref) for si, ref in keyed_stages(bus.get("fx")))
     sources: dict[str, int] = {}
     clips: list[tuple] = []
     owners: list[int] = []  # PT-38, AA-11: each clip's track (its index in tracks), for the 5.1 bus's placements
@@ -269,7 +287,9 @@ def plan(doc: object, own_buses: list | None = None, routes: list | None = None)
     for track in tracks:
         # A VCA master scales and mutes its members without carrying their audio.
         vca = vcas.get(track.get("vcaId"))
-        if track.get("inactive") or track.get("mute") or (vca and vca.get("mute")) or (soloed and not track.get("solo") and not track.get("soloSafe")) or track.get("busId") in muted_buses:
+        silent = bool(track.get("inactive") or track.get("mute") or (vca and vca.get("mute")) or (soloed and not track.get("solo") and not track.get("soloSafe")) or track.get("busId") in muted_buses)
+        # a muted or soloed-away track a sidechain listens to still plays into its own bus, silent there, as the key
+        if silent and (track.get("inactive") or track.get("id") not in refs):
             continue
         bus_index = buses[track["busId"]][0] if track.get("busId") in buses else 0
         # automation Off plays the static fader and pan and the filters as set, the lanes kept
@@ -292,7 +312,7 @@ def plan(doc: object, own_buses: list | None = None, routes: list | None = None)
 
         stages = [s for s in (_stage(f) for f in (track.get("fx") or [])) if s]
         fader_db = 0.0  # S17: the part of the track's level its own bus applies after the inserts
-        if any(s[0] in ON_THE_SUM for s in stages):  # a compressor, a reverb's tail (PT-22), the stages that delay their signal (RX-16: buses are where the core cancels latency), a processor
+        if any(s[0] in ON_THE_SUM for s in stages) or track.get("id") in refs:  # a sidechain's key, a compressor, a reverb's tail (PT-22), the stages that delay their signal (RX-16: buses are where the core cancels latency), a processor
             # A compressor is nonlinear, so it must see the track's sum: the track plays through a bus of its own
             # (centre) whose chain is the track's whole chain, in order; C7: a track routed to a user bus has one too,
             # playing into that bus. S17: the bus plays at the track's fader (and its VCA's), so the fader comes after
@@ -300,8 +320,9 @@ def plan(doc: object, own_buses: list | None = None, routes: list | None = None)
             user_bus = bus_index
             if not doc.get("fadersBeforeInserts"):  # a session mixed before v2.18.5 keeps its faders on the clips
                 fader_db, track_db = track_db, 0.0
-            buses[f"__track:{track.get('id')}"] = (len(buses) + 1, math.pow(10, fader_db / 20), 0.0)
+            buses[f"__track:{track.get('id')}"] = (len(buses) + 1, 0.0 if silent else math.pow(10, fader_db / 20), 0.0)
             bus_index = len(buses)
+            keyed.extend((bus_index, si, ref) for si, ref in keyed_stages(track.get("fx")) if ref != track.get("id"))
             if user_bus:
                 routes.append((bus_index, user_bus))
             elif isinstance(track.get("surround"), dict):
@@ -381,7 +402,7 @@ def plan(doc: object, own_buses: list | None = None, routes: list | None = None)
             # PT-18, post-fader sends (as the player plans them): the clip again into the send's bus at the send level,
             # with its own copy of the inserts and their automation
             main = clips[-1]
-            for send in track.get("sends") or []:
+            for send in [] if silent else track.get("sends") or []:
                 if send.get("busId") not in buses or send.get("busId") in muted_buses or send.get("mute"):
                     continue
                 # S10: a pre-fader send takes the clip before the track's fader, volume lane and VCA (after trim,
@@ -405,7 +426,14 @@ def plan(doc: object, own_buses: list | None = None, routes: list | None = None)
                 clips.append((*main[:4], base_gain * level, send_pan, *main[6:9], buses[send["busId"]][0], send_env, 0 if has_pan else main[11]))
                 owners.append(tracks.index(track))
                 add_chain(len(clips) - 1)
-            end = max(end, start + length)
+            if not silent:
+                end = max(end, start + length)
+    # a key naming a playing track's or bus's id listens to its bus; one naming a muted bus or a silenced track hears
+    # silence; one naming nothing in the session (a removed track) is left out, the stage hearing its own signal
+    named = {b["id"] for b in doc.get("buses") or [] if isinstance(b, dict)} | {t.get("id") for t in tracks}
+    for bus_id, si, ref in keyed:
+        if ref in named:
+            keys.append((bus_id, si, (buses.get(ref) or buses.get(f"__track:{ref}") or (0,))[0]))
     return rate, sources, clips, end, skipped, list(buses.values()), envelopes, fx, chains, fx_auto, comps, owners, bus_auto
 
 
@@ -436,7 +464,8 @@ def render(doc: object, start: int = 0, stop: int | None = None) -> dict:
     native = media._require_core()
     own_buses: list = []
     routes: list = []
-    rate, sources, clips, end, skipped, buses, envelopes, fx, chains, fx_auto, comps, owners, bus_auto = plan(doc, own_buses, routes)
+    keys: list = []
+    rate, sources, clips, end, skipped, buses, envelopes, fx, chains, fx_auto, comps, owners, bus_auto = plan(doc, own_buses, routes, keys)
     if start < 0 or (stop is not None and stop <= start):
         raise RenderError("the range must start at 0 or later and end after it starts")
     length = max(1, end) if stop is None or len(doc.get("timeTrack") or []) >= 2 else max(1, end, int(stop))
@@ -464,7 +493,7 @@ def render(doc: object, start: int = 0, stop: int | None = None) -> dict:
     master_db, master_pts = master_lane(doc)
     if master_pts:
         envelopes.append((master_pts, True))
-    interleaved, peak_left, peak_right = native.render(loaded, clips, length, buses, envelopes, master_db, float(rate), fx, [], chains, fx_auto, comps, places, bool(places), spatial, processors, bus_auto, PAN_LAWS.get(doc.get("panLaw"), 0), len(envelopes) if master_pts else 0, bus_outs(doc) + routes, on_buses, hosted)
+    interleaved, peak_left, peak_right = native.render(loaded, clips, length, buses, envelopes, master_db, float(rate), fx, [], chains, fx_auto, comps, places, bool(places), spatial, processors, bus_auto, PAN_LAWS.get(doc.get("panLaw"), 0), len(envelopes) if master_pts else 0, bus_outs(doc) + routes, on_buses, hosted, keys)
     frames = length
     curve = [(float(p.get("at", 0)), float(p.get("speed", 1))) for p in (doc.get("timeTrack") or [])]
     if len(curve) >= 2:

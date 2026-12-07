@@ -272,6 +272,9 @@ export interface CompressorFx {
   attackMs: number;
   releaseMs: number;
   makeupDb: number;
+  /** A sidechain: the id of the track or bus whose signal (after its effects, before its fader) drives the gain
+   *  reduction instead of this chain's own; on a track's or a bus's chain only. */
+  key?: string;
   bypass?: boolean;
 }
 
@@ -332,6 +335,8 @@ export interface GateFx {
   thresholdDb: number;
   releaseMs: number;
   rangeDb: number;
+  /** A sidechain: the id of the track or bus whose signal opens the gate, as the compressor's key. */
+  key?: string;
   bypass?: boolean;
 }
 export interface PhaserFx {
@@ -416,7 +421,7 @@ export interface Picture {
 }
 
 /** PT-15: a note track's instrument beside the built-in synth. */
-export type Instrument = { kind: "sampler"; media: string; root: number } | { kind: "plugin"; id: string; name: string } | { kind: InstrumentKind; values: Record<string, number> } | { kind: "external"; device: string; channel: number };
+export type Instrument = { kind: "sampler"; media: string; root: number } | { kind: "plugin"; id: string; name: string; /** a CLAP instrument's saved state (base64): the sound set in its own editor */ state?: string } | { kind: InstrumentKind; values: Record<string, number> } | { kind: "external"; device: string; channel: number };
 
 /** P2: a MIDI controller (a channel 0 to 15 and a controller number 0 to 127) moving one of the session's values: a
  *  track's fader (-60 to 12 dB), pan, mute or solo (on at 64 and over), the master fader, or a value of a track's
@@ -490,6 +495,8 @@ export function fxCategory(f: TrackFx): FxCategory | undefined {
 /** Known kinds only, values clamped to the core's ranges, bypass kept only when set; for track and master alike. */
 export function cleanFx(fx: readonly TrackFx[]): TrackFx[] {
   const clamp = (v: number, lo: number, hi: number, fallback: number) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback);
+  // a sidechain's key: an id (a track's or a bus's), kept only when it is one
+  const keyOf = (f: { key?: unknown }) => (typeof f.key === "string" && /^[\w-]{1,80}$/.test(f.key) ? { key: f.key } : {});
   return fx
     .filter((f) => FX_KINDS.has(f.kind) && (f.kind !== "processor" || PROCESSOR_BY_ID.has(f.id)) && (f.kind !== "plugin" || (typeof f.name === "string" && f.name.startsWith("plugin:clap:"))))
     .map((f): TrackFx => {
@@ -520,7 +527,7 @@ export function cleanFx(fx: readonly TrackFx[]): TrackFx[] {
         return { kind: "tremolo", rateHz: clamp(f.rateHz, 0.05, 20, 4), depth: clamp(f.depth, 0, 1, 0.5), spread: clamp(f.spread, 0, 1, 0), ...bypass };
       }
       if (f.kind === "gate") {
-        return { kind: "gate", thresholdDb: clamp(f.thresholdDb, -80, 0, -40), releaseMs: clamp(f.releaseMs, 1, 2000, 100), rangeDb: clamp(f.rangeDb, -80, 0, -60), ...bypass };
+        return { kind: "gate", thresholdDb: clamp(f.thresholdDb, -80, 0, -40), releaseMs: clamp(f.releaseMs, 1, 2000, 100), rangeDb: clamp(f.rangeDb, -80, 0, -60), ...keyOf(f), ...bypass };
       }
       if (f.kind === "phaser") {
         return { kind: "phaser", rateHz: clamp(f.rateHz, 0.05, 10, 0.5), depth: clamp(f.depth, 0, 1, 1), feedback: clamp(f.feedback, 0, 0.9, 0.5), ...bypass };
@@ -545,7 +552,7 @@ export function cleanFx(fx: readonly TrackFx[]): TrackFx[] {
         return { kind: "reverb", room: clamp(f.room, 0, 1, 0.6), damping: clamp(f.damping, 0, 1, 0.5), mix: clamp(f.mix, 0, 1, 0.25), width: clamp(f.width, 0, 1, 1), ...bypass };
       }
       if (f.kind === "compressor") {
-        return { kind: "compressor", thresholdDb: clamp(f.thresholdDb, -60, 0, -20), ratio: clamp(f.ratio, 1, 20, 4), attackMs: clamp(f.attackMs, 0.1, 200, 10), releaseMs: clamp(f.releaseMs, 1, 2000, 150), makeupDb: clamp(f.makeupDb, 0, 24, 0), ...bypass };
+        return { kind: "compressor", thresholdDb: clamp(f.thresholdDb, -60, 0, -20), ratio: clamp(f.ratio, 1, 20, 4), attackMs: clamp(f.attackMs, 0.1, 200, 10), releaseMs: clamp(f.releaseMs, 1, 2000, 150), makeupDb: clamp(f.makeupDb, 0, 24, 0), ...keyOf(f), ...bypass };
       }
       // automation survives cleaning (it was rebuilt from known fields only): sorted, each value clamped like its static one
       const ranges = { freq: [20, 20000], gain: [-24, 24], q: [0.1, 18] } as const;
@@ -1630,7 +1637,7 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
     case "set-track-instrument": {
       // PT-15: the track's instrument; null returns it to the built-in synth
       const i = cmd.instrument;
-      const clean: Instrument | null = !i ? null : i.kind === "sampler" ? { kind: "sampler", media: String(i.media), root: Math.max(0, Math.min(127, Math.round(Number(i.root) || 60))) } : i.kind === "plugin" ? { kind: "plugin", id: String(i.id), name: String(i.name) } : i.kind === "subtractive" || i.kind === "drums" ? { kind: i.kind, values: cleanInstrumentValues(i.kind, i.values) } : i.kind === "external" && typeof i.device === "string" && i.device.trim() ? { kind: "external", device: i.device.trim().slice(0, 300), channel: Math.max(0, Math.min(15, Math.round(Number(i.channel) || 0))) } : null;
+      const clean: Instrument | null = !i ? null : i.kind === "sampler" ? { kind: "sampler", media: String(i.media), root: Math.max(0, Math.min(127, Math.round(Number(i.root) || 60))) } : i.kind === "plugin" ? { kind: "plugin", id: String(i.id), name: String(i.name), ...(typeof i.state === "string" && /^[A-Za-z0-9+/=]+$/.test(i.state) ? { state: i.state } : {}) } : i.kind === "subtractive" || i.kind === "drums" ? { kind: i.kind, values: cleanInstrumentValues(i.kind, i.values) } : i.kind === "external" && typeof i.device === "string" && i.device.trim() ? { kind: "external", device: i.device.trim().slice(0, 300), channel: Math.max(0, Math.min(15, Math.round(Number(i.channel) || 0))) } : null;
       return mapTrack(doc, cmd.trackId, (t) => {
         if (JSON.stringify(t.instrument ?? null) === JSON.stringify(clean)) return t;
         const { instrument: _old, ...rest } = t;

@@ -330,7 +330,13 @@ impl Compressor {
 
     #[inline]
     pub fn process(&mut self, l: f32, r: f32) -> (f32, f32) {
-        let level = l.abs().max(r.abs());
+        self.process_keyed(l, r, l, r)
+    }
+
+    /// The frame compressed by the level of a key (`kl`, `kr`), another bus's signal: a sidechain.
+    #[inline]
+    pub fn process_keyed(&mut self, l: f32, r: f32, kl: f32, kr: f32) -> (f32, f32) {
+        let level = kl.abs().max(kr.abs());
         let level_db = if level > 1e-9 { 20.0 * level.log10() } else { -180.0 };
         let target = (level_db - self.threshold_db).max(0.0) * self.slope;
         let coef = if target > self.reduction_db { self.attack } else { self.release };
@@ -717,7 +723,13 @@ impl Gate {
 
     #[inline]
     pub fn process(&mut self, l: f32, r: f32) -> (f32, f32) {
-        let peak = l.abs().max(r.abs());
+        self.process_keyed(l, r, l, r)
+    }
+
+    /// The frame gated by the peak of a key (`kl`, `kr`), another bus's signal: a sidechain.
+    #[inline]
+    pub fn process_keyed(&mut self, l: f32, r: f32, kl: f32, kr: f32) -> (f32, f32) {
+        let peak = kl.abs().max(kr.abs());
         self.env = if peak > self.env { peak } else { self.env * self.hold };
         let target = if self.env >= self.threshold { 1.0 } else { self.floor };
         let coef = if target > self.gain { self.open } else { self.close };
@@ -1392,6 +1404,24 @@ impl Stage {
         }
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             (*l, *r) = self.process(*l, *r);
+        }
+    }
+
+    /// A block through this stage with its detector listening to a key (another bus's signal, as long as the block):
+    /// the compressor and the gate follow the key's level; every other stage ignores it and runs as `process_block`.
+    pub fn process_block_keyed(&mut self, left: &mut [f32], right: &mut [f32], key_left: &[f32], key_right: &[f32]) {
+        match self {
+            Stage::Comp(c) => {
+                for (i, (l, r)) in left.iter_mut().zip(right.iter_mut()).enumerate() {
+                    (*l, *r) = c.process_keyed(*l, *r, key_left.get(i).copied().unwrap_or(0.0), key_right.get(i).copied().unwrap_or(0.0));
+                }
+            }
+            Stage::Gate(g) => {
+                for (i, (l, r)) in left.iter_mut().zip(right.iter_mut()).enumerate() {
+                    (*l, *r) = g.process_keyed(*l, *r, key_left.get(i).copied().unwrap_or(0.0), key_right.get(i).copied().unwrap_or(0.0));
+                }
+            }
+            _ => self.process_block(left, right),
         }
     }
 

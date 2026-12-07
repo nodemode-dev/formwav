@@ -93,7 +93,7 @@ export async function renderNoteMedia(engine: Engine, trackId: string, clipId: s
  *  envelope), a plugin, the subtractive or drum synth with its values in the core's order, or the built-in synth. */
 export function instrumentBody(inst: Instrument | undefined, synth: SynthPatch): object {
   if (inst?.kind === "sampler") return { sampler: { media: inst.media, root: inst.root }, patch: { wave: "sine", attack: 0.002, decay: 0, sustain: 1, release: 0.1, gain: 1 } };
-  if (inst?.kind === "plugin") return { plugin: inst.id };
+  if (inst?.kind === "plugin") return { plugin: inst.id, ...(inst.state ? { pluginState: inst.state } : {}) };
   // P2: an external instrument sounds on its MIDI device, so the clip's own media is silence of the notes' length
   if (inst?.kind === "external") return { patch: { wave: "sine", attack: 0.001, decay: 0, sustain: 1, release: 0.01, gain: 0 } };
   if (inst && isInstrumentKind(inst.kind)) return { instrument: { kind: inst.kind, values: instrumentValues(inst.kind, (inst as { values?: Record<string, number> }).values) } };

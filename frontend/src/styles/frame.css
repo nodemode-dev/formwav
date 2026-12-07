@@ -452,6 +452,18 @@
 .fw-piano-state { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fw-piano-canvas { display: block; inline-size: 100%; block-size: 100%; min-block-size: 0; cursor: crosshair; outline: none; }
 .fw-piano-canvas[hidden] { display: none; }
+/* The note tools at the head's start: the tool as one segmented group, then Fold and Ghosts; each control only changes its
+   own pressed state, so nothing in the head moves. */
+.fw-piano-toolset { display: inline-flex; }
+.fw-dock .fw-piano-head .fw-piano-toolset .fw-piano-tool { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; inline-size: 30px; padding: 0; border-radius: 0; line-height: 0; }
+.fw-piano-toolset .fw-piano-tool svg { display: block; flex: none; }
+.fw-dock .fw-piano-head .fw-piano-toolset .fw-piano-tool:first-child { border-start-start-radius: 8px; border-end-start-radius: 8px; }
+.fw-dock .fw-piano-head .fw-piano-toolset .fw-piano-tool:last-child { border-start-end-radius: 8px; border-end-end-radius: 8px; }
+.fw-piano-toolset .fw-piano-tool + .fw-piano-tool { margin-inline-start: -1px; }
+.fw-dock .fw-piano-head .fw-ibtn[aria-pressed="true"] { position: relative; border-color: var(--accent-color); color: var(--accent-color); }
+.fw-piano-canvas[data-tool="erase"] { cursor: not-allowed; }
+.fw-piano-canvas[data-tool="split"] { cursor: col-resize; }
+.fw-piano-canvas[data-tool="select"] { cursor: default; }
 .fw-dock .fw-piano > .fw-piano-head { flex-wrap: wrap; row-gap: var(--space-2); padding-block: var(--space-2); }
 .fw-piano > .fw-piano-head .fw-piano-state { flex: 1 1 0; min-inline-size: 0; }
 .fw-piano-list { min-block-size: 0; overflow: auto; scrollbar-gutter: stable; }

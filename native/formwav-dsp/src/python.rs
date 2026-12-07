@@ -11,7 +11,7 @@ const RENDER_BLOCK: usize = 128;
 type RenderClip = (u32, u64, u64, u64, f32, f32, u64, u64, u8, u32, u32, u32);
 
 #[pyfunction]
-#[pyo3(signature = (sources, clips, frames, buses, envelopes, master_db, rate = 48000.0, fx = Vec::new(), master_fx = Vec::new(), chains = Vec::new(), fx_auto = Vec::new(), comps = Vec::new(), places = Vec::new(), fold = false, surround_format = 0, processors = Vec::new(), bus_auto = Vec::new(), pan_law = 0, master_env = 0, bus_outs = Vec::new(), bus_places = Vec::new(), plugins = Vec::new()))]
+#[pyo3(signature = (sources, clips, frames, buses, envelopes, master_db, rate = 48000.0, fx = Vec::new(), master_fx = Vec::new(), chains = Vec::new(), fx_auto = Vec::new(), comps = Vec::new(), places = Vec::new(), fold = false, surround_format = 0, processors = Vec::new(), bus_auto = Vec::new(), pan_law = 0, master_env = 0, bus_outs = Vec::new(), bus_places = Vec::new(), plugins = Vec::new(), keys = Vec::new()))]
 #[allow(clippy::too_many_arguments)]
 fn render<'py>(
     py: Python<'py>,
@@ -38,6 +38,8 @@ fn render<'py>(
     bus_places: Vec<(u32, [f32; 6])>,
     // S17: the hosted plug-ins a bus stage of kind 21 names by its first value (path, saved state, values by id)
     plugins: Vec<(String, Option<Vec<u8>>, Vec<(u32, f64)>)>,
+    // sidechains: (bus id, stage in its chain, key bus id; 0 for silence)
+    keys: Vec<(u32, usize, u32)>,
 ) -> PyResult<(Bound<'py, PyBytes>, f32, f32)> {
     let spec = |a: f32| processors.get(a as usize).map(String::as_str).unwrap_or("");
     let n_clips = clips.len();
@@ -107,6 +109,9 @@ fn render<'py>(
     }
     for &(id, out) in &bus_outs {
         player.set_bus_out(id, out);
+    }
+    for &(id, stage, key) in &keys {
+        player.set_stage_key(id, stage, key);
     }
     for &(_, _, kind, a, b, c, d, e) in chains.iter().filter(|s| s.0 == 2) {
         if kind == crate::fx::PROCESSOR {

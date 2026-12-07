@@ -84,6 +84,9 @@ struct MixBus {
     /// S10, C7: the id of the bus this one plays into (absent for the master), as the worklet receives it.
     #[serde(default)]
     out: Option<u32>,
+    /// Sidechains, flat [stage, key bus id, ...]: the stage listens to the key bus (0 for silence).
+    #[serde(default)]
+    keys: Option<Vec<u32>>,
 }
 
 #[derive(Deserialize)]
@@ -363,6 +366,9 @@ impl NativeOutput {
             for b in &mix.buses {
                 if let Some(out) = b.out {
                     p.set_bus_out(b.id, out);
+                }
+                for k in b.keys.as_deref().unwrap_or(&[]).chunks_exact(2) {
+                    p.set_stage_key(b.id, k[0] as usize, k[1]);
                 }
             }
             p.set_pan_law(mix.pan_law);

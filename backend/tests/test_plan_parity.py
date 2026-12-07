@@ -144,6 +144,19 @@ def _cases() -> dict:
         ],
         vcas=[{"id": "v1", "name": "v", "gainDb": -4}],
     )
+    # v2.37.0: sidechains, a compressor keyed to a muted track (still played, silent, into its own bus), a gate keyed to
+    # a bus, a bus's compressor keyed to a soloed-away track, a key naming a muted bus, one naming nothing, a bypassed one
+    keyed = {**FULL["compressor"], "key": "t2"}
+    cases["sidechains"] = _doc(
+        [
+            _track("t1", [_clip("c1", "a")], fx=[FULL["highpass"], keyed, {**FULL["gate"], "key": "b1"}], solo=True),
+            _track("t2", [_clip("c2", "b", 96000)], mute=True, sends=[{"busId": "b1", "gainDb": -6}]),
+            _track("t3", [_clip("c3", "a")], busId="b1", solo=True),
+            _track("t4", [_clip("c4", "a")], fx=[{**keyed, "key": "b2"}, {**keyed, "key": "gone"}, {**keyed, "bypass": True}], solo=True),
+            _track("t5", [_clip("c5", "b")]),
+        ],
+        buses=[{"id": "b1", "name": "b", "gainDb": -2, "pan": 0, "fx": [{**FULL["compressor"], "key": "t5"}]}, {"id": "b2", "name": "muted", "gainDb": 0, "pan": 0, "mute": True}],
+    )
     return cases
 
 
@@ -164,7 +177,8 @@ def browser_plans() -> dict:
 
 def _export_plan(doc: dict) -> dict:
     routes: list = []  # C7: a track's own bus into the user bus it is routed to
-    _, sources, clips, end, skipped, buses, envelopes, fx, chains, fx_auto, comps, _, bus_auto = render.plan(doc, None, routes)
+    keys: list = []  # sidechains: (bus core id, stage, key bus core id)
+    _, sources, clips, end, skipped, buses, envelopes, fx, chains, fx_auto, comps, _, bus_auto = render.plan(doc, None, routes, keys)
     outs = dict(render.bus_outs(doc) + routes)
     media_of = {v: k for k, v in sources.items()}
 
@@ -185,7 +199,7 @@ def _export_plan(doc: dict) -> dict:
             for i, c in enumerate(clips)
         ],
         "buses": [
-            {"gain": g, "pan": p, "out": outs.get(k + 1, 0), "stages": [list(ch[2:]) for ch in chains if ch[0] == 1 and ch[1] == k], "fxAuto": [[s, prm, env(e)] for bi, s, prm, e in bus_auto if bi == k]}
+            {"gain": g, "pan": p, "out": outs.get(k + 1, 0), "stages": [list(ch[2:]) for ch in chains if ch[0] == 1 and ch[1] == k], "fxAuto": [[s, prm, env(e)] for bi, s, prm, e in bus_auto if bi == k], "keys": [[s, key] for bid, s, key in keys if bid == k + 1]}
             for k, (_, g, p) in enumerate(buses)
         ],
         "master": [list(s) for s in (render._stage(f) for f in (doc.get("masterFx") or [])) if s],

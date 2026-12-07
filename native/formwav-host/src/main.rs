@@ -745,13 +745,18 @@ fn main() {
             let seconds: f64 = args.get(6).and_then(|s| s.parse().ok()).unwrap_or(0.0);
             let end = notes.iter().map(|n| n.0 + n.1).max().unwrap_or(0) as usize;
             let frames = ((seconds * rate as f64) as usize).max(end).max(1);
+            // a CLAP instrument's saved state (the sound set in its own editor), its file the seventh argument ("-" none)
+            let state = match args.get(7).map(String::as_str) {
+                Some(file) if file != "-" => Some(std::fs::read(file).map_err(|e| format!("the state file: {e}"))?),
+                _ => None,
+            };
             // S17: a .vst3 module plays through VST3's event list, anything else as CLAP
-            let channels = if plugin.trim_end_matches('/').ends_with(".vst3") { instrument::render_vst3(std::path::Path::new(plugin), rate, &notes, frames)? } else { instrument::render(std::path::Path::new(plugin), rate, &notes, frames)? };
+            let channels = if plugin.trim_end_matches('/').ends_with(".vst3") { instrument::render_vst3(std::path::Path::new(plugin), rate, &notes, frames)? } else { instrument::render(std::path::Path::new(plugin), rate, &notes, frames, state.as_deref())? };
             wav::write(&args[4], &wav::Audio { rate, channels: channels.to_vec() })?;
             println!("{{\"frames\": {frames}, \"rate\": {rate}, \"channels\": 2, \"notes\": {}}}", notes.len());
             Ok(())
         }),
-        _ => Err("usage: fwhost clap <plugin.clap> | fwhost vst3 <plugin.vst3> | fwhost clap-gui <plugin.clap> [seconds] | fwhost instrument <plugin.clap> <notes.txt> <out.wav> [rate] [seconds]".into()),
+        _ => Err("usage: fwhost clap <plugin.clap> | fwhost vst3 <plugin.vst3> | fwhost clap-gui <plugin.clap> [seconds] | fwhost instrument <plugin.clap> <notes.txt> <out.wav> [rate] [seconds] [state]".into()),
     };
     if let Err(message) = result {
         eprintln!("fwhost: {message}");

@@ -43,12 +43,13 @@ def scan(refresh: bool = False) -> list[dict]:
     """The plugins installed here, cached until a refresh; a plugin that could not be read is listed with its reason."""
     global _scanned
     if _scanned is None or refresh:
+        # built whole, then kept: a request answered while the LV2 scan still ran saw the CLAP and VST3 plugins alone
         try:
             done = subprocess.run([host_binary(), "scan"], capture_output=True, timeout=180)
-            _scanned = json.loads(done.stdout or b"[]") if done.returncode == 0 else []
+            found = json.loads(done.stdout or b"[]") if done.returncode == 0 else []
         except (media.MediaError, subprocess.TimeoutExpired, ValueError, OSError):
-            _scanned = []
-        _scanned = _scanned + _lv2_scan()
+            found = []
+        _scanned = found + _lv2_scan()
     return _scanned
 
 
@@ -73,7 +74,8 @@ def _lv2_scan() -> list[dict]:
     entries = []
     for r in rows:
         _lv2_listing[r["uri"]] = r
-        entry = {"format": "lv2", "path": r["uri"], "name": r["name"] or r["uri"].rsplit("/", 1)[-1], "instrument": r["audio_in"] == 0}
+        # an instrument: no audio input, or classed as one (some synths keep an audio input they ignore)
+        entry = {"format": "lv2", "path": r["uri"], "name": r["name"] or r["uri"].rsplit("/", 1)[-1], "instrument": r["audio_in"] == 0 or r.get("class") == "Instrument Plugin"}
         if not r.get("supported"):
             entry["error"] = r.get("reason", "not hostable")
         entries.append(entry)
@@ -97,13 +99,15 @@ def catalogue_group() -> list[dict]:
 
 
 def instruments() -> list[dict]:
-    """PT-15, S17: the CLAP and VST3 instruments installed here (a VST3 class whose subcategories hold Instrument), as
-    note tracks offer them (plugin:<format>:<path> and a name)."""
-    return [{"id": f"plugin:{p['format']}:{p['path']}", "name": p["name"]} for p in scan() if "error" not in p and p.get("instrument")]
+    """PT-15, S17: the CLAP, VST3 and LV2 instruments installed here (a VST3 class whose subcategories hold Instrument,
+    an LV2 plugin with no audio input or classed as an instrument), as note tracks offer them (plugin:<format>:<path>,
+    a name, the format, and whether its own editor opens here)."""
+    return [{"id": f"plugin:{p['format']}:{p['path']}", "name": p["name"], "format": p["format"], "editor": p["format"] == "clap"} for p in scan() if "error" not in p and p.get("instrument")]
 
 
-def play_instrument(name: str, notes: list[tuple[int, int, int, int]], rate: int, label: str) -> dict:
-    """PT-15: notes (first frame, length, key, velocity) played on the instrument `name` (as listed) into new media."""
+def play_instrument(name: str, notes: list[tuple[int, int, int, int]], rate: int, label: str, state: str | None = None) -> dict:
+    """PT-15: notes (first frame, length, key, velocity) played on the instrument `name` (as listed) into new media; a
+    CLAP instrument starts from `state` (base64, as its own editor left it) when one is given."""
     fmt, path, plugin = _installed(name)
     if not plugin.get("instrument"):
         raise media.MediaError(f"{plugin['name']} is not an instrument")
@@ -111,9 +115,22 @@ def play_instrument(name: str, notes: list[tuple[int, int, int, int]], rate: int
         listing = Path(tmp) / "notes.txt"
         listing.write_text("".join(f"{s} {n} {k} {v}\n" for s, n, k, v in notes))
         out = Path(tmp) / "out.wav"
+        saved = "-"
+        if state and fmt == "clap":
+            try:
+                (Path(tmp) / "in.state").write_bytes(base64.b64decode(state, validate=True))
+            except ValueError as err:
+                raise media.MediaError(f"{plugin['name']}: its saved state is not base64") from err
+            saved = str(Path(tmp) / "in.state")
         try:
             seconds = max(s + n for s, n, _, _ in notes) / rate + 2.0  # two seconds past the last note-off, for its release
-            done = subprocess.run([host_binary(), "instrument", path, str(listing), str(out), str(rate), f"{seconds:g}"], capture_output=True, timeout=900)
+            if fmt == "lv2":
+                # an LV2 instrument through fwlv2; a synth whose DSP library loads Qt gets Qt's offscreen platform, as
+                # the engine has no window of its own
+                env = {**os.environ, "QT_QPA_PLATFORM": os.environ.get("QT_QPA_PLATFORM", "offscreen")}
+                done = subprocess.run([lv2_binary(), "instrument", path, str(listing), str(out), str(rate), f"{seconds:g}"], capture_output=True, timeout=900, env=env)
+            else:
+                done = subprocess.run([host_binary(), "instrument", path, str(listing), str(out), str(rate), f"{seconds:g}", saved], capture_output=True, timeout=900)
         except subprocess.TimeoutExpired as err:
             raise media.MediaError(f"{plugin['name']} did not finish within 15 minutes") from err
         if done.returncode != 0 or not out.is_file():
