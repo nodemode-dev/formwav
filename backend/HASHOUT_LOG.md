@@ -66,6 +66,7 @@ backend/
 
 ## Table of contents
 
+- [SoundFont envelopes, filters, velocity modulators and stereo pairs; more SFZ opcodes (v2.39.0)](#soundfont-more)
 - [SoundFonts, SFZ, a sampler of many zones, FM and wavetable (v2.38.0)](#soundfont-zones)
 - [Plug-in instruments: LV2 played, a CLAP instrument's sound kept, the scan whole (v2.37.0)](#plugin-instruments)
 - [Sidechains in exports (v2.37.0)](#sidechain-export)
@@ -147,6 +148,18 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## services/soundfont.py, routers/midi.py · SoundFont envelopes, filters, velocity modulators and stereo pairs; more SFZ opcodes (v2.39.0) {#soundfont-more}
+
+- refers-to: services/soundfont.py :: `_FILTER_FC`, `_FILTER_Q`, `_ATTACK_VOL_ENV`, `_HOLD_VOL_ENV`, `_DECAY_VOL_ENV`, `_SUSTAIN_VOL_ENV`, `_SRC_VELOCITY`, `_SRC_NEGATIVE`, `_zone_mods`, `_velocity_mods`, `_gen`, `_seconds`, `load_sf2`, `_SFZ_NUMBERS`, `load_sfz`; routers/midi.py :: `Zone` (the new fields, `values`), `_render`
+- kind: feature, fix
+- logged: v2.39.0 · 2026-12-06 · issue #34
+
+- SF2: each zone now carries the volume envelope (attack, hold, decay, sustain, release, in timecents and centibels; the preset's values add to the instrument's), the initial filter cutoff and Q (a cutoff of 13500 cents or more is no filter), and what velocity does by the zone's modulators (pmod and imod, a zone's own replacing its global zone's by source, destination and amount source). Only modulators from note-on velocity to the filter cutoff or the attenuation are read; with none, SoundFont's defaults hold (the cutoff falls 2400 cents at velocity 0; the level follows velocity).
+- Fix: both halves of a stereo pair play, each 6.02 dB down, so a stereo piano sounds as the mono mix of its two sides. Before, the right half was skipped.
+- SFZ: offset, ampeg_attack, ampeg_hold, ampeg_decay, ampeg_sustain (percent), ampeg_release, cutoff with fil_veltrack and resonance (a low-pass fil_type only), amp_veltrack, pitch_keytrack, lorand and hirand, seq_length and seq_position, group and off_by. A region with `trigger=release` is skipped and counted, as the sampler starts notes only when keys go down.
+- `Zone.values()` gives the core its list in `multisample::FIELDS` order; the render sends (bytes, rate, values) per zone.
+- Measured with FluidR3_GM.sf2: Yamaha Grand Piano gives 360 zones (all stereo halves), cutoff 12 kHz, decay 3.7 s; Brass Section's own modulator gives -1000 cents of velocity to cutoff. A C4 at velocity 40 and 127 renders with spectral centroids of 1650 and 1998 Hz.
 
 ## services/soundfont.py, routers/midi.py · SoundFonts, SFZ, a sampler of many zones, FM and wavetable (v2.38.0) {#soundfont-zones}
 

@@ -51,6 +51,40 @@ class Zone(BaseModel):
     loopEnd: int = Field(0, ge=0)
     loopMode: int = Field(0, ge=0, le=3)
     gainDb: float = Field(0.0, ge=-96, le=24)
+    # v2.39.0: where the note starts in the sample, the zone's own volume envelope (attack below 0 for none: the
+    # sampler's attack and release), a low-pass (cutoff 0 for none) that falls velCutoff cents at velocity 0, how far
+    # the level follows velocity, cents per key, a random range and a round robin to pick among layers, and a choke
+    # (a note on a zone of `group` ends the voices whose `offBy` is that group)
+    offset: int = Field(0, ge=0)
+    attack: float = Field(-1.0, ge=-1, le=100)
+    hold: float = Field(0.0, ge=0, le=100)
+    decay: float = Field(0.0, ge=0, le=100)
+    sustain: float = Field(1.0, ge=0, le=1)
+    release: float = Field(-1.0, ge=-1, le=100)
+    cutoff: float = Field(0.0, ge=0, le=100000)
+    resonance: float = Field(0.0, ge=0, le=40)
+    velCutoff: float = Field(0.0, ge=-12000, le=12000)
+    velTrack: float = Field(1.0, ge=0, le=1)
+    keyTrack: float = Field(100.0, ge=-1200, le=1200)
+    randLo: float = Field(0.0, ge=0, le=1)
+    randHi: float = Field(1.0, ge=0, le=1)
+    seqLength: int = Field(1, ge=1, le=128)
+    seqPosition: int = Field(1, ge=1, le=128)
+    group: int = Field(0, ge=0)
+    offBy: int = Field(0, ge=0)
+
+    def values(self) -> list[float]:
+        """The core's values for the zone, in `multisample::FIELDS` order."""
+        return [
+            float(v)
+            for v in (
+                self.root, self.tune, min(self.lo, self.hi), max(self.lo, self.hi), min(self.velLo, self.velHi),
+                max(self.velLo, self.velHi), self.loopStart, self.loopEnd, self.loopMode, 10 ** (self.gainDb / 20),
+                self.offset, self.attack, self.hold, self.decay, self.sustain, self.release, self.cutoff,
+                self.resonance, self.velCutoff, self.velTrack, self.keyTrack, self.randLo, self.randHi,
+                self.seqLength, self.seqPosition, self.group, self.offBy,
+            )
+        ]
 
 
 class Sampler(BaseModel):
@@ -342,7 +376,7 @@ def _render(notes: list[dict], rate: int, patch: Patch, name: str, sampler: Samp
                     raise HTTPException(status_code=422, detail=f"a sampler zone's media cannot be read: {err}") from err
                 loaded[z.media] = (np.asarray(view, dtype=np.float32).mean(axis=1).astype("<f4").tobytes(), int(sample_rate))
             data, sample_rate = loaded[z.media]
-            zones.append((data, sample_rate, z.root, float(z.tune), min(z.lo, z.hi), max(z.lo, z.hi), min(z.velLo, z.velHi), max(z.velLo, z.velHi), z.loopStart, z.loopEnd, z.loopMode, float(10 ** (z.gainDb / 20))))
+            zones.append((data, sample_rate, z.values()))
         raw = core.render_multisampled(frames, rate, zones, sampler.attack, sampler.release, **expression)
         out = _padded(np.frombuffer(raw, dtype="<f4").copy(), rate, length)
         return media.import_wav(f"{name}.wav", _wav_bytes([out, out], rate))
