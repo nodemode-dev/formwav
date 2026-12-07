@@ -3026,18 +3026,37 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
               : f.kind === "reverb"
                 ? num("Room", "room", 0, 1, 0.05) + num("Damp", "damping", 0, 1, 0.05) + num("Mix", "mix", 0, 1, 0.05) + num("Width", "width", 0, 1, 0.05)
               : num("Hz", "freq", 20, 20000, 1) + (shaped ? num("dB", "gainDb", -24, 24, 0.5) : "") + num("Q", "q", 0.1, 18, 0.1);
-        row.innerHTML = `<span class="fw-rtfx-name"></span>${fields}<label><input type="checkbox" data-p="on"> On</label><button type="button" class="fw-ibtn" data-rtfx="up">Up</button><button type="button" class="fw-ibtn" data-rtfx="down">Down</button><button type="button" class="fw-ibtn" data-rtfx="remove">Remove</button><select data-preset="rt" aria-label="Preset for this effect"></select><button type="button" class="fw-ibtn" data-preset="rt-save">Save</button>`;
+        // a sidechain: on a track's or a bus's chain a compressor or a gate may listen to another track or bus
+        const keyable = (f.kind === "compressor" || f.kind === "gate") && (entry.scope === "track" || entry.scope === "bus");
+        const keyField = keyable ? `<label title="Sidechain: the track or bus whose signal drives this effect, after its effects and before its fader">Sidechain <select data-p="key"><option value="">Own signal</option></select></label>` : "";
+        row.innerHTML = `<span class="fw-rtfx-name"></span>${fields}${keyField}<label><input type="checkbox" data-p="on"> On</label><button type="button" class="fw-ibtn" data-rtfx="up">Up</button><button type="button" class="fw-ibtn" data-rtfx="down">Down</button><button type="button" class="fw-ibtn" data-rtfx="remove">Remove</button><select data-preset="rt" aria-label="Preset for this effect"></select><button type="button" class="fw-ibtn" data-preset="rt-save">Save</button>`;
         fillPresets(row.querySelector<HTMLSelectElement>('[data-preset="rt"]'), rtKey(f));
         const name = row.querySelector<HTMLElement>(".fw-rtfx-name");
         if (name) name.textContent = f.kind === "processor" ? PROCESSOR_BY_ID.get(f.id)?.name ?? f.id : f.kind === "plugin" ? f.label : RTFX_LABEL[f.kind];
         // a plug-in's own name is the user's installed software, not interface text
         if (name && f.kind === "plugin") name.setAttribute("translate", "no");
+        const keySelect = row.querySelector<HTMLSelectElement>('select[data-p="key"]');
+        if (keySelect) {
+          const doc = engine.get("document");
+          const self = entry.scope === "bus" ? currentBus()?.id : find(doc)?.track.id;
+          // the tracks' and buses' own names are the user's words, not interface text
+          for (const [id, label] of [...doc.tracks.map((t) => [t.id, t.name] as const), ...(doc.buses ?? []).map((b) => [b.id, b.name] as const)]) {
+            if (id === self) continue;
+            const option = document.createElement("option");
+            option.value = id;
+            option.textContent = label;
+            option.setAttribute("translate", "no");
+            keySelect.append(option);
+          }
+        }
         for (const input of row.querySelectorAll<HTMLInputElement>("input[data-p], select[data-p]")) {
           const p = input.dataset.p;
           if (p === "on") input.checked = !f.bypass;
           else if (p?.startsWith("v:") && f.kind === "processor") input.value = String(f.values[p.slice(2)] ?? "");
           else if (p) input.value = String((f as unknown as Record<string, number>)[p] ?? "");
         }
+        // a key naming a removed track or bus is not heard: the effect listens to its own signal
+        if (keySelect && keySelect.selectedIndex < 0) keySelect.value = "";
         const up = row.querySelector<HTMLButtonElement>('[data-rtfx="up"]');
         const down = row.querySelector<HTMLButtonElement>('[data-rtfx="down"]');
         if (up) up.disabled = i === 0;
@@ -3090,6 +3109,10 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
     const index = Number(input.closest<HTMLElement>(".fw-rtfx-row")?.dataset.index);
     const p = input.dataset.p;
     if (!scope || !Number.isInteger(index) || !p) return;
+    if (p === "key") {
+      commitRtfx(scope, (fx) => fx.map((f, k) => (k !== index || (f.kind !== "compressor" && f.kind !== "gate") ? f : input.value ? { ...f, key: input.value } : (({ key: _key, ...rest }) => rest)(f))));
+      return;
+    }
     commitRtfx(scope, (fx) => fx.map((f, k) => (k !== index ? f : p === "on" ? { ...f, bypass: !input.checked } : p.startsWith("v:") && f.kind === "processor" ? { ...f, values: { ...f.values, [p.slice(2)]: Number(input.value) } } : { ...f, [p]: Number(input.value) })));
   });
   body.addEventListener("click", (e) => {

@@ -311,8 +311,17 @@ export function clipChain(
   };
 }
 
+/** A chain's sidechains: each live compressor or gate naming a key (a track's or a bus's id), by its place among the
+ *  stages flatStages builds (backend render.py keyed_stages). */
+export function keyedStages(fx: readonly TrackFx[] | undefined): [number, string][] {
+  return (fx ?? []).filter((f) => !f.bypass).flatMap((f, si): [number, string][] => ((f.kind === "compressor" || f.kind === "gate") && f.key ? [[si, f.key]] : []));
+}
+
 export function planClips(doc: SessionDoc, sources: Map<string, number>): ClipPlan {
   const soloed = doc.tracks.some((t) => t.solo && !t.inactive);
+  // sidechains as [bus id, stage, the id the key names], resolved once every bus has its id
+  const keyed: [number, number, string][] = [];
+  const refs = new Set([...doc.tracks.map((t) => t.fx), ...(doc.buses ?? []).map((b) => b.fx)].flatMap((fx) => keyedStages(fx).map(([, ref]) => ref)));
   const busIndex = new Map<string, number>();
   const mutedBuses = new Set<string>();
   const buses: WorkletBus[] = [];
@@ -327,6 +336,7 @@ export function planClips(doc: SessionDoc, sources: Map<string, number>): ClipPl
     const busStages = flatStages(bus.fx, processors, plugins);
     while (processorTracks.length < processors.length) processorTracks.push(null);
     buses.push({ id, gain: dbToGain(bus.gainDb), pan: bus.pan ?? 0, ...(busStages.length ? { stages: busStages } : {}) });
+    for (const [si, ref] of keyedStages(bus.fx)) keyed.push([id, si, ref]);
   }
   for (const [k, bus] of live.entries()) {
     const out = bus.out ? live.findIndex((b) => b.id === bus.out) : -1;
@@ -342,7 +352,9 @@ export function planClips(doc: SessionDoc, sources: Map<string, number>): ClipPl
   let skipped = 0;
   for (const track of doc.tracks) {
     const vca = track.vcaId !== undefined ? (doc.vcas ?? []).find((v) => v.id === track.vcaId) : undefined;
-    if (track.inactive || track.mute || vca?.mute || (soloed && !track.solo && !track.soloSafe) || (track.busId !== undefined && mutedBuses.has(track.busId))) continue;
+    const silent = !!(track.inactive || track.mute || vca?.mute || (soloed && !track.solo && !track.soloSafe) || (track.busId !== undefined && mutedBuses.has(track.busId)));
+    // a muted or soloed-away track a sidechain listens to still plays into its own bus, silent there, as the key
+    if (silent && (track.inactive || !refs.has(track.id))) continue;
     let bus = track.busId !== undefined ? busIndex.get(track.busId) ?? 0 : 0;
     const off = track.autoOff === true;
     let fxFlat = flatFx(track.fx);
@@ -352,7 +364,7 @@ export function planClips(doc: SessionDoc, sources: Map<string, number>): ClipPl
     // the track's static level (its fader and its VCA's), which the clips carry, or its own bus after the inserts
     let faderDb = (volumePoints ? 0 : track.gainDb) + (folded ? 0 : vca?.gainDb ?? 0);
     let busFaderDb = 0;
-    if ((track.fx ?? []).some((f) => !FILTERS.has(f.kind) && !f.bypass)) {
+    if ((track.fx ?? []).some((f) => !FILTERS.has(f.kind) && !f.bypass) || refs.has(track.id)) {
       // Every stage but the five filters runs on the track's sum, as in exports: a compressor or a gate must see the
       // sum, a reverb's or an echo's tail rings on past each clip's end, and a stage that delays its signal is read
       // ahead only on a bus (RX-16); its own bus (centre) carries the whole chain and the filters' automation.
@@ -367,7 +379,9 @@ export function planClips(doc: SessionDoc, sources: Map<string, number>): ClipPl
         meterGains[doc.tracks.indexOf(track)] = dbToGain(busFaderDb);
       }
       bus = buses.length + 1;
-      buses.push({ id: bus, gain: dbToGain(busFaderDb), pan: 0, stages: flatStages(track.fx, processors, plugins), ...(off ? {} : { fxAuto: flatStagesAuto(track.fx) }), ...(user ? { out: user } : {}) });
+      buses.push({ id: bus, gain: silent ? 0 : dbToGain(busFaderDb), pan: 0, stages: flatStages(track.fx, processors, plugins), ...(off ? {} : { fxAuto: flatStagesAuto(track.fx) }), ...(user ? { out: user } : {}) });
+      busIndex.set(`track:${track.id}`, bus);
+      for (const [si, ref] of keyedStages(track.fx)) if (ref !== track.id) keyed.push([bus, si, ref]);
       if (!user && doc.surroundFold && track.surround) busPlaces.push(bus, ...placeRecord(track.surround));
       // flatStages adds one spec per live processor, in the chain's order
       (track.fx ?? []).forEach((f, i) => {
@@ -410,13 +424,13 @@ export function planClips(doc: SessionDoc, sources: Map<string, number>): ClipPl
         fadeOut: clip.fadeOut ?? 0,
         fadeShape: fadeCode(clip),
         bus,
-        track: doc.tracks.indexOf(track) + 1,
+        track: silent ? 0 : doc.tracks.indexOf(track) + 1,
       });
       if (record) places.push(clips.length - 1, ...record);
       // PT-18, post-fader sends: the clip again, into the send's bus at the send level, with its own insert state and
       // envelopes, not metered as the track (track 0)
       const main = clips[clips.length - 1];
-      for (const send of track.sends ?? []) {
+      for (const send of silent ? [] : track.sends ?? []) {
         const sendBus = busIndex.get(send.busId);
         if (sendBus === undefined || mutedBuses.has(send.busId) || send.mute) continue;
         // S10: a pre-fader send takes the clip before the track's fader, volume lane and VCA (after trim, polarity and
@@ -428,8 +442,16 @@ export function planClips(doc: SessionDoc, sources: Map<string, number>): ClipPl
         const panned = typeof send.pan === "number";
         clips.push({ ...main, gain: baseGain * (lane?.length ? 1 : dbToGain(send.gainDb)), gainPoints: sendPoints(basePoints, lane), pan: panned ? (send.pan as number) : main.pan, panPoints: panned ? undefined : main.panPoints, bus: sendBus, track: 0 });
       }
-      end = Math.max(end, clip.start + clip.length);
+      if (!silent) end = Math.max(end, clip.start + clip.length);
     }
+  }
+  // a key naming a playing track's or bus's id listens to its bus; one naming a muted bus or a silenced track hears
+  // silence (0); one naming nothing in the session (a removed track) is left out, the stage hearing its own signal
+  const named = new Set([...doc.tracks.map((t) => t.id), ...(doc.buses ?? []).map((b) => b.id)]);
+  for (const [id, si, ref] of keyed) {
+    if (!named.has(ref)) continue;
+    const target = buses.find((b) => b.id === id);
+    if (target) target.keys = [...(target.keys ?? []), si, busIndex.get(ref) ?? busIndex.get(`track:${ref}`) ?? 0];
   }
   const masterLane = doc.masterAutomation?.length ? doc.masterAutomation.flatMap((p) => [p.time, p.value]) : undefined;
   return { clips, end, skipped, buses, masterDb: masterLane ? 0 : doc.masterGainDb ?? 0, ...(masterLane ? { masterPoints: masterLane } : {}), places, busPlaces, fold: !!doc.surroundFold && (places.length > 0 || busPlaces.length > 0), surroundFormat: LAYOUT_IDS[doc.spatialFormat ?? "5.1"] ?? 0, processors, processorTracks, panLaw: PAN_LAWS[doc.panLaw ?? ""] ?? 0, ...(plugins.length ? { plugins } : {}), ...(meterGains.length ? { meterGains } : {}) };

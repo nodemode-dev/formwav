@@ -98,6 +98,7 @@ frontend/
 
 ## Table of contents
 
+- [Sidechain routing (v2.37.0)](#sidechain)
 - [MIDI out, MIDI clock and sync, and MIDI learn (v2.36.0)](#midi-out)
 - [Track and note-editor words that had no translation (v2.36.0)](#track-words)
 - [Scale highlighting, the arpeggiator, and live sustain, mod wheel and pitch bend (v2.35.0)](#midi-expression)
@@ -198,6 +199,19 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## engine/document.ts, engine/catalogue.ts, audio/player.ts, audio/player-worklet.ts, ui/inspector-pane.ts, i18n/added/sidechain (25 files) · Sidechain routing (v2.37.0) {#sidechain}
+
+- refers-to: engine/document.ts :: `CompressorFx.key`, `GateFx.key`, `cleanFx` (`keyOf`); engine/catalogue.ts :: `set-track-fx`, `set-bus-fx`; audio/player.ts :: `keyedStages`, `planClips` (`keyed`, `refs`, `silent`, the keys resolved); audio/player-worklet.ts :: `WorkletBus.keys`, `fw_set_stage_key`; ui/inspector-pane.ts :: `renderFxList` (`keyable`, the Sidechain select), the change handler's `key`
+- kind: feature
+- logged: v2.37.0 · 2026-12-07 · issue #34
+
+Phase 3 of issue #34.
+
+- A compressor or gate on a track's or a bus's realtime effects has a Sidechain select: "Own signal", or any other track or bus, by name. The stage's gain then follows that track's or bus's signal, taken after its effects and before its fader. Choosing one is one undo step ("Changed the effects on [track]").
+- `planClips` plans it exactly as the export does (backend #sidechain-export): the key's track gets its own bus, and a muted or soloed-away key track still plays there, silent, so it still keys. The clips of such a track are metered as no track (track 0), and its sends are skipped. Each bus gets `keys`, flat [stage, key bus id]. The worklet passes these to the core after the routes (`fw_set_stage_key`), and native output's mix plan carries the same field.
+- The select's options are the user's own names (`translate="no"`). A key naming a removed track or bus shows as "Own signal", which is what plays. The label is "Sidechain" because the tables already translate "Key" as a musical key.
+- The clip's own effects and the master chain have no Sidechain select.
 
 ## ui/midi-ports.ts, ui/midi-out.ts, ui/midi-learn.ts, ui/midi-settings.ts (new), ui/midi-input.ts, ui/inspector-pane.ts, ui/prefs.ts, main.ts, engine/document.ts, engine/index.ts, engine/inspect.ts, engine/describe.ts, engine/catalogue.ts, audio/notes.ts, styles/form-family.css, i18n/added/midi-out (25 files) · MIDI out, MIDI clock and sync, and MIDI learn (v2.36.0) {#midi-out}
 

@@ -19,6 +19,7 @@ interface CoreExports {
   fw_set_master_db(player: number, db: number): void;
   fw_set_master_envelope?(player: number, id: number): void;
   fw_set_bus_out?(player: number, id: number, out: number): void;
+  fw_set_stage_key?(player: number, id: number, stage: number, key: number): void;
   fw_add_envelope(player: number, points: number, count: number, db: number): number;
   fw_free(ptr: number, bytes: number): void;
   fw_clear_buses(player: number): void;
@@ -97,6 +98,8 @@ export interface WorkletBus {
   stages?: number[];
   /** Its filters' automation, numbered by the stages above; points flat [time, value, ...]. */
   fxAuto?: { stage: number; param: number; points: number[] }[];
+  /** Sidechains, flat [stage, key bus id, ...]: the stage (a compressor or a gate) listens to the key bus (0 for silence). */
+  keys?: number[];
 }
 
 export type WorkletMessage =
@@ -322,6 +325,7 @@ class PlayerProcessor extends AudioWorkletProcessor {
           }
         }
         for (const b of msg.buses) if (b.out) core.fw_set_bus_out?.(this.player, b.id, b.out);
+        for (const b of msg.buses) for (let k = 0; k + 1 < (b.keys?.length ?? 0); k += 2) core.fw_set_stage_key?.(this.player, b.id, b.keys![k], b.keys![k + 1]);
         core.fw_set_pan_law(this.player, msg.panLaw ?? 0);
         core.fw_clear_master_fx(this.player);
         const mfx = msg.masterFx ?? [];
