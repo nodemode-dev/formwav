@@ -182,7 +182,7 @@ pub fn render_vst3(path: &Path, rate: u32, notes: &[Note], frames: usize) -> Res
 }
 
 /// Plays `notes` on the CLAP instrument at `path` (`file.clap#index` for a bundle's others) for `frames` frames.
-pub fn render(path: &Path, rate: u32, notes: &[Note], frames: usize) -> Result<[Vec<f32>; 2], String> {
+pub fn render(path: &Path, rate: u32, notes: &[Note], frames: usize, state: Option<&[u8]>) -> Result<[Vec<f32>; 2], String> {
     // every note's on and off, in time order (offs first at a shared frame, so a repeated key restarts cleanly)
     let mut timeline: Vec<(u64, u16, u8, u8)> = notes.iter().flat_map(|&(start, length, key, velocity)| [(start, CLAP_EVENT_NOTE_ON, key, velocity), (start + length, CLAP_EVENT_NOTE_OFF, key, 0)]).collect();
     timeline.sort_by_key(|e| (e.0, e.1 == CLAP_EVENT_NOTE_ON));
@@ -216,6 +216,18 @@ pub fn render(path: &Path, rate: u32, notes: &[Note], frames: usize) -> Result<[
         let plugin = ((*factory).create_plugin.ok_or("no create")?)(factory, &*host, (*desc).id);
         if plugin.is_null() || !((*plugin).init.ok_or("no init")?)(plugin) {
             return Err("the plugin would not initialise".into());
+        }
+        // the sound set in the instrument's own editor (its saved state), as the offline renders load it
+        if let Some(bytes) = state {
+            let ext = ((*plugin).get_extension.ok_or("no get_extension")?)(plugin, clap_sys::ext::state::CLAP_EXT_STATE.as_ptr()) as *const clap_sys::ext::state::clap_plugin_state;
+            if ext.is_null() {
+                return Err("the plugin keeps no state".into());
+            }
+            let mut reader = crate::params::StateReader { bytes, at: 0 };
+            let stream = clap_sys::stream::clap_istream { ctx: &mut reader as *mut crate::params::StateReader as *mut c_void, read: Some(crate::params::state_read) };
+            if !((*ext).load.ok_or("no state load")?)(plugin, &stream) {
+                return Err("the plugin refused the saved state".into());
+            }
         }
         if !((*plugin).activate.ok_or("no activate")?)(plugin, rate as f64, 1, BLOCK as u32) || !((*plugin).start_processing.ok_or("no start_processing")?)(plugin) {
             return Err("the plugin would not start".into());

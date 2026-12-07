@@ -66,6 +66,7 @@ backend/
 
 ## Table of contents
 
+- [Plug-in instruments: LV2 played, a CLAP instrument's sound kept, the scan whole (v2.37.0)](#plugin-instruments)
 - [Sidechains in exports (v2.37.0)](#sidechain-export)
 - [MIDI outputs through the engine (v2.36.0)](#midi-out-route)
 - [Note renders follow pitch bend and the mod wheel (v2.35.0)](#render-expression)
@@ -146,11 +147,22 @@ backend/
 
 ---
 
+## services/plugins.py, routers/midi.py · Plug-in instruments: LV2 played, a CLAP instrument's sound kept, the scan whole (v2.37.0) {#plugin-instruments}
+
+- refers-to: services/plugins.py :: `scan`, `_lv2_scan`, `instruments`, `play_instrument`; routers/midi.py :: `RenderRequest.plugin_state` (`pluginState`), `_render`, `render_notes`
+- kind: feature, fix
+- logged: v2.37.0 · 2026-12-06 · issue #34
+
+- `instruments()` now gives each instrument's format and whether its own editor opens here (CLAP, through `POST /api/plugins/edit` as for inserts), so the page names VST3 and LV2 instruments as what they are. It used to call every one CLAP.
+- An LV2 plugin counts as an instrument when it has no audio input, or when lilv classes it "Instrument Plugin" (synthv1 keeps an audio input it does not use).
+- `play_instrument` plays an LV2 instrument through `fwlv2 instrument` (native #instrument-hosts), with `QT_QPA_PLATFORM` defaulting to offscreen for synths whose DSP library loads Qt. CLAP and VST3 go through fwhost as before. A note render may carry `pluginState`, the base64 state a CLAP instrument's own editor left. It is written to a file and given to fwhost.
+- Fixed: `scan()` built its list in two steps, the CLAP and VST3 plugins first, then the LV2 ones added. A request answered in between got the list without LV2, and kept it. The list is now built whole, then kept.
+
 ## services/render.py, services/surround.py, tests/test_plan_parity.py, tests/player_plan.mjs · Sidechains in exports (v2.37.0) {#sidechain-export}
 
 - refers-to: services/render.py :: `keyed_stages`, `key_refs`, `plan` (`keys`, `keyed`, `silent`), `render`; services/surround.py :: `_bus`'s calls to `plan` and the core; tests/test_plan_parity.py :: `_cases` > "sidechains", `_export_plan` (`keys`); tests/player_plan.mjs :: the buses' `keys`
 - kind: feature
-- logged: v2.37.0 · 2026-12-07 · issue #34
+- logged: v2.37.0 · 2026-12-06 · issue #34
 
 - A compressor or gate on a track's or a bus's chain may carry `key`, the id of another track or a bus. `plan` collects each one as (the chain's bus core id, the stage's place among the chain's live stages, the key's core id) and hands the list to the core (native #sidechain), as the player does.
 - A track that a key names always gets its own bus, so its signal exists on its own. When it is muted or soloed away it still plays into that bus, at a gain of 0, so it still drives the keyed stage. Its sends are skipped and its clips do not lengthen the export.

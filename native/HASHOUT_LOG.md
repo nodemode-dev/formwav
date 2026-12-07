@@ -50,6 +50,7 @@ native/
 
 ## Table of contents
 
+- [Plug-in instruments: LV2 synths played, and a CLAP instrument's saved sound (v2.37.0)](#instrument-hosts)
 - [Sidechains: a compressor or gate listening to another bus (v2.37.0)](#sidechain)
 - [MIDI output with a sending thread, and the clock let in (v2.36.0)](#midi-out)
 - [Pitch bend and mod wheel in the core, live and rendered (v2.35.0)](#expression)
@@ -78,11 +79,23 @@ native/
 
 ---
 
+## Plug-in instruments: LV2 synths played, and a CLAP instrument's saved sound (v2.37.0) {#instrument-hosts}
+
+- refers-to: formwav-lv2/fwlv2.c :: `Worker`, `respond`, `schedule_work`, `worker_for`, `worker_after_run`, `features`, `provided`, `Event`, `event_order`, `instrument`, `run` (the worker around each run), `main`; formwav-host/src/instrument.rs :: `render` (`state`); main.rs :: the `instrument` command (its seventh argument)
+- kind: feature, fix
+- logged: v2.37.0 · 2026-12-06 · issue #34
+
+- `fwlv2 instrument <uri> <notes.txt> <out.wav> [rate] [seconds] [port=value ...]` plays notes on an LV2 instrument. The notes are `start length key velocity` lines in frames, the same file fwhost reads. Each note becomes a note-on and a note-off MIDI event (offs first at a shared frame), put into the plugin's first atom input in each 1024-frame block at its offset in the block. The first two audio outputs are written as a stereo float WAV (a mono synth goes to both channels). An audio input the synth has is fed silence. It runs for at least `seconds`, and at least to the last note-off.
+- The LV2 worker (`worker:schedule`) is now provided, and many synths need it (synthv1, setBfree). Offline there is no audio thread to keep free, so the work a plugin schedules is done at once inside its run. The responses wait in a 64 KiB queue and are handed back after that run, followed by `end_run`. `run` uses it too, so effects that need a worker can now be hosted.
+- Before: an LV2 instrument was listed for note tracks but went to fwhost, which cannot load LV2, so choosing one failed.
+- `fwhost instrument` takes an optional seventh argument, the file of a CLAP instrument's saved state ("-" for none). It is loaded after init and before activate, as `process` loads an effect's state. A plugin that keeps no state, or refuses the one given, fails with that reason.
+- Measured here: setBfree and synthv1 (synthv1 under Qt's offscreen platform, because its DSP library loads Qt) sound for the notes and are silent after them. A one-voice test instrument, built outside the repository from fixtures/clap-knob, plays 12 dB quieter with its state set to a gain of 0.25 than without a state (-21.0 against -9.0 dB).
+
 ## Sidechains: a compressor or gate listening to another bus (v2.37.0) {#sidechain}
 
 - refers-to: formwav-dsp/src/fx.rs :: `Compressor::process_keyed`, `Gate::process_keyed`, `Stage::process_block_keyed`; render.rs :: `run_stages`, `run_order`, `Player` (`stage_keys`, `bus_keys`, `key_sig`, `keys_dirty`), `set_stage_key`, `order_buses`, `add_bus`, `clear_buses`, `prime`, `run_bus_chain`, `mix_buses`; wasm.rs :: `fw_set_stage_key`; native.rs :: `MixBus.keys`, `NativeOutput::set_mix`; python.rs :: `render` (`keys`)
 - kind: feature
-- logged: v2.37.0 · 2026-12-07 · issue #34
+- logged: v2.37.0 · 2026-12-06 · issue #34
 
 - `set_stage_key(bus id, stage, key bus id)` makes one stage of a bus's chain listen to another bus. Only the compressor and the gate use the key: their detector reads the key's level, and the gain they work out is applied to their own signal (`process_keyed`; `process` is now `process_keyed` with the signal as its own key, the same samples as before). Any other stage named as keyed runs as it did.
 - The key is the key bus after its chain and before its gain and pan, kept per block in `key_sig` for the buses that are keys.

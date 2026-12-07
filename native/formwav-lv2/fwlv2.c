@@ -6,18 +6,22 @@
  * a mono file is spread round-robin over the plugin's inputs, and with --block 1 the plugin runs a frame at a time as
  * lv2apply's does. Altered and extended for formwav: blocks of frames (1024 by default), a mono plugin run once per
  * channel of a wider file, a tail of silence after the file (for reverbs and delays), atom ports given empty
- * sequences, and the URID map, options and bounded block length many plugins require (lv2apply gives none); a plugin
+ * sequences, the URID map, options and bounded block length many plugins require (lv2apply gives none), a worker run
+ * in step for the synths that load in the background, and notes played on an instrument as MIDI events; a plugin
  * needing a feature or a port type not provided here is refused with the reason, never loaded half-supported.
  *
  *   fwlv2 list                                                        every LV2 plugin found, as JSON
  *   fwlv2 run <uri> <in.wav> <out.wav> [--block N] [--tail S] [port=value ...]   port: a symbol or an index
+ *   fwlv2 instrument <uri> <notes.txt> <out.wav> [rate] [seconds] [port=value ...]   notes: start length key velocity
  */
 #include <lilv/lilv.h>
 #include <lv2/atom/atom.h>
 #include <lv2/buf-size/buf-size.h>
 #include <lv2/core/lv2.h>
+#include <lv2/midi/midi.h>
 #include <lv2/options/options.h>
 #include <lv2/urid/urid.h>
+#include <lv2/worker/worker.h>
 #include <sndfile.h>
 
 #include <math.h>
@@ -53,8 +57,58 @@ static LV2_Feature f_map = {LV2_URID__map, &urid_map};
 static LV2_Feature f_unmap = {LV2_URID__unmap, &urid_unmap};
 static LV2_Feature f_options = {LV2_OPTIONS__options, options};
 static LV2_Feature f_bounded = {LV2_BUF_SIZE__boundedBlockLength, NULL};
-static const LV2_Feature *features[] = {&f_map, &f_unmap, &f_options, &f_bounded, NULL};
-static const char *provided[] = {LV2_URID__map, LV2_URID__unmap, LV2_OPTIONS__options, LV2_BUF_SIZE__boundedBlockLength, NULL};
+
+/* The worker, run in step: offline there is no audio thread to keep free, so work a plugin schedules is done at once
+   (as hosts do when exporting), and its responses are handed back after the run that scheduled it. `worker.inst` is
+   the instance about to run. */
+typedef struct {
+    LilvInstance *inst;
+    const LV2_Worker_Interface *iface;
+    uint8_t queue[65536];
+    uint32_t used;
+} Worker;
+static Worker worker;
+
+static LV2_Worker_Status respond(LV2_Worker_Respond_Handle handle, uint32_t size, const void *data) {
+    Worker *w = handle;
+    if (w->used + sizeof(uint32_t) + size > sizeof w->queue) return LV2_WORKER_ERR_NO_SPACE;
+    memcpy(w->queue + w->used, &size, sizeof(uint32_t));
+    memcpy(w->queue + w->used + sizeof(uint32_t), data, size);
+    w->used += (uint32_t)sizeof(uint32_t) + size;
+    return LV2_WORKER_SUCCESS;
+}
+
+static LV2_Worker_Status schedule_work(LV2_Worker_Schedule_Handle handle, uint32_t size, const void *data) {
+    Worker *w = handle;
+    if (!w->inst || !w->iface || !w->iface->work) return LV2_WORKER_ERR_UNKNOWN;
+    return w->iface->work(lilv_instance_get_handle(w->inst), respond, w, size, data);
+}
+
+/* `inst` runs next: its worker interface looked up, the queue empty. */
+static void worker_for(LilvInstance *inst) {
+    worker.inst = inst;
+    worker.iface = (const LV2_Worker_Interface *)lilv_instance_get_extension_data(inst, LV2_WORKER__interface);
+    worker.used = 0;
+}
+
+/* After a run: the responses to the work it scheduled, then the end of the run. */
+static void worker_after_run(void) {
+    if (!worker.inst || !worker.iface) return;
+    LV2_Handle h = lilv_instance_get_handle(worker.inst);
+    for (uint32_t at = 0; at + sizeof(uint32_t) <= worker.used;) {
+        uint32_t size;
+        memcpy(&size, worker.queue + at, sizeof(uint32_t));
+        if (worker.iface->work_response) worker.iface->work_response(h, size, worker.queue + at + sizeof(uint32_t));
+        at += (uint32_t)sizeof(uint32_t) + size;
+    }
+    worker.used = 0;
+    if (worker.iface->end_run) worker.iface->end_run(h);
+}
+
+static LV2_Worker_Schedule schedule = {&worker, schedule_work};
+static LV2_Feature f_schedule = {LV2_WORKER__schedule, &schedule};
+static const LV2_Feature *features[] = {&f_map, &f_unmap, &f_options, &f_bounded, &f_schedule, NULL};
+static const char *provided[] = {LV2_URID__map, LV2_URID__unmap, LV2_OPTIONS__options, LV2_BUF_SIZE__boundedBlockLength, LV2_WORKER__schedule, NULL};
 
 static void set_options(void) {
     LV2_URID atom_int = map_uri(NULL, LV2_ATOM__Int);
@@ -389,7 +443,9 @@ static int run(int argc, char **argv) {
                     seq->atom.size = ATOM_CAPACITY - sizeof(LV2_Atom);
                 }
             }
+            worker_for(I->inst);
             lilv_instance_run(I->inst, (uint32_t)frames);
+            worker_after_run();
             for (long f = 0; f < frames; ++f) {
                 if (instances > 1) outbuf[f * out_channels + k] = I->audio_out[0][f];
                 else
@@ -413,9 +469,190 @@ static int run(int argc, char **argv) {
     return 0;
 }
 
+/* ---- an instrument played from notes ---- */
+typedef struct {
+    long frame;
+    uint8_t msg[3];
+} Event;
+
+static int event_order(const void *a, const void *b) {
+    const Event *x = a, *y = b;
+    if (x->frame != y->frame) return x->frame < y->frame ? -1 : 1;
+    return (int)(x->msg[0] & 0xF0) - (int)(y->msg[0] & 0xF0); /* a note-off (0x80) before a note-on (0x90) at one frame */
+}
+
+/* Notes (`start length key velocity` lines, in frames) played on an LV2 instrument: its first atom input takes them
+   as MIDI events, its first two audio outputs (one spread to both) are written as a stereo float WAV of `seconds`
+   (at least to the last note-off). */
+static int instrument(int argc, char **argv) {
+    const char *uri = argv[2], *notes_path = argv[3], *out_path = argv[4];
+    int rate = argc > 5 ? atoi(argv[5]) : 48000;
+    double seconds = argc > 6 ? atof(argv[6]) : 0.0;
+    const int block = 1024;
+    if (rate < 8000 || rate > 384000) return fail("no usable sample rate", argc > 5 ? argv[5] : NULL);
+    LilvWorld *world = lilv_world_new();
+    lilv_world_load_all(world);
+    Uris u = uris_for(world);
+    LilvNode *uri_node = lilv_new_uri(world, uri);
+    const LilvPlugin *p = lilv_plugins_get_by_uri(lilv_world_get_all_plugins(world), uri_node);
+    lilv_node_free(uri_node);
+    if (!p) return fail("no LV2 plugin", uri);
+    char why[512];
+    const char *refused = refusal(p, &u, why, sizeof why);
+    if (refused) return fail("cannot host this plugin:", refused);
+    uint32_t n = lilv_plugin_get_num_ports(p);
+    Kind *kinds = calloc(n, sizeof(Kind));
+    float *values = calloc(n, sizeof(float));
+    lilv_plugin_get_port_ranges_float(p, NULL, NULL, values);
+    uint32_t n_out = 0;
+    int midi_port = -1;
+    for (uint32_t i = 0; i < n; ++i) {
+        kinds[i] = kind_of(p, lilv_plugin_get_port_by_index(p, i), &u);
+        if (isnan(values[i])) values[i] = 0.0f;
+        if (kinds[i] == AUDIO_OUT) ++n_out;
+        if (kinds[i] == ATOM_IN && midi_port < 0) midi_port = (int)i;
+    }
+    if (midi_port < 0) return fail("the plugin takes no MIDI (it has no atom input)", uri);
+    if (n_out == 0) return fail("the plugin has no audio output", uri);
+    for (int a = 7; a < argc; ++a) {
+        char *eq = strchr(argv[a], '=');
+        if (!eq) continue;
+        *eq = 0;
+        char *end;
+        long index = strtol(argv[a], &end, 10);
+        if (*end) {
+            LilvNode *sym = lilv_new_string(world, argv[a]);
+            const LilvPort *port = lilv_plugin_get_port_by_symbol(p, sym);
+            lilv_node_free(sym);
+            index = port ? (long)lilv_port_get_index(p, port) : -1;
+        }
+        if (index < 0 || index >= (long)n || kinds[index] != CONTROL_IN) return fail("no control input named", argv[a]);
+        values[index] = (float)atof(eq + 1);
+    }
+
+    FILE *nf = fopen(notes_path, "r");
+    if (!nf) return fail("cannot read", notes_path);
+    size_t cap = 256, count = 0;
+    Event *events = malloc(cap * sizeof(Event));
+    long start, length, last = 0;
+    int key, velocity;
+    while (fscanf(nf, "%ld %ld %d %d", &start, &length, &key, &velocity) == 4) {
+        if (start < 0 || length < 1 || key < 0 || key > 127) continue;
+        if (velocity < 1) velocity = 1;
+        if (velocity > 127) velocity = 127;
+        if (count + 2 > cap) {
+            cap *= 2;
+            events = realloc(events, cap * sizeof(Event));
+        }
+        events[count++] = (Event){start, {0x90, (uint8_t)key, (uint8_t)velocity}};
+        events[count++] = (Event){start + length, {0x80, (uint8_t)key, 0}};
+        if (start + length > last) last = start + length;
+    }
+    fclose(nf);
+    qsort(events, count, sizeof(Event), event_order);
+    long total = (long)llround(seconds * rate);
+    if (total < last) total = last;
+    if (total < 1) total = 1;
+
+    max_block = block;
+    min_block = 1;
+    set_options();
+    LV2_URID atom_sequence = map_uri(NULL, LV2_ATOM__Sequence), atom_chunk = map_uri(NULL, LV2_ATOM__Chunk);
+    LV2_URID midi_event = map_uri(NULL, LV2_MIDI__MidiEvent);
+    LilvInstance *inst = lilv_plugin_instantiate(p, rate, features);
+    if (!inst) return fail("the plugin would not instantiate", uri);
+    float *controls = calloc(n, sizeof(float));
+    memcpy(controls, values, n * sizeof(float));
+    float **outs = calloc(n_out, sizeof(float *));
+    uint8_t **atoms = calloc(n, sizeof(uint8_t *));
+    for (uint32_t i = 0, ao = 0; i < n; ++i) {
+        switch (kinds[i]) {
+            case CONTROL_IN:
+            case CONTROL_OUT:
+                lilv_instance_connect_port(inst, i, &controls[i]);
+                break;
+            case AUDIO_IN: /* an instrument with an audio input hears silence there */
+            case AUDIO_OUT:
+                if (kinds[i] == AUDIO_OUT) {
+                    outs[ao] = calloc(block, sizeof(float));
+                    lilv_instance_connect_port(inst, i, outs[ao++]);
+                } else {
+                    float *silence = calloc(block, sizeof(float));
+                    lilv_instance_connect_port(inst, i, silence);
+                }
+                break;
+            case ATOM_IN:
+            case ATOM_OUT:
+                atoms[i] = calloc(1, ATOM_CAPACITY);
+                lilv_instance_connect_port(inst, i, atoms[i]);
+                break;
+            default:
+                lilv_instance_connect_port(inst, i, NULL);
+        }
+    }
+    lilv_instance_activate(inst);
+    SF_INFO oinfo;
+    memset(&oinfo, 0, sizeof oinfo);
+    oinfo.samplerate = rate;
+    oinfo.channels = 2;
+    oinfo.format = SF_FORMAT_WAV | SF_FORMAT_FLOAT;
+    SNDFILE *out = sf_open(out_path, SFM_WRITE, &oinfo);
+    if (!out) return fail("cannot write", out_path);
+    float *outbuf = calloc((size_t)block * 2, sizeof(float));
+    size_t next = 0;
+    for (long pos = 0; pos < total; pos += block) {
+        long frames = total - pos < block ? total - pos : block;
+        for (uint32_t i = 0; i < n; ++i) {
+            if (!atoms[i]) continue;
+            LV2_Atom_Sequence *seq = (LV2_Atom_Sequence *)atoms[i];
+            if (kinds[i] == ATOM_IN) {
+                seq->atom.type = atom_sequence;
+                seq->atom.size = sizeof(LV2_Atom_Sequence_Body);
+                seq->body.unit = 0;
+                seq->body.pad = 0;
+            } else {
+                seq->atom.type = atom_chunk;
+                seq->atom.size = ATOM_CAPACITY - sizeof(LV2_Atom);
+            }
+        }
+        LV2_Atom_Sequence *seq = (LV2_Atom_Sequence *)atoms[midi_port];
+        while (next < count && events[next].frame < pos + frames) {
+            /* an event: its frame in the block, then a three-byte MIDI atom, padded to 8 bytes */
+            uint32_t room = ATOM_CAPACITY - sizeof(LV2_Atom) - seq->atom.size;
+            uint32_t need = (uint32_t)(sizeof(LV2_Atom_Event) + 8);
+            if (need > room) break; /* the rest wait for the next block */
+            LV2_Atom_Event *ev = (LV2_Atom_Event *)((uint8_t *)LV2_ATOM_BODY(&seq->atom) + seq->atom.size);
+            ev->time.frames = events[next].frame - pos;
+            ev->body.type = midi_event;
+            ev->body.size = 3;
+            memcpy(LV2_ATOM_BODY(&ev->body), events[next].msg, 3);
+            seq->atom.size += need;
+            ++next;
+        }
+        worker_for(inst);
+        lilv_instance_run(inst, (uint32_t)frames);
+        worker_after_run();
+        for (long f = 0; f < frames; ++f) {
+            outbuf[f * 2] = outs[0][f];
+            outbuf[f * 2 + 1] = outs[n_out > 1 ? 1 : 0][f];
+        }
+        if (sf_writef_float(out, outbuf, frames) != frames) {
+            sf_close(out);
+            return fail("cannot write", out_path);
+        }
+    }
+    lilv_instance_deactivate(inst);
+    lilv_instance_free(inst);
+    sf_close(out);
+    printf("{\"frames\": %ld, \"rate\": %d, \"channels\": 2, \"notes\": %zu}\n", total, rate, count / 2);
+    lilv_world_free(world);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc >= 2 && !strcmp(argv[1], "list")) return list();
     if (argc >= 5 && !strcmp(argv[1], "run")) return run(argc, argv);
-    fprintf(stderr, "usage: fwlv2 list | fwlv2 run <uri> <in.wav> <out.wav> [--block N] [--tail S] [port=value ...]\n");
+    if (argc >= 5 && !strcmp(argv[1], "instrument")) return instrument(argc, argv);
+    fprintf(stderr, "usage: fwlv2 list | fwlv2 run <uri> <in.wav> <out.wav> [--block N] [--tail S] [port=value ...] | fwlv2 instrument <uri> <notes.txt> <out.wav> [rate] [seconds] [port=value ...]\n");
     return 2;
 }
