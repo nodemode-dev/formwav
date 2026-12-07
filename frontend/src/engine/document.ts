@@ -438,6 +438,54 @@ export interface SamplerZone {
   gainDb?: number;
   /** the sample's own name, as shown (a SoundFont's sample, an SFZ's or a dropped file's name) */
   name?: string;
+  /** v2.39.0, read from a SoundFont or an SFZ: the frame a note starts from; the zone's own volume envelope in
+   *  seconds (attack present for one; release alone takes the sampler's attack); a low-pass in Hz with its resonance in
+   *  dB and the cents it falls at velocity 0; how far the level follows velocity (0 to 1); cents per key; a random
+   *  range and a round robin among layers; a choke (a note on `group` ends voices whose `offBy` is that group) */
+  offset?: number;
+  attack?: number;
+  hold?: number;
+  decay?: number;
+  sustain?: number;
+  release?: number;
+  cutoff?: number;
+  resonance?: number;
+  velCutoff?: number;
+  velTrack?: number;
+  keyTrack?: number;
+  randLo?: number;
+  randHi?: number;
+  seqLength?: number;
+  seqPosition?: number;
+  group?: number;
+  offBy?: number;
+}
+
+/** v2.39.0: a zone's optional sound fields, each with its range and the value it has when absent. */
+const ZONE_EXTRAS: [keyof SamplerZone, number, number, number][] = [
+  ["offset", 0, 1e9, 0],
+  ["attack", 0, 100, -1],
+  ["hold", 0, 100, 0],
+  ["decay", 0, 100, 0],
+  ["sustain", 0, 1, 1],
+  ["release", 0, 100, -1],
+  ["cutoff", 0, 100000, 0],
+  ["resonance", 0, 40, 0],
+  ["velCutoff", -12000, 12000, 0],
+  ["velTrack", 0, 1, 1],
+  ["keyTrack", -1200, 1200, 100],
+  ["randLo", 0, 1, 0],
+  ["randHi", 0, 1, 1],
+  ["seqLength", 1, 128, 1],
+  ["seqPosition", 1, 128, 1],
+  ["group", 0, 1e9, 0],
+  ["offBy", 0, 1e9, 0],
+];
+
+/** The core's values for a zone, in its `multisample::FIELDS` order (the engine's `Zone.values` is the same list). */
+export function zoneValues(z: SamplerZone): number[] {
+  const x = (k: keyof SamplerZone, d: number) => (typeof z[k] === "number" && Number.isFinite(z[k]) ? (z[k] as number) : d);
+  return [z.root, x("tune", 0), z.lo, z.hi, z.velLo, z.velHi, x("loopStart", 0), x("loopEnd", 0), x("loopMode", 0), 10 ** (x("gainDb", 0) / 20), ...ZONE_EXTRAS.map(([k, , , d]) => x(k, d))];
 }
 
 /** A sampler's zones kept within their ranges: whole keys and velocities with the low end first, tuning within an
@@ -456,7 +504,12 @@ export function cleanZones(given: unknown): SamplerZone[] {
     const tune = Number.isFinite(Number(r.tune)) ? Math.max(-1200, Math.min(1200, Number(r.tune))) : 0;
     const gainDb = Number.isFinite(Number(r.gainDb)) ? Math.max(-96, Math.min(24, Number(r.gainDb))) : 0;
     const name = typeof r.name === "string" && r.name.trim() ? { name: r.name.trim().slice(0, 80) } : {};
-    return [{ media: r.media, root: int(r.root, 0, 127, 60), lo, hi, velLo, velHi, ...(tune ? { tune } : {}), ...(mode && loopEnd > loopStart ? { loopStart, loopEnd, loopMode: mode } : {}), ...(gainDb ? { gainDb } : {}), ...name }];
+    const extras: Partial<SamplerZone> = {};
+    for (const [k, lo2, hi2, d] of ZONE_EXTRAS) {
+      const v = Number(r[k]);
+      if (r[k] !== undefined && Number.isFinite(v) && v !== d) (extras as Record<string, number>)[k] = Math.max(lo2, Math.min(hi2, v));
+    }
+    return [{ media: r.media, root: int(r.root, 0, 127, 60), lo, hi, velLo, velHi, ...(tune ? { tune } : {}), ...(mode && loopEnd > loopStart ? { loopStart, loopEnd, loopMode: mode } : {}), ...(gainDb ? { gainDb } : {}), ...name, ...extras }];
   });
 }
 

@@ -1,5 +1,5 @@
 import type { Engine, SessionDoc } from "../engine";
-import { cleanSynth, DEFAULT_SYNTH, fadeCode, type Bus, type Instrument, type SynthPatch, type Track, type TrackFx } from "../engine/document";
+import { cleanSynth, DEFAULT_SYNTH, fadeCode, zoneValues, type Bus, type Instrument, type SamplerZone, type SynthPatch, type Track, type TrackFx } from "../engine/document";
 import { INSTRUMENT_CODES, instrumentValues, isInstrumentKind, type InstrumentKind } from "../engine/instruments";
 import { processorSpec } from "../engine/processors";
 import type { WorkletBus, WorkletClip, WorkletMessage, WorkletReply } from "./player-worklet";
@@ -729,10 +729,41 @@ export class Player {
    *  plays the session's synth. */
   useLiveInstrument(inst: Instrument | undefined): void {
     this.liveWanted = inst && isInstrumentKind(inst.kind) ? (inst as { kind: InstrumentKind; values?: Record<string, number> }) : undefined;
+    this.liveSampler = inst?.kind === "sampler" && (inst.zones?.length || inst.media) ? inst : undefined;
     if (this.node) this.sendLive(this.node);
   }
 
+  private liveSampler: Extract<Instrument, { kind: "sampler" }> | undefined;
+
+  /** v2.39.0: a Sampler track played live: its zones (or its one sample, with the attack and release its clips render
+   *  with) over the media loaded into the player, so a keyboard sounds as the clip will. */
+  private async sendSampler(node: AudioWorkletNode, s: Extract<Instrument, { kind: "sampler" }>): Promise<void> {
+    const zoned = !!s.zones?.length;
+    const zones: SamplerZone[] = zoned ? (s.zones ?? []) : [{ media: s.media, root: s.root, lo: 0, hi: 127, velLo: 0, velHi: 127 }];
+    const [attack, release] = zoned ? [s.attack ?? 0.002, s.release ?? 0.3] : [0.002, 0.1];
+    const key = JSON.stringify(["sampler", zones, attack, release]);
+    if (key === this.liveSent) return;
+    this.liveSent = key;
+    if ((node as unknown) instanceof NativeNode) return;
+    const ids = [...new Set(zones.map((z) => z.media))].filter(Boolean);
+    try {
+      await Promise.all(ids.map((id) => loadInto(node, this.sources, id, this.nextId)));
+    } catch {
+      return;
+    }
+    if (this.liveSent !== key || this.node !== node) return;
+    const out = zones.flatMap((z) => {
+      const source = this.sources.get(z.media);
+      return source === undefined ? [] : [{ source, values: zoneValues(z) }];
+    });
+    send(node, { type: "live-sampler", zones: out, attack, release });
+  }
+
   private sendLive(node: AudioWorkletNode): void {
+    if (this.liveSampler) {
+      void this.sendSampler(node, this.liveSampler);
+      return;
+    }
     const inst = this.liveWanted;
     if (!inst) {
       if (this.liveSent) {
@@ -763,6 +794,7 @@ export class Player {
   async setLivePatch(patch: SynthPatch): Promise<void> {
     const node = await this.ensure();
     this.liveWanted = undefined;
+    this.liveSampler = undefined;
     this.liveSent = "";
     this.sendPatch(node, patch);
   }
