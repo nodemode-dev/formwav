@@ -66,6 +66,7 @@ backend/
 
 ## Table of contents
 
+- [SoundFonts, SFZ, a sampler of many zones, FM and wavetable (v2.38.0)](#soundfont-zones)
 - [Plug-in instruments: LV2 played, a CLAP instrument's sound kept, the scan whole (v2.37.0)](#plugin-instruments)
 - [Sidechains in exports (v2.37.0)](#sidechain-export)
 - [MIDI outputs through the engine (v2.36.0)](#midi-out-route)
@@ -146,6 +147,21 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## services/soundfont.py, routers/midi.py · SoundFonts, SFZ, a sampler of many zones, FM and wavetable (v2.38.0) {#soundfont-zones}
+
+- refers-to: services/soundfont.py :: `SoundFontError`, `_records`, `_zones`, `presets`, `load_sf2`, `_wav`, `_sfz_sections`, `_sfz_regions`, `sfz_samples`, `load_sfz`; routers/midi.py :: `Zone`, `Sampler` (`zones`, `attack`, `release`), `RenderRequest` (`pluginState`), `SfzText`, `_render` (the zones branch), `load_soundfont`, `sfz_samples`, `load_sfz`
+- kind: feature, fix
+- logged: v2.38.0 · 2026-12-06 · issue #34
+
+- A sampler instrument may now carry `zones`: each is a media id, a root key, tune in cents, a key range, a velocity range, a loop (start, end, mode) and a gain in dB, with an optional name. When zones are given, `media` and `root` are not used. Each media is loaded to mono once per render, however many zones share it, then `core.render_multisampled` plays them.
+- `POST /api/midi/soundfont?preset=` takes the raw bytes of an .sf2 (its name in `x-filename`) and returns the chosen preset's zones, the file's presets sorted by bank and program, a release, and how many zones were skipped. Each sample a zone uses is imported once, as a 16-bit mono WAV, through `media.import_wav`. Preset and instrument zones are both read: key and velocity ranges intersect, tuning adds (coarse, fine, the sample's own correction), the root is the zone's override or the sample's. ROM samples and the right half of a stereo pair are skipped, so a stereo piano plays from its left samples.
+- Attenuation is taken at 0.4 of its centibels, as FluidSynth and most players do; at full value every SoundFont plays far too quiet.
+- The release is the median of the zones' volume-envelope release times (timecents), clamped to 0.01 to 20 s.
+- `POST /api/midi/sfz/samples {text}` lists the sample paths an SFZ names, so the page can ask for those files; `POST /api/midi/sfz {text, name, media}` maps them to media ids (by path, then by file name) and returns zones. `<control>` default_path, `<global>`, `<master>`, `<group>` and `<region>` headers inherit in order; key, lokey, hikey, pitch_keycenter, lovel, hivel, tune, transpose, volume, loop_mode, loop_start, loop_end and ampeg_release are read. Note names (c4, f#3) are accepted. An SFZ's loop_end is the loop's last sample; the zone's is the sample after it.
+- The `fm` and `wavetable` kinds are accepted for a built-in instrument.
+- Fix: the request models used aliases, which FastAPI warned about on start. The fields are now named as the page sends them (`pluginState`, `velLo`, `loopStart`, `gainDb`), with no alias.
+- Measured with TimGM6mb.sf2: 136 presets; Piano 1 gives 33 zones, Strings 18 with loops. An SFZ of two regions gives two zones, layered by velocity and looped.
 
 ## services/plugins.py, routers/midi.py · Plug-in instruments: LV2 played, a CLAP instrument's sound kept, the scan whole (v2.37.0) {#plugin-instruments}
 

@@ -27,8 +27,9 @@ def _samples(media_id: str) -> np.ndarray:
 
 def test_the_interface_and_the_core_list_the_same_parameters_in_the_same_order():
     core = media._require_core()
-    got = _calls([{"module": "engine/instruments.ts", "fn": "instrumentParams", "args": [k]} for k in ("subtractive", "drums")])
-    for kind, ui in zip(("subtractive", "drums"), got):
+    kinds = ("subtractive", "drums", "fm", "wavetable")
+    got = _calls([{"module": "engine/instruments.ts", "fn": "instrumentParams", "args": [k]} for k in kinds])
+    for kind, ui in zip(kinds, got):
         native = json.loads(core.instrument_params(kind))
         assert [p["id"] for p in ui] == [p["id"] for p in native], kind
         for a, b in zip(ui, native):

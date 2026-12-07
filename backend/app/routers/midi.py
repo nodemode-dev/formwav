@@ -35,11 +35,33 @@ class Patch(BaseModel):
     resonance: float = Field(0.707, ge=0.3, le=24)
 
 
-class Sampler(BaseModel):
-    """PT-15: a session media played as the instrument, re-pitched from its root note."""
+class Zone(BaseModel):
+    """v2.38.0: one sample of the multi-sample sampler and the keys and velocities it plays for, re-pitched from its
+    root (and a tuning in cents), looped between `loopStart` and `loopEnd` (samples of the media) when `loopMode` is 1
+    (to the end of the sound) or 3 (while the key is held)."""
 
     media: str
     root: int = Field(60, ge=0, le=127)
+    tune: float = Field(0.0, ge=-1200, le=1200)
+    lo: int = Field(0, ge=0, le=127)
+    hi: int = Field(127, ge=0, le=127)
+    velLo: int = Field(1, ge=0, le=127)
+    velHi: int = Field(127, ge=0, le=127)
+    loopStart: int = Field(0, ge=0)
+    loopEnd: int = Field(0, ge=0)
+    loopMode: int = Field(0, ge=0, le=3)
+    gainDb: float = Field(0.0, ge=-96, le=24)
+
+
+class Sampler(BaseModel):
+    """PT-15: a session media played as the instrument, re-pitched from its root note; v2.38.0: or zones of several
+    samples (key zones, velocity layers, loops), with an attack and release, as a SoundFont or an SFZ loads."""
+
+    media: str = ""
+    root: int = Field(60, ge=0, le=127)
+    zones: list[Zone] = Field(default_factory=list, max_length=2048)
+    attack: float = Field(0.002, ge=0, le=10)
+    release: float = Field(0.3, ge=0, le=20)
 
 
 class CoreInstrument(BaseModel):
@@ -58,7 +80,7 @@ class RenderRequest(BaseModel):
     # PT-15, S17: a CLAP or VST3 instrument from the plugin folder (plugin:<format>:<path>, as /api/midi/instruments lists them)
     plugin: str | None = None
     # the CLAP instrument's saved state (base64), the sound set in its own editor
-    plugin_state: str | None = Field(None, alias="pluginState", max_length=16_000_000)
+    pluginState: str | None = Field(None, max_length=16_000_000)
     # S7: the rendering lasts at least this long (seconds), silent after its notes; with no notes, an empty note clip
     length: float = Field(0.0, ge=0, le=3600)
     instrument: CoreInstrument | None = None
@@ -216,6 +238,49 @@ def midi_test_out() -> list:
     return midi_live.test_sent()
 
 
+@router.post("/soundfont")
+async def load_soundfont(request: Request, preset: int | None = None) -> dict:
+    """v2.38.0: an SF2 file (the body) as the sampler's zones: its presets listed, and preset `preset` (its index in the
+    file; the first by bank and program when absent) resolved, each sample it plays imported as media."""
+    from urllib.parse import unquote
+
+    from ..services import soundfont
+
+    data = await request.body()
+    label = unquote(request.headers.get("x-filename", "SoundFont.sf2")).rsplit("/", 1)[-1].rsplit(".", 1)[0][:80] or "SoundFont"
+    try:
+        return soundfont.load_sf2(data, preset, label)
+    except soundfont.SoundFontError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+    except media.MediaError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
+
+class SfzText(BaseModel):
+    text: str = Field(max_length=4_000_000)
+    name: str = Field("SFZ", max_length=120)
+    media: dict[str, str] = Field(default_factory=dict)
+
+
+@router.post("/sfz/samples")
+def sfz_samples(body: SfzText) -> dict:
+    """v2.38.0: the sample paths an SFZ names, for the page to import before it loads the SFZ."""
+    from ..services import soundfont
+
+    return {"samples": soundfont.sfz_samples(body.text)}
+
+
+@router.post("/sfz")
+def load_sfz(body: SfzText) -> dict:
+    """v2.38.0: an SFZ's regions as the sampler's zones, its samples the media ids given by path."""
+    from ..services import soundfont
+
+    try:
+        return soundfont.load_sfz(body.text, body.media, body.name)
+    except soundfont.SoundFontError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
+
 @router.get("/instruments")
 def list_instruments() -> list[dict]:
     """PT-15, S17: the CLAP and VST3 instruments in the plugin folder, for a note track's Instrument choice."""
@@ -256,9 +321,29 @@ def _render(notes: list[dict], rate: int, patch: Patch, name: str, sampler: Samp
             raise HTTPException(status_code=422, detail=str(err)) from err
     core = media._require_core()
     if instrument is not None:
-        if instrument.kind not in ("subtractive", "drums"):
-            raise HTTPException(status_code=422, detail=f"no instrument named {instrument.kind} (subtractive or drums)")
+        if instrument.kind not in ("subtractive", "drums", "fm", "wavetable"):
+            raise HTTPException(status_code=422, detail=f"no instrument named {instrument.kind} (subtractive, drums, fm or wavetable)")
         raw = core.render_instrument(frames, rate, instrument.kind, [float(v) for v in instrument.values], **expression)
+        out = _padded(np.frombuffer(raw, dtype="<f4").copy(), rate, length)
+        return media.import_wav(f"{name}.wav", _wav_bytes([out, out], rate))
+    if sampler is not None and sampler.zones:
+        # v2.38.0: every zone's media mixed to mono once (zones often share a sample), then all of them in the core
+        from ..services import tools
+
+        loaded: dict[str, tuple[bytes, int]] = {}
+        zones = []
+        for z in sampler.zones:
+            if z.media not in loaded:
+                try:
+                    view, sample_rate = tools._wav_view(z.media)
+                except (KeyError, FileNotFoundError) as err:
+                    raise HTTPException(status_code=404, detail="a sampler zone's media is not in the session") from err
+                except (OSError, ValueError, media.MediaError) as err:
+                    raise HTTPException(status_code=422, detail=f"a sampler zone's media cannot be read: {err}") from err
+                loaded[z.media] = (np.asarray(view, dtype=np.float32).mean(axis=1).astype("<f4").tobytes(), int(sample_rate))
+            data, sample_rate = loaded[z.media]
+            zones.append((data, sample_rate, z.root, float(z.tune), min(z.lo, z.hi), max(z.lo, z.hi), min(z.velLo, z.velHi), max(z.velLo, z.velHi), z.loopStart, z.loopEnd, z.loopMode, float(10 ** (z.gainDb / 20))))
+        raw = core.render_multisampled(frames, rate, zones, sampler.attack, sampler.release, **expression)
         out = _padded(np.frombuffer(raw, dtype="<f4").copy(), rate, length)
         return media.import_wav(f"{name}.wav", _wav_bytes([out, out], rate))
     if sampler is not None:
@@ -351,13 +436,13 @@ def vocal_to_notes(media_id: str, start: float = 0.0, length: float | None = Non
 def render_notes(body: RenderRequest) -> dict:
     """Edited notes rendered again by the built-in instrument, as new media (S7: at least `length` seconds long, and
     silence of that length for no notes)."""
-    return _render([n.model_dump() for n in body.notes], body.rate, body.patch, body.name, body.sampler, body.plugin, body.length, body.instrument, body.bend, body.modulation, body.plugin_state)
+    return _render([n.model_dump() for n in body.notes], body.rate, body.patch, body.name, body.sampler, body.plugin, body.length, body.instrument, body.bend, body.modulation, body.pluginState)
 
 
 @router.get("/instrument-params")
 def instrument_params(kind: str) -> list[dict]:
-    """S14: the core's parameters for the subtractive (`subtractive`) or drum (`drums`) synth, in the order it takes
-    their values."""
+    """S14: the core's parameters for the subtractive (`subtractive`), drum (`drums`), FM (`fm`) or wavetable
+    (`wavetable`) synth, in the order it takes their values."""
     import json
 
     try:
