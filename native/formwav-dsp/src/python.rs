@@ -452,6 +452,48 @@ impl PyMidiInput {
     }
 }
 
+/// P2: a MIDI output device written by the engine (crate::midi::MidiSender): MidiOutput(name) opens it, send() takes
+/// (delay in milliseconds, bytes) pairs sent when due, clear() drops what still waits, close() lets it go;
+/// MidiOutput.outputs() lists devices.
+#[cfg(feature = "native")]
+#[pyclass(name = "MidiOutput")]
+struct PyMidiOutput {
+    inner: Option<crate::midi::MidiSender>,
+}
+
+#[cfg(feature = "native")]
+#[pymethods]
+impl PyMidiOutput {
+    #[new]
+    fn new(name: &str) -> PyResult<Self> {
+        crate::midi::MidiSender::open(name).map(|s| PyMidiOutput { inner: Some(s) }).map_err(pyo3::exceptions::PyRuntimeError::new_err)
+    }
+
+    fn send(&self, messages: Vec<(f64, Vec<u8>)>) {
+        if let Some(s) = self.inner.as_ref() {
+            for (delay, bytes) in messages {
+                let ms = if delay.is_finite() { delay.clamp(0.0, 10_000.0) } else { 0.0 };
+                s.send(std::time::Duration::from_micros((ms * 1000.0) as u64), bytes);
+            }
+        }
+    }
+
+    fn clear(&self) {
+        if let Some(s) = self.inner.as_ref() {
+            s.clear();
+        }
+    }
+
+    fn close(&mut self) {
+        self.inner = None;
+    }
+
+    #[staticmethod]
+    fn outputs() -> PyResult<Vec<String>> {
+        crate::midi::outputs().map_err(pyo3::exceptions::PyRuntimeError::new_err)
+    }
+}
+
 #[pyfunction]
 fn processors() -> String {
     crate::fx::processors_json()
@@ -569,6 +611,8 @@ fn formwav_dsp(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(native_input_devices, m)?)?;
     #[cfg(feature = "native")]
     m.add_class::<PyMidiInput>()?;
+    #[cfg(feature = "native")]
+    m.add_class::<PyMidiOutput>()?;
     m.add_function(wrap_pyfunction!(probe, m)?)?;
     m.add_function(wrap_pyfunction!(render_notes, m)?)?;
     m.add_function(wrap_pyfunction!(render_sampled, m)?)?;

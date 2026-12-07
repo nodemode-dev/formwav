@@ -50,6 +50,7 @@ native/
 
 ## Table of contents
 
+- [MIDI output with a sending thread, and the clock let in (v2.36.0)](#midi-out)
 - [Pitch bend and mod wheel in the core, live and rendered (v2.35.0)](#expression)
 - [A CLAP plug-in without state renders (v2.26.3)](#host-stateless-2-26-3)
 - [formwav-dsp/Cargo.toml](#cargo-toml)
@@ -75,6 +76,17 @@ native/
 - [Plug-in host and helper fixes (v2.26.2)](#host-fixes-2-26-2)
 
 ---
+
+## MIDI output with a sending thread, and the clock let in (v2.36.0) {#midi-out}
+
+- refers-to: formwav-dsp/src/midi.rs :: `outputs`, `Out`, `Due`, `MidiSender` (`open`, `send`, `clear`, `drop`), `MidiListener::open` (the ignore setting), tests > `due_messages_leave_in_time_order_and_a_clear_drops_them`; python.rs :: `PyMidiOutput` (`new`, `send`, `clear`, `close`, `outputs`), the module's registration
+- kind: feature
+- logged: v2.36.0 · 2026-12-07 · issue #34
+
+- `MidiSender` opens a MIDI output on a thread of its own, as the listener does, because midir's connections are not Send on every platform. `send` passes a message and the instant it is due. The thread keeps them in `Due`, a min-heap ordered by instant, then by a sequence number so messages due at the same instant keep the order they were sent in. It sleeps until the next one is due, or until a new message or a clear arrives (`recv_timeout`). `clear` drops what is waiting (a stop or a seek). Dropping the sender ends the thread, which closes the connection.
+- Python: `MidiOutput(name)`, `send([(delay ms, bytes)])` with delays held to 0 to 10 s, `clear()`, `close()`, and `MidiOutput.outputs()`. It is registered only with the `native` feature, as `MidiInput` is.
+- The input now ignores only system exclusive and active sensing (`Ignore::SysexAndActiveSense`, was `Ignore::All`), so the clock (F8), start, continue, stop and song position reach the page, which follows them. The page drops them unless that input is the one chosen to follow.
+- Not reached here: this machine has no ALSA sequencer, so `MidiOutput.outputs()` raises "MIDI support could not be initialized"; the sender's timing is held by the `Due` test, and the engine's route by its test output (backend #midi-out-route).
 
 ## Pitch bend and mod wheel in the core, live and rendered (v2.35.0) {#expression}
 
