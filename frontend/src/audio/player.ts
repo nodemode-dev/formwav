@@ -1,5 +1,5 @@
 import type { Engine, SessionDoc } from "../engine";
-import { cleanSynth, DEFAULT_SYNTH, fadeCode, type Bus, type Instrument, type SynthPatch, type Track, type TrackFx } from "../engine/document";
+import { cleanSynth, DEFAULT_SYNTH, fadeCode, zoneValues, type Bus, type Instrument, type SamplerZone, type SynthPatch, type Track, type TrackFx } from "../engine/document";
 import { INSTRUMENT_CODES, instrumentValues, isInstrumentKind, type InstrumentKind } from "../engine/instruments";
 import { processorSpec } from "../engine/processors";
 import type { WorkletBus, WorkletClip, WorkletMessage, WorkletReply } from "./player-worklet";
@@ -729,10 +729,109 @@ export class Player {
    *  plays the session's synth. */
   useLiveInstrument(inst: Instrument | undefined): void {
     this.liveWanted = inst && isInstrumentKind(inst.kind) ? (inst as { kind: InstrumentKind; values?: Record<string, number> }) : undefined;
+    this.liveSampler = inst?.kind === "sampler" && (inst.zones?.length || inst.media) ? inst : undefined;
+    this.livePlugin = inst?.kind === "plugin" ? { id: inst.id, state: inst.state } : undefined;
     if (this.node) this.sendLive(this.node);
   }
 
+  private livePlugin: { id: string; state?: string } | undefined;
+  private liveSocket: WebSocket | null = null;
+  private liveSocketReady: Promise<WebSocket | null> | null = null;
+
+  /** v2.39.0: the engine's own output for a plug-in instrument played live while the page plays in the browser (the
+   *  page cannot run a VST3, CLAP, LV2 or AU instrument); opened once and kept while one is played. */
+  private openLiveSocket(): Promise<WebSocket | null> {
+    if (this.liveSocketReady) return this.liveSocketReady;
+    const scheme = location.protocol === "https:" ? "wss" : "ws";
+    const ws = new WebSocket(`${scheme}://${location.host}/api/audio/live`);
+    this.liveSocket = ws;
+    ws.addEventListener("message", (e: MessageEvent) => {
+      try {
+        const reply = JSON.parse(String(e.data)) as { type?: string; message?: string };
+        if (reply.type === "error") window.dispatchEvent(new CustomEvent("fw-plugin-error", { detail: reply.message ?? "" }));
+      } catch {
+        /* not a reply */
+      }
+    });
+    this.liveSocketReady = new Promise((resolve) => {
+      ws.addEventListener("open", () => {
+        ws.send(JSON.stringify({ type: "open", rate: this.ctx?.sampleRate ?? 48000 }));
+        resolve(ws);
+      }, { once: true });
+      ws.addEventListener("error", () => resolve(null), { once: true });
+      ws.addEventListener("close", () => {
+        if (this.liveSocket === ws) {
+          this.liveSocket = null;
+          this.liveSocketReady = null;
+        }
+      }, { once: true });
+    });
+    return this.liveSocketReady;
+  }
+
+  private closeLiveSocket(): void {
+    const ws = this.liveSocket;
+    this.liveSocket = null;
+    this.liveSocketReady = null;
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "live-plugin-off" }));
+    ws?.close();
+  }
+
+  /** Where a live message goes: the engine's live socket while a plug-in instrument plays beside the browser's output,
+   *  else the player's node (the worklet, or the engine's native output, which forwards it). */
+  private sendLiveMessage(node: AudioWorkletNode, msg: WorkletMessage | { type: string; [key: string]: unknown }): void {
+    if (this.livePlugin && !((node as unknown) instanceof NativeNode)) {
+      const ws = this.liveSocket;
+      if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+      return;
+    }
+    send(node, msg as WorkletMessage);
+  }
+
+  private liveSampler: Extract<Instrument, { kind: "sampler" }> | undefined;
+
+  /** v2.39.0: a Sampler track played live: its zones (or its one sample, with the attack and release its clips render
+   *  with) over the media loaded into the player, so a keyboard sounds as the clip will. */
+  private async sendSampler(node: AudioWorkletNode, s: Extract<Instrument, { kind: "sampler" }>): Promise<void> {
+    const zoned = !!s.zones?.length;
+    const zones: SamplerZone[] = zoned ? (s.zones ?? []) : [{ media: s.media, root: s.root, lo: 0, hi: 127, velLo: 0, velHi: 127 }];
+    const [attack, release] = zoned ? [s.attack ?? 0.002, s.release ?? 0.3] : [0.002, 0.1];
+    const key = JSON.stringify(["sampler", zones, attack, release]);
+    if (key === this.liveSent) return;
+    this.liveSent = key;
+    if ((node as unknown) instanceof NativeNode) return;
+    const ids = [...new Set(zones.map((z) => z.media))].filter(Boolean);
+    try {
+      await Promise.all(ids.map((id) => loadInto(node, this.sources, id, this.nextId)));
+    } catch {
+      return;
+    }
+    if (this.liveSent !== key || this.node !== node) return;
+    const out = zones.flatMap((z) => {
+      const source = this.sources.get(z.media);
+      return source === undefined ? [] : [{ source, values: zoneValues(z) }];
+    });
+    send(node, { type: "live-sampler", zones: out, attack, release });
+  }
+
   private sendLive(node: AudioWorkletNode): void {
+    const plugin = this.livePlugin;
+    const native = (node as unknown) instanceof NativeNode;
+    if (plugin) {
+      const key = JSON.stringify(["plugin", plugin.id, plugin.state ?? "", native]);
+      if (key === this.liveSent) return;
+      this.liveSent = key;
+      const msg = { type: "live-plugin", id: plugin.id, ...(plugin.state ? { state: plugin.state } : {}) };
+      if (native) send(node, msg as unknown as WorkletMessage);
+      else void this.openLiveSocket().then((ws) => ws?.send(JSON.stringify(msg)));
+      return;
+    }
+    if (this.liveSocket) this.closeLiveSocket();
+    if (native && this.liveSent.startsWith('["plugin"')) send(node, { type: "live-plugin-off" } as unknown as WorkletMessage);
+    if (this.liveSampler) {
+      void this.sendSampler(node, this.liveSampler);
+      return;
+    }
     const inst = this.liveWanted;
     if (!inst) {
       if (this.liveSent) {
@@ -763,6 +862,12 @@ export class Player {
   async setLivePatch(patch: SynthPatch): Promise<void> {
     const node = await this.ensure();
     this.liveWanted = undefined;
+    this.liveSampler = undefined;
+    if (this.livePlugin) {
+      this.livePlugin = undefined;
+      if ((node as unknown) instanceof NativeNode) send(node, { type: "live-plugin-off" } as unknown as WorkletMessage);
+      else this.closeLiveSocket();
+    }
     this.liveSent = "";
     this.sendPatch(node, patch);
   }
@@ -1038,7 +1143,8 @@ export class Player {
     const node = await this.ensure();
     await this.ctx?.resume();
     this.sendLive(node);
-    send(node, { type: "live-note", pitch: Math.max(0, Math.min(127, Math.round(pitch))), velocity: Math.max(0, Math.min(127, Math.round(velocity))) });
+    if (this.livePlugin && !((node as unknown) instanceof NativeNode)) await this.openLiveSocket();
+    this.sendLiveMessage(node, { type: "live-note", pitch: Math.max(0, Math.min(127, Math.round(pitch))), velocity: Math.max(0, Math.min(127, Math.round(velocity))) });
   }
 
   /** AP-05: the audio core's memory in bytes (null before it runs), so a long file's bound can be measured. */
@@ -1050,17 +1156,17 @@ export class Player {
 
   /** Releases every live note (a panic, or the input going away). */
   liveAllOff(): void {
-    if (this.node) send(this.node, { type: "live-all-off" });
+    if (this.node) this.sendLiveMessage(this.node, { type: "live-all-off" });
   }
 
   /** P1: the live instrument's pitch bend in semitones (0 is none), as a keyboard's bend wheel sets it. */
   liveBend(semitones: number): void {
-    if (this.node && Number.isFinite(semitones)) send(this.node, { type: "live-bend", semitones });
+    if (this.node && Number.isFinite(semitones)) this.sendLiveMessage(this.node, { type: "live-bend", semitones });
   }
 
   /** P1: the live instrument's mod wheel, 0 to 1, heard as vibrato. */
   liveModulation(depth: number): void {
-    if (this.node && Number.isFinite(depth)) send(this.node, { type: "live-modulation", depth: Math.max(0, Math.min(1, depth)) });
+    if (this.node && Number.isFinite(depth)) this.sendLiveMessage(this.node, { type: "live-modulation", depth: Math.max(0, Math.min(1, depth)) });
   }
 
   async play(open = false): Promise<void> {

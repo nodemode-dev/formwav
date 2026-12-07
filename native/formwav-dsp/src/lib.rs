@@ -16,6 +16,8 @@ pub mod native;
 pub mod midi;
 #[cfg(feature = "native")]
 pub mod plugin;
+#[cfg(feature = "native")]
+pub mod helper;
 pub mod render;
 pub mod synth;
 pub mod wav;

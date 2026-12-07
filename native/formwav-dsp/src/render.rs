@@ -246,6 +246,8 @@ pub struct Player {
     windows: HashMap<u32, SourceWindow>,
     /// AU-37: the instrument played live (a MIDI input, the on-screen keys), made on its first note.
     live: Option<crate::instruments::Live>,
+    /// v2.39.0: the live sampler's zones while they arrive, one message each
+    live_zones: Vec<crate::multisample::Zone>,
     /// Its block's scratch, kept between calls so a warm player renders without allocating.
     live_scratch: Vec<f32>,
     /// P1: the live pitch bend (semitones) and mod wheel (0 to 1), kept across a change of live instrument.
@@ -652,13 +654,7 @@ impl Player {
                 // AU-37: the instrument played live, mono into both channels at unity as a note clip plays at pan 0,
                 // before the master chain so the master's effects and meters include it
                 let mut scratch = std::mem::take(&mut self.live_scratch);
-                scratch.clear();
-                scratch.resize(len, 0.0);
-                live.render(&mut scratch);
-                for j in 0..len {
-                    left[done + j] += scratch[j];
-                    right[done + j] += scratch[j];
-                }
+                live.render_stereo(&mut left[done..done + len], &mut right[done..done + len], &mut scratch);
                 self.live_scratch = scratch;
             }
             for s in self.master_fx.iter_mut() {
@@ -966,6 +962,57 @@ impl Player {
         }
     }
 
+    /// v2.39.0: a zone for the live sampler, kept until `set_live_sampler` takes them all.
+    pub fn stage_live_zone(&mut self, zone: crate::multisample::Zone) {
+        self.live_zones.push(zone);
+    }
+
+    /// v2.39.0: a zone for the live sampler over a loaded source, its channels mixed to mono; false when the source is
+    /// not held whole.
+    pub fn stage_live_zone_from_source(&mut self, source: u32, values: &[f32]) -> bool {
+        let Some(buf) = self.sources.get(&source).filter(|_| !self.windows.contains_key(&source)) else {
+            return false;
+        };
+        let n = buf.channels.len().max(1) as f32;
+        let mono: Vec<f32> = (0..buf.frames()).map(|i| buf.channels.iter().map(|c| c[i]).sum::<f32>() / n).collect();
+        let zone = crate::multisample::Zone::from_values(mono, buf.sample_rate, values);
+        self.live_zones.push(zone);
+        true
+    }
+
+    /// v2.39.0: the live instrument as a Sampler track's sample or zones, staged one by one with `stage_live_zone`.
+    pub fn set_live_sampler(&mut self, attack: f32, release: f32) {
+        let rate = self.rate.max(1.0) as u32;
+        let zones = std::sync::Arc::new(std::mem::take(&mut self.live_zones));
+        self.live = Some(crate::instruments::Live::Sampler(crate::multisample::Sampler::new(zones, rate, attack, release)));
+        self.reapply_live_expression();
+    }
+
+    /// v2.39.0: the live instrument as a plug-in instrument in its helper; the one it replaces is handed back (to be
+    /// dropped, its helper ended, outside the audio thread's lock).
+    #[cfg(feature = "native")]
+    pub fn set_live_plugin(&mut self, instrument: crate::helper::HelperInstrument) -> Option<crate::instruments::Live> {
+        let old = self.live.replace(crate::instruments::Live::Plugin(Box::new(instrument)));
+        self.reapply_live_expression();
+        old
+    }
+
+    /// v2.39.0: the live instrument taken out (a plug-in's helper then ends where the caller drops it).
+    pub fn take_live(&mut self) -> Option<crate::instruments::Live> {
+        self.live.take()
+    }
+
+    /// v2.39.0: whether the live instrument is a plug-in in its helper.
+    pub fn live_is_plugin(&self) -> bool {
+        self.live.as_ref().is_some_and(|l| l.always_runs())
+    }
+
+    /// v2.39.0: whether the live instrument needs rendering while the transport is stopped: keys sound, or it is a
+    /// plug-in whose tails the player cannot see.
+    pub fn live_wants_idle(&self) -> bool {
+        self.live.as_ref().is_some_and(|l| l.always_runs() || l.sounding() > 0)
+    }
+
     /// Releases every live note (the transport stopping, a panic).
     pub fn live_all_off(&mut self) {
         if let Some(live) = self.live.as_mut() {
@@ -986,11 +1033,7 @@ impl Player {
         right[..n].fill(0.0);
         let Some(live) = self.live.as_mut() else { return };
         let mut scratch = std::mem::take(&mut self.live_scratch);
-        scratch.clear();
-        scratch.resize(n, 0.0);
-        live.render(&mut scratch);
-        left[..n].copy_from_slice(&scratch);
-        right[..n].copy_from_slice(&scratch);
+        live.render_stereo(&mut left[..n], &mut right[..n], &mut scratch);
         self.live_scratch = scratch;
         for j in 0..n {
             let (mut l, mut r) = (left[j], right[j]);

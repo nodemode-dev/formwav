@@ -8,10 +8,13 @@
 mod ara;
 mod ara_sys;
 mod au;
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 mod editor;
+mod editors;
 mod instrument;
 mod ladspa;
+mod live;
+mod window;
 #[cfg(target_os = "macos")]
 mod mac;
 mod offline;
@@ -424,23 +427,32 @@ fn run_clap_gui(path: &str, seconds: f64) -> Result<(), String> {
     }
 }
 
-/// S17 phase C: `fwhost edit clap <plugin> <state-in|-> <state-out> [seconds]` (editor.rs); prints what ended it, the
-/// editor's size and the saved state's length as one JSON line.
-#[cfg(unix)]
-fn run_edit(format: &str, plugin: &str, state_in: &str, state_out: &str, seconds: f64) -> Result<(), String> {
-    if format != "clap" {
-        return Err(format!("a plug-in's own editor opens for CLAP plug-ins here, not {format}"));
-    }
+/// S17 phase C: `fwhost edit <clap|vst3> <plugin> <state-in|-> <state-out> [seconds] [effect|instrument]` (editor.rs
+/// for CLAP on Linux; v2.39.0: editors.rs for CLAP on macOS and Windows and for VST3 everywhere); prints what ended
+/// it, the editor's size and the saved state's length as one JSON line.
+fn run_edit(format: &str, plugin: &str, state_in: &str, state_out: &str, seconds: f64, kind: &str) -> Result<(), String> {
     let given = if state_in == "-" { None } else { Some(std::fs::read(state_in).map_err(|e| format!("the state file: {e}"))?) };
-    let edited = editor::edit_clap(std::path::Path::new(plugin), given.as_deref(), seconds)?;
-    std::fs::write(state_out, &edited.state).map_err(|e| format!("the state file: {e}"))?;
-    println!("{{\"format\": \"clap\", \"ended\": \"{}\", \"size\": [{}, {}], \"window\": {}, \"state_bytes\": {}}}", edited.why, edited.size.0, edited.size.1, edited.window, edited.state.len());
+    let path = std::path::Path::new(plugin);
+    let (state, why, size) = match format {
+        #[cfg(all(unix, not(target_os = "macos")))]
+        "clap" => {
+            let e = editor::edit_clap(path, given.as_deref(), seconds)?;
+            (e.state, e.why, e.size)
+        }
+        #[cfg(any(target_os = "macos", windows))]
+        "clap" => {
+            let e = editors::edit_clap(path, given.as_deref(), seconds)?;
+            (e.state, e.why, e.size)
+        }
+        "vst3" => {
+            let e = editors::edit_vst3(path, given.as_deref(), seconds, kind == "instrument")?;
+            (e.state, e.why, e.size)
+        }
+        other => return Err(format!("a plug-in's own editor opens for CLAP and VST3 plug-ins here, not {other}")),
+    };
+    std::fs::write(state_out, &state).map_err(|e| format!("the state file: {e}"))?;
+    println!("{{\"format\": \"{format}\", \"ended\": \"{why}\", \"size\": [{}, {}], \"state_bytes\": {}}}", size.0, size.1, state.len());
     Ok(())
-}
-
-#[cfg(not(unix))]
-fn run_edit(_format: &str, _plugin: &str, _state_in: &str, _state_out: &str, _seconds: f64) -> Result<(), String> {
-    Err("plugin editor windows are not available on Windows yet; the plugin itself processes audio".into())
 }
 
 /// Plugin editor windows are X11 windows driven by Unix event polling; on Windows (native windows: not built yet) both
@@ -691,9 +703,18 @@ fn main() {
         (Some("vst3"), Some(path)) => run_vst3(path),
         (Some("clap-gui"), Some(path)) => run_clap_gui(path, args.get(3).and_then(|s| s.parse().ok()).unwrap_or(5.0)),
         // S17 phase C: a plug-in's editor opened until closed, its state in and out ("-" for none in)
-        (Some("edit"), Some(format)) if args.len() >= 6 => run_edit(format, &args[3], &args[4], &args[5], args.get(6).and_then(|s| s.parse().ok()).unwrap_or(3600.0)),
+        (Some("edit"), Some(format)) if args.len() >= 6 => run_edit(format, &args[3], &args[4], &args[5], args.get(6).and_then(|s| s.parse().ok()).unwrap_or(3600.0), args.get(7).map_or("effect", String::as_str)),
         (Some("vst3-gui"), Some(path)) => run_vst3_gui(path, args.get(3).and_then(|s| s.parse().ok()).unwrap_or(5.0)),
         (Some("params"), Some(format)) if args.len() >= 4 => params::list(format, std::path::Path::new(&args[3])).map(|list| println!("{}", params::to_json(&list))),
+        // v2.39.0: a plug-in hosted live for the engine, block by block over standard input and output (live.rs)
+        (Some("live"), Some(format)) if args.len() >= 6 => {
+            let state = match args.get(6).map(String::as_str) {
+                None | Some("-") => Ok(None),
+                Some(file) => std::fs::read(file).map(Some).map_err(|e| format!("the state file: {e}")),
+            };
+            let values = params::parse_values(args.get(7).map_or("{}", String::as_str));
+            state.and_then(|state| values.and_then(|values| live::run(format, &args[3], &args[4], args[5].parse().unwrap_or(48000), state, &values)))
+        }
         (Some("au-check"), _) => {
             println!("{}", au::check());
             Ok(())

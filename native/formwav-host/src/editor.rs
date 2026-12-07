@@ -37,7 +37,6 @@ pub struct Edited {
     pub state: Vec<u8>,
     pub why: &'static str,
     pub size: (u32, u32),
-    pub window: u32,
 }
 
 /// Opens the CLAP plug-in's editor (`file.clap#index` for a bundle's others) with `state_in` loaded, until closed.
@@ -204,6 +203,6 @@ pub fn edit_clap(path: &Path, state_in: Option<&[u8]>, seconds: f64) -> Result<E
         ((*plugin).destroy.ok_or("no destroy")?)(plugin);
         ((*entry).deinit.ok_or("no deinit")?)();
         drop(lib);
-        Ok(Edited { state: saved, why, size: (width, height), window: win })
+        Ok(Edited { state: saved, why, size: (width, height) })
     }
 }

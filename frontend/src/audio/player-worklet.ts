@@ -51,6 +51,8 @@ interface CoreExports {
   fw_live_bend(player: number, semitones: number): void;
   fw_live_modulation(player: number, depth: number): void;
   fw_live_instrument(player: number, kind: number, values: number, count: number): void;
+  fw_live_sampler_source(player: number, source: number, values: number, count: number): number;
+  fw_live_sampler(player: number, attack: number, release: number): void;
   fw_live_sounding(player: number): number;
   fw_render_idle(player: number, left: number, right: number, frames: number): void;
   fw_take_correlation(player: number): number;
@@ -120,6 +122,7 @@ export type WorkletMessage =
   | { type: "live-bend"; semitones: number }
   | { type: "live-modulation"; depth: number }
   | { type: "live-instrument"; kind: number; values: number[] }
+  | { type: "live-sampler"; zones: { source: number; values: number[] }[]; attack: number; release: number }
   | { type: "loop"; start: number; end: number };
 
 export type WorkletReply =
@@ -376,6 +379,18 @@ class PlayerProcessor extends AudioWorkletProcessor {
         new Float32Array(core.memory.buffer, at, msg.values.length).set(msg.values);
         core.fw_live_instrument(this.player, msg.kind, at, msg.values.length);
         core.fw_free(at, bytes);
+        break;
+      }
+      case "live-sampler": {
+        // v2.39.0: a Sampler track's sample or zones, over sources already loaded
+        for (const zone of msg.zones) {
+          const bytes = Math.max(4, zone.values.length * 4);
+          const at = core.fw_alloc(bytes);
+          new Float32Array(core.memory.buffer, at, zone.values.length).set(zone.values);
+          core.fw_live_sampler_source(this.player, zone.source, at, zone.values.length);
+          core.fw_free(at, bytes);
+        }
+        core.fw_live_sampler(this.player, msg.attack, msg.release);
         break;
       }
       case "seek":

@@ -12,6 +12,7 @@ native output plays at 1x. Origins are checked as for the terminal (core.securit
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -35,6 +36,73 @@ def devices() -> dict:
     """Whether this engine has native output, and its output devices."""
     core = _core()
     return {"native": core is not None, "devices": core.NativeOutput.devices() if core else []}
+
+
+async def _live(out, msg: dict, ws: WebSocket) -> None:
+    """v2.39.0: what a keyboard plays, on the output's live instrument: notes, bend, the mod wheel, a built-in synth, or a
+    plug-in instrument (VST3, CLAP, LV2, AU) started in its helper process, which the page cannot run."""
+    kind = msg.get("type")
+    if kind == "live-note":
+        out.live_note(max(0, min(127, int(msg.get("pitch") or 0))), max(0, min(127, int(msg.get("velocity") or 0))))
+    elif kind == "live-bend":
+        out.live_bend(float(msg.get("semitones") or 0))
+    elif kind == "live-modulation":
+        out.live_modulation(float(msg.get("depth") or 0))
+    elif kind == "live-all-off":
+        out.live_all_off()
+    elif kind == "live-instrument":
+        out.live_instrument(int(msg.get("kind") or 0), [float(v) for v in msg.get("values") or []])
+    elif kind == "live-plugin":
+        name = str(msg.get("id") or "")
+        fmt, path, plugin = plugins._installed(name)
+        if not plugin.get("instrument"):
+            raise media.MediaError(f"{plugin['name']} is not an instrument")
+        raw = msg.get("state")
+        try:
+            state = base64.b64decode(raw, validate=True) if isinstance(raw, str) and raw else None
+        except ValueError as err:
+            raise media.MediaError(f"{plugin['name']}: its saved state is not base64") from err
+        command = plugins.helper_command(fmt, "instrument", path, plugin["name"], state, [])
+        await asyncio.to_thread(out.live_plugin, json.dumps(command), name)
+        await ws.send_text(json.dumps({"type": "live-plugin-ready", "id": name}))
+    elif kind == "live-plugin-off":
+        await asyncio.to_thread(out.live_plugin_off)
+
+
+@router.websocket("/live")
+async def live(ws: WebSocket) -> None:
+    """v2.39.0: a plug-in instrument played from a keyboard while the page's own output plays in the browser: the
+    engine opens the default output device for it alone and answers the same live messages as /native."""
+    if not ws_allowed(ws.headers.get("origin"), ws.headers.get("host")):
+        await ws.close(code=1008)
+        return
+    await ws.accept()
+    core = _core()
+    if core is None:
+        await ws.send_text(json.dumps({"type": "error", "message": "this engine was built without native output"}))
+        await ws.close()
+        return
+    out = None
+    try:
+        while True:
+            msg = json.loads(await ws.receive_text())
+            try:
+                if msg.get("type") == "open":
+                    if out is None:
+                        out = await asyncio.to_thread(core.NativeOutput, int(msg.get("rate") or 48000), None)
+                    await ws.send_text(json.dumps({"type": "ready", "device": out.device, "rate": out.rate}))
+                elif out is None:
+                    raise ValueError("open the output first")
+                else:
+                    await _live(out, msg, ws)
+            except (ValueError, KeyError, TypeError, OSError, media.MediaError) as err:
+                await ws.send_text(json.dumps({"type": "error", "message": str(err)}))
+    except WebSocketDisconnect:
+        pass
+    finally:
+        if out is not None:
+            await asyncio.to_thread(out.live_plugin_off)
+            out.close()
 
 
 @router.websocket("/native")
@@ -82,9 +150,9 @@ async def native(ws: WebSocket) -> None:
                         loaded[number] = media_id
                     await ws.send_text(json.dumps({"type": "loaded", "source": number}))
                 elif kind == "clips":
-                    # S17: a track's hosted plug-ins, each resolved against the scan (only an installed CLAP plug-in
-                    # loads) and made by the core off the audio thread; one that cannot be made is said, its track
-                    # playing without it
+                    # S17: a track's hosted plug-ins, each resolved against the scan (only an installed plug-in loads;
+                    # v2.39.0: VST3, AU and LV2 in a helper process) and made by the core off the audio thread; one that
+                    # cannot be made is said, its track playing without it
                     failed: list[str] = []
                     resolved = []
                     for entry in msg.get("plugins") or []:
@@ -98,6 +166,8 @@ async def native(ws: WebSocket) -> None:
                     failed += [e for e in await asyncio.to_thread(out.set_mix, json.dumps(msg)) if not e.startswith(": ")]
                     for message in failed:
                         await ws.send_text(json.dumps({"type": "plugin-error", "message": message}))
+                elif isinstance(kind, str) and kind.startswith("live-"):
+                    await _live(out, msg, ws)
                 elif kind == "seek":
                     out.seek(int(msg.get("position") or 0))
                 elif kind == "loop":

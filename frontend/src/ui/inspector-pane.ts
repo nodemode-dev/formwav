@@ -3,7 +3,7 @@ import type { FadeShape, Instrument, MidiFx, TrackFx } from "../engine/document"
 import { renderNotes } from "../audio/notes";
 import { importFile } from "../io/media-client";
 import { formatClock, parseTimecodeSeconds, timecodeRate } from "./shell";
-import { PALETTE, SPATIAL_FORMATS, type SpatialFormat } from "../engine/document";
+import { EDITABLE_PLUGIN, LIVE_PLUGIN, PALETTE, SPATIAL_FORMATS, type SpatialFormat } from "../engine/document";
 import { ARP_MODE_NAMES, ARP_MODES } from "../engine/midi";
 import { midiOutputs } from "./midi-ports";
 import { LAYOUT_IDS, layoutTable, type LayoutRow } from "../audio/surround";
@@ -798,10 +798,10 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
       .catch(() => fetchedPlugins.delete(name));
   });
   pick?.addEventListener("change", syncBand);
-  // S17: Insert on track takes a CLAP plug-in only (hosted live), and a clip to know the track
+  // S17: Insert on track takes a plug-in hosted live (v2.39.0: CLAP, VST3, LV2 or AU), and a clip to know the track
   const insertButton = body.querySelector<HTMLButtonElement>('[data-fx="insert"]');
   const syncInsert = () => {
-    const off = !pick?.value.startsWith("plugin:clap:") || !find(engine.get("document"));
+    const off = !LIVE_PLUGIN.test(pick?.value ?? "") || !find(engine.get("document"));
     if (insertButton && insertButton.disabled !== off) insertButton.disabled = off;
   };
   pick?.addEventListener("change", syncInsert);
@@ -815,7 +815,7 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
     if ((e.target as HTMLElement).closest<HTMLElement>("[data-fx]")?.dataset.fx !== "insert") return;
     const hit = find(engine.get("document"));
     const name = pick?.value ?? "";
-    if (!hit || !name.startsWith("plugin:clap:")) return;
+    if (!hit || !LIVE_PLUGIN.test(name)) return;
     const label = pick?.selectedOptions[0]?.textContent?.trim() || name;
     const values: Record<string, number> = {};
     for (const [k, v] of Object.entries(currentParams())) if (k && /^p\d+$/.test(k) && typeof v === "number" && Number.isFinite(v)) values[k] = v;
@@ -3051,7 +3051,7 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
         const UNIT: Record<string, [string, number]> = { Db: ["dB", 0.1], Hz: ["Hz", 1], Ms: ["ms", 0.1], Percent: ["%", 1], Ratio: [":1", 0.1], Semitones: ["st", 1], Cents: ["ct", 1], Seconds: ["s", 0.05] };
         const fields =
           f.kind === "plugin"
-            ? `<span class="fw-rtfx-note">Native output and exports</span><button type="button" class="fw-ibtn fw-rtfx-edit" data-rtfx="edit" title="Open the plug-in's own editor; what you set there is kept when you close its window or press Done">${editingPlugins.has(f.name) ? "Done" : "Edit"}</button>`
+            ? `<span class="fw-rtfx-note">Native output and exports</span>${EDITABLE_PLUGIN.test(f.name) ? `<button type="button" class="fw-ibtn fw-rtfx-edit" data-rtfx="edit" title="Open the plug-in's own editor; what you set there is kept when you close its window or press Done">${editingPlugins.has(f.name) ? "Done" : "Edit"}</button>` : ""}`
             : f.kind === "processor"
             ? (PROCESSOR_BY_ID.get(f.id)?.params ?? [])
                 .map((p) =>
