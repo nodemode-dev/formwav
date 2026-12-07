@@ -210,6 +210,9 @@ pub struct Player {
     live: Option<crate::instruments::Live>,
     /// Its block's scratch, kept between calls so a warm player renders without allocating.
     live_scratch: Vec<f32>,
+    /// P1: the live pitch bend (semitones) and mod wheel (0 to 1), kept across a change of live instrument.
+    live_bend: f32,
+    live_modulation: f32,
     /// PT-42: the bus's format: SURROUND_51, or SURROUND_FOA (first-order ambisonics in the first four slots, AmbiX:
     /// W Y Z X in ACN order with SN3D gains; no LFE low-pass, unplaced clips encoded at the front, folded for
     /// listening through two virtual cardioids facing left and right).
@@ -872,7 +875,33 @@ impl Player {
     /// built-in patch at the player's rate if it has not played yet.
     pub fn live_note(&mut self, pitch: u8, velocity: u8) {
         let rate = self.rate.max(1.0) as u32;
-        self.live.get_or_insert_with(|| crate::instruments::Live::Synth(crate::synth::Synth::new(crate::synth::Patch::default(), rate))).note_on(pitch, velocity);
+        if self.live.is_none() {
+            self.live = Some(crate::instruments::Live::Synth(crate::synth::Synth::new(crate::synth::Patch::default(), rate)));
+            self.reapply_live_expression();
+        }
+        if let Some(live) = self.live.as_mut() {
+            live.note_on(pitch, velocity);
+        }
+    }
+
+    /// P1: the live pitch bend in semitones, kept for any live instrument made later.
+    pub fn live_bend(&mut self, semitones: f32) {
+        self.live_bend = if semitones.is_finite() { semitones } else { 0.0 };
+        self.reapply_live_expression();
+    }
+
+    /// P1: the live mod wheel, 0 to 1, kept for any live instrument made later.
+    pub fn live_modulation(&mut self, depth: f32) {
+        self.live_modulation = if depth.is_finite() { depth.clamp(0.0, 1.0) } else { 0.0 };
+        self.reapply_live_expression();
+    }
+
+    fn reapply_live_expression(&mut self) {
+        let (bend, modulation) = (self.live_bend, self.live_modulation);
+        if let Some(live) = self.live.as_mut() {
+            live.set_bend(bend);
+            live.set_modulation(modulation);
+        }
     }
 
     /// The live instrument's patch (a note track's own, so what is played sounds as what is recorded will).
@@ -880,7 +909,10 @@ impl Player {
         let rate = self.rate.max(1.0) as u32;
         match self.live.as_mut() {
             Some(crate::instruments::Live::Synth(live)) => live.set_patch(patch),
-            _ => self.live = Some(crate::instruments::Live::Synth(crate::synth::Synth::new(patch, rate))),
+            _ => {
+                self.live = Some(crate::instruments::Live::Synth(crate::synth::Synth::new(patch, rate)));
+                self.reapply_live_expression();
+            }
         }
     }
 
@@ -889,7 +921,10 @@ impl Player {
         let rate = self.rate.max(1.0) as u32;
         match self.live.as_mut() {
             Some(crate::instruments::Live::Other(live)) if live.kind() == kind => live.set_values(values),
-            _ => self.live = Some(crate::instruments::Live::Other(crate::instruments::Instrument::new(kind, values, rate))),
+            _ => {
+                self.live = Some(crate::instruments::Live::Other(crate::instruments::Instrument::new(kind, values, rate)));
+                self.reapply_live_expression();
+            }
         }
     }
 

@@ -455,7 +455,8 @@ export type MidiFx =
   | { kind: "velocity"; scale: number; offset: number }
   | { kind: "quantize"; beats: number; strength: number }
   | { kind: "duration"; percent: number }
-  | { kind: "delay"; ms: number };
+  | { kind: "delay"; ms: number }
+  | { kind: "arpeggio"; mode: "up" | "down" | "updown" | "order" | "random"; beats: number; octaves: number; gate: number };
 
 const FX_KINDS: ReadonlySet<string> = new Set(["highpass", "lowpass", "peak", "lowshelf", "highshelf", "compressor", "denoise", "reverb", "echo", "chorus", "limiter", "tremolo", "gate", "phaser", "flanger", "voice", "dehum", "declick", "dereverb", "processor", "plugin"]);
 
@@ -1649,6 +1650,11 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
         else if (f.kind === "quantize") clean.push({ kind: "quantize", beats: num(f.beats, 0.0625, 4, 0.5), strength: num(f.strength, 0, 1, 1) });
         else if (f.kind === "duration") clean.push({ kind: "duration", percent: num(f.percent, 10, 400, 100) });
         else if (f.kind === "delay") clean.push({ kind: "delay", ms: Math.round(num(f.ms, -1000, 1000, 0)) });
+        else if (f.kind === "arpeggio") {
+          // P1: up, down, up and down, as played or random; a step of 1/64 to 4 beats, 1 to 4 octaves, a gate of 10 to 100 percent
+          const mode = (["up", "down", "updown", "order", "random"] as const).find((m) => m === f.mode) ?? "up";
+          clean.push({ kind: "arpeggio", mode, beats: num(f.beats, 0.015625, 4, 0.25), octaves: Math.round(num(f.octaves, 1, 4, 1)), gate: Math.round(num(f.gate, 10, 100, 80)) });
+        }
       }
       return mapTrack(doc, cmd.trackId, (t) => {
         if (JSON.stringify(t.midiFx ?? []) === JSON.stringify(clean)) return t;

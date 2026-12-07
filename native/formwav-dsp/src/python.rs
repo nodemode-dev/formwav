@@ -234,26 +234,26 @@ fn onsets(data: &[u8], sensitivity: f32) -> PyResult<(u32, Vec<u64>)> {
 /// `rate` with the given patch (a cutoff of 0 leaves it unfiltered); returns mono 32-bit float samples, the release
 /// included.
 #[pyfunction]
-#[pyo3(signature = (notes, rate = 48000, wave = "triangle", attack = 0.005, decay = 0.15, sustain = 0.7, release = 0.2, gain = 0.25, cutoff = 0.0, resonance = 0.707))]
+#[pyo3(signature = (notes, rate = 48000, wave = "triangle", attack = 0.005, decay = 0.15, sustain = 0.7, release = 0.2, gain = 0.25, cutoff = 0.0, resonance = 0.707, bend = Vec::new(), modulation = Vec::new()))]
 #[allow(clippy::too_many_arguments)]
-fn render_notes<'py>(py: Python<'py>, notes: Vec<(u64, u64, u8, u8)>, rate: u32, wave: &str, attack: f32, decay: f32, sustain: f32, release: f32, gain: f32, cutoff: f32, resonance: f32) -> PyResult<Bound<'py, PyBytes>> {
+fn render_notes<'py>(py: Python<'py>, notes: Vec<(u64, u64, u8, u8)>, rate: u32, wave: &str, attack: f32, decay: f32, sustain: f32, release: f32, gain: f32, cutoff: f32, resonance: f32, bend: Vec<(u64, f32)>, modulation: Vec<(u64, f32)>) -> PyResult<Bound<'py, PyBytes>> {
     let wave = crate::synth::Wave::parse(wave).ok_or_else(|| PyValueError::new_err(format!("no waveform named {wave}")))?;
     let patch = crate::synth::Patch { wave, attack, decay, sustain, release, gain, cutoff, resonance };
     let notes: Vec<crate::synth::Note> = notes.into_iter().map(|(start, length, pitch, velocity)| crate::synth::Note { start, length, pitch, velocity }).collect();
-    let samples = crate::synth::render(&notes, rate, &patch);
+    let samples = crate::synth::render_with(&notes, rate, &patch, &crate::synth::Expression::new(bend, modulation));
     let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
     Ok(PyBytes::new(py, &bytes))
 }
 
 /// PT-15: notes played by the sampler: `sample` as little-endian f32 (mono) at `sample_rate`, re-pitched from `root`.
 #[pyfunction]
-#[pyo3(signature = (notes, rate, sample, sample_rate, root = 60, attack = 0.002, decay = 0.0, sustain = 1.0, release = 0.1, gain = 1.0))]
+#[pyo3(signature = (notes, rate, sample, sample_rate, root = 60, attack = 0.002, decay = 0.0, sustain = 1.0, release = 0.1, gain = 1.0, bend = Vec::new(), modulation = Vec::new()))]
 #[allow(clippy::too_many_arguments)]
-fn render_sampled<'py>(py: Python<'py>, notes: Vec<(u64, u64, u8, u8)>, rate: u32, sample: &[u8], sample_rate: u32, root: u8, attack: f32, decay: f32, sustain: f32, release: f32, gain: f32) -> PyResult<Bound<'py, PyBytes>> {
+fn render_sampled<'py>(py: Python<'py>, notes: Vec<(u64, u64, u8, u8)>, rate: u32, sample: &[u8], sample_rate: u32, root: u8, attack: f32, decay: f32, sustain: f32, release: f32, gain: f32, bend: Vec<(u64, f32)>, modulation: Vec<(u64, f32)>) -> PyResult<Bound<'py, PyBytes>> {
     let sample: Vec<f32> = sample.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
     let patch = crate::synth::Patch { wave: crate::synth::Wave::Sine, attack, decay, sustain, release, gain, ..Default::default() };
     let notes: Vec<crate::synth::Note> = notes.into_iter().map(|(start, length, pitch, velocity)| crate::synth::Note { start, length, pitch, velocity }).collect();
-    let samples = crate::synth::render_sampled(&notes, rate, &patch, &sample, sample_rate, root);
+    let samples = crate::synth::render_sampled_with(&notes, rate, &patch, &sample, sample_rate, root, &crate::synth::Expression::new(bend, modulation));
     let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
     Ok(PyBytes::new(py, &bytes))
 }
@@ -460,10 +460,11 @@ fn processors() -> String {
 /// S14: notes played by the subtractive (`subtractive`) or drum (`drums`) synth with `values` in the core's order for
 /// it; mono 32-bit float samples until the last voice ends.
 #[pyfunction]
-fn render_instrument<'py>(py: Python<'py>, notes: Vec<(u64, u64, u8, u8)>, rate: u32, kind: &str, values: Vec<f32>) -> PyResult<Bound<'py, PyBytes>> {
+#[pyo3(signature = (notes, rate, kind, values, bend = Vec::new(), modulation = Vec::new()))]
+fn render_instrument<'py>(py: Python<'py>, notes: Vec<(u64, u64, u8, u8)>, rate: u32, kind: &str, values: Vec<f32>, bend: Vec<(u64, f32)>, modulation: Vec<(u64, f32)>) -> PyResult<Bound<'py, PyBytes>> {
     let kind = crate::instruments::Kind::parse(kind).ok_or_else(|| PyValueError::new_err(format!("no instrument named {kind}")))?;
     let notes: Vec<crate::synth::Note> = notes.into_iter().map(|(start, length, pitch, velocity)| crate::synth::Note { start, length, pitch, velocity }).collect();
-    let samples = crate::instruments::render(kind, &values, &notes, rate);
+    let samples = crate::instruments::render_with(kind, &values, &notes, rate, &crate::synth::Expression::new(bend, modulation));
     let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
     Ok(PyBytes::new(py, &bytes))
 }

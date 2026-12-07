@@ -164,7 +164,7 @@ def test_the_duration_and_delay_effects_change_what_sounds_and_the_cleaning_hold
     later, earlier = _values((None, "applyMidiFx", [[_note(1000)], fx, RATE]), (None, "applyMidiFx", [[_note(1000)], [{"kind": "delay", "ms": -100}], RATE]))
     assert later == [_note(1480, 500)] and earlier == [_note(0)]
     doc = {**DOC, "tracks": [{"id": "t", "name": "t", "channels": 2, "gainDb": 0, "mute": False, "solo": False, "clips": []}]}
-    (cleaned,) = _run((doc, "apply", [{"type": "set-track-midi-fx", "trackId": "t", "midiFx": [{"kind": "duration", "percent": 1000}, {"kind": "delay", "ms": -2500.4}, {"kind": "duration"}, {"kind": "arpeggio"}]}]))
+    (cleaned,) = _run((doc, "apply", [{"type": "set-track-midi-fx", "trackId": "t", "midiFx": [{"kind": "duration", "percent": 1000}, {"kind": "delay", "ms": -2500.4}, {"kind": "duration"}, {"kind": "strum"}]}]))
     assert cleaned["after"]["tracks"][0]["midiFx"] == [{"kind": "duration", "percent": 400}, {"kind": "delay", "ms": -1000}, {"kind": "duration", "percent": 100}]
 
 

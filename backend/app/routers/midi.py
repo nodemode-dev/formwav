@@ -60,6 +60,10 @@ class RenderRequest(BaseModel):
     # S7: the rendering lasts at least this long (seconds), silent after its notes; with no notes, an empty note clip
     length: float = Field(0.0, ge=0, le=3600)
     instrument: CoreInstrument | None = None
+    # P1: a performance's pitch bend (semitones) and mod wheel (0 to 1) as [seconds, value] changes, each held until the
+    # next; the built-in synth, the subtractive synth and the sampler follow them
+    bend: list[tuple[float, float]] = Field(default_factory=list, max_length=200000)
+    modulation: list[tuple[float, float]] = Field(default_factory=list, max_length=200000)
 
 
 @router.get("/devices")
@@ -184,7 +188,14 @@ def _padded(mono: np.ndarray, rate: int, length: float) -> np.ndarray:
     return np.concatenate([mono, np.zeros(want - len(mono), dtype=mono.dtype)]) if want > len(mono) else mono
 
 
-def _render(notes: list[dict], rate: int, patch: Patch, name: str, sampler: Sampler | None = None, plugin: str | None = None, length: float = 0.0, instrument: CoreInstrument | None = None) -> dict:
+def _changes(points: list[tuple[float, float]] | None, rate: int, low: float, high: float) -> list[tuple[int, float]]:
+    """P1: [seconds, value] changes as the core takes them: frames, values held to their range, non-finite ones dropped."""
+    return [(max(0, int(round(t * rate))), min(high, max(low, float(v)))) for t, v in points or [] if np.isfinite(t) and np.isfinite(v)]
+
+
+def _render(notes: list[dict], rate: int, patch: Patch, name: str, sampler: Sampler | None = None, plugin: str | None = None, length: float = 0.0, instrument: CoreInstrument | None = None, bend: list | None = None, modulation: list | None = None) -> dict:
+    expression = {"bend": _changes(bend, rate, -48.0, 48.0), "modulation": _changes(modulation, rate, 0.0, 1.0)}
+    expression = {k: v for k, v in expression.items() if v}
     if patch.wave not in WAVES:
         raise HTTPException(status_code=422, detail=f"no waveform named {patch.wave} (one of {', '.join(WAVES)})")
     if not notes:
@@ -205,7 +216,7 @@ def _render(notes: list[dict], rate: int, patch: Patch, name: str, sampler: Samp
     if instrument is not None:
         if instrument.kind not in ("subtractive", "drums"):
             raise HTTPException(status_code=422, detail=f"no instrument named {instrument.kind} (subtractive or drums)")
-        raw = core.render_instrument(frames, rate, instrument.kind, [float(v) for v in instrument.values])
+        raw = core.render_instrument(frames, rate, instrument.kind, [float(v) for v in instrument.values], **expression)
         out = _padded(np.frombuffer(raw, dtype="<f4").copy(), rate, length)
         return media.import_wav(f"{name}.wav", _wav_bytes([out, out], rate))
     if sampler is not None:
@@ -219,11 +230,11 @@ def _render(notes: list[dict], rate: int, patch: Patch, name: str, sampler: Samp
         except (OSError, ValueError, media.MediaError) as err:
             raise HTTPException(status_code=422, detail=f"the sampler's media cannot be read: {err}") from err
         mono = np.asarray(view, dtype=np.float32).mean(axis=1).astype("<f4")
-        raw = core.render_sampled(frames, rate, mono.tobytes(), int(sample_rate), sampler.root, patch.attack, patch.decay, patch.sustain, patch.release, patch.gain)
+        raw = core.render_sampled(frames, rate, mono.tobytes(), int(sample_rate), sampler.root, patch.attack, patch.decay, patch.sustain, patch.release, patch.gain, **expression)
         out = _padded(np.frombuffer(raw, dtype="<f4").copy(), rate, length)
         return media.import_wav(f"{name}.wav", _wav_bytes([out, out], rate))
     try:
-        raw = core.render_notes(frames, rate, patch.wave, patch.attack, patch.decay, patch.sustain, patch.release, patch.gain, patch.cutoff, patch.resonance)
+        raw = core.render_notes(frames, rate, patch.wave, patch.attack, patch.decay, patch.sustain, patch.release, patch.gain, patch.cutoff, patch.resonance, **expression)
     except TypeError:
         raw = core.render_notes(frames, rate, patch.wave, patch.attack, patch.decay, patch.sustain, patch.release, patch.gain)
     mono = _padded(np.frombuffer(raw, dtype="<f4").copy(), rate, length)
@@ -298,7 +309,7 @@ def vocal_to_notes(media_id: str, start: float = 0.0, length: float | None = Non
 def render_notes(body: RenderRequest) -> dict:
     """Edited notes rendered again by the built-in instrument, as new media (S7: at least `length` seconds long, and
     silence of that length for no notes)."""
-    return _render([n.model_dump() for n in body.notes], body.rate, body.patch, body.name, body.sampler, body.plugin, body.length, body.instrument)
+    return _render([n.model_dump() for n in body.notes], body.rate, body.patch, body.name, body.sampler, body.plugin, body.length, body.instrument, body.bend, body.modulation)
 
 
 @router.get("/instrument-params")

@@ -105,6 +105,61 @@ pub fn hz(pitch: u8) -> f64 {
     440.0 * 2f64.powf((pitch as f64 - 69.0) / 12.0)
 }
 
+/// P1: the vibrato the mod wheel brings in: this many cycles a second, this many semitones either way at full depth.
+pub const VIBRATO_HZ: f64 = 5.5;
+pub const VIBRATO_SEMITONES: f64 = 0.5;
+
+/// P1: the vibrato's offset in semitones `frame` frames in, at a modulation depth of 0 to 1.
+pub fn vibrato(depth: f64, frame: u64, rate: f64) -> f64 {
+    if depth <= 0.0 {
+        return 0.0;
+    }
+    depth.min(1.0) * VIBRATO_SEMITONES * (std::f64::consts::TAU * VIBRATO_HZ * frame as f64 / rate).sin()
+}
+
+/// P1: a performance's pitch bend (semitones) and modulation (0 to 1), each a list of (frame, value) changes held
+/// until the next, sorted by frame; before the first change each is 0.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Expression {
+    pub bend: Vec<(u64, f32)>,
+    pub modulation: Vec<(u64, f32)>,
+}
+
+impl Expression {
+    pub fn new(mut bend: Vec<(u64, f32)>, mut modulation: Vec<(u64, f32)>) -> Expression {
+        bend.retain(|p| p.1.is_finite());
+        modulation.retain(|p| p.1.is_finite());
+        bend.sort_by_key(|p| p.0);
+        modulation.sort_by_key(|p| p.0);
+        Expression { bend, modulation }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.bend.is_empty() && self.modulation.is_empty()
+    }
+
+    fn held(list: &[(u64, f32)], frame: u64) -> f64 {
+        match list.partition_point(|p| p.0 <= frame) {
+            0 => 0.0,
+            i => list[i - 1].1 as f64,
+        }
+    }
+
+    /// The pitch offset in semitones at `frame`: the bend plus the vibrato.
+    pub fn semitones(&self, frame: u64, rate: f64) -> f64 {
+        Self::held(&self.bend, frame) + vibrato(Self::held(&self.modulation, frame).clamp(0.0, 1.0), frame, rate)
+    }
+
+    /// The frequency ratio at `frame` (1 with no bend and no modulation).
+    pub fn ratio(&self, frame: u64, rate: f64) -> f64 {
+        if self.is_empty() {
+            1.0
+        } else {
+            2f64.powf(self.semitones(frame, rate) / 12.0)
+        }
+    }
+}
+
 fn poly_blep(t: f64, dt: f64) -> f64 {
     if t < dt {
         let x = t / dt;
@@ -164,13 +219,18 @@ pub fn length(notes: &[Note], rate: u32, patch: &Patch) -> u64 {
 
 /// Renders `notes` (mono) at `rate`.
 pub fn render(notes: &[Note], rate: u32, patch: &Patch) -> Vec<f32> {
+    render_with(notes, rate, patch, &Expression::default())
+}
+
+/// P1: `render` with a performance's pitch bend and modulation applied to every voice.
+pub fn render_with(notes: &[Note], rate: u32, patch: &Patch, expression: &Expression) -> Vec<f32> {
     let total = length(notes, rate, patch) as usize;
     let mut out = vec![0f64; total];
     let rate_f = rate as f64;
     let release = (patch.release.max(0.0) as f64 * rate_f).ceil() as u64 + 1;
     for note in notes.iter().filter(|n| n.velocity > 0 && n.length > 0) {
-        let dt = hz(note.pitch) / rate_f;
-        if dt >= 0.5 {
+        let base = hz(note.pitch) / rate_f;
+        if base >= 0.5 && expression.is_empty() {
             continue; // above Nyquist: nothing to hear, and the oscillator cannot represent it
         }
         let level = patch.gain as f64 * (note.velocity.min(127) as f64 / 127.0);
@@ -181,7 +241,10 @@ pub fn render(notes: &[Note], rate: u32, patch: &Patch) -> Vec<f32> {
             if at >= total {
                 break;
             }
-            out[at] += level * envelope(patch, rate_f, t, note.length) * oscillator(patch.wave, phase, dt);
+            let dt = base * expression.ratio(note.start + t, rate_f);
+            if dt < 0.5 {
+                out[at] += level * envelope(patch, rate_f, t, note.length) * oscillator(patch.wave, phase, dt);
+            }
             phase += dt;
             if phase >= 1.0 {
                 phase -= 1.0;
@@ -200,6 +263,11 @@ pub fn render(notes: &[Note], rate: u32, patch: &Patch) -> Vec<f32> {
 /// it at its own speed, an octave up at twice), read with linear interpolation, through the same envelope and velocity
 /// as `render`; a note ends when its envelope's release does or the sample runs out.
 pub fn render_sampled(notes: &[Note], rate: u32, patch: &Patch, sample: &[f32], sample_rate: u32, root: u8) -> Vec<f32> {
+    render_sampled_with(notes, rate, patch, sample, sample_rate, root, &Expression::default())
+}
+
+/// P1: `render_sampled` with a performance's pitch bend and modulation changing the reading speed as they go.
+pub fn render_sampled_with(notes: &[Note], rate: u32, patch: &Patch, sample: &[f32], sample_rate: u32, root: u8, expression: &Expression) -> Vec<f32> {
     let total = length(notes, rate, patch) as usize;
     let mut out = vec![0f64; total];
     let rate_f = rate as f64;
@@ -210,9 +278,10 @@ pub fn render_sampled(notes: &[Note], rate: u32, patch: &Patch, sample: &[f32], 
     for note in notes.iter().filter(|n| n.velocity > 0 && n.length > 0) {
         let step = hz(note.pitch) / hz(root) * sample_rate as f64 / rate_f;
         let level = patch.gain as f64 * (note.velocity.min(127) as f64 / 127.0);
+        let mut bent = 0.0f64;
         for t in 0..note.length + release {
             let at = (note.start + t) as usize;
-            let pos = t as f64 * step;
+            let pos = if expression.is_empty() { t as f64 * step } else { bent };
             let i = pos as usize;
             if at >= total || i + 1 >= sample.len() {
                 break;
@@ -220,6 +289,7 @@ pub fn render_sampled(notes: &[Note], rate: u32, patch: &Patch, sample: &[f32], 
             let frac = pos - i as f64;
             let s = sample[i] as f64 * (1.0 - frac) + sample[i + 1] as f64 * frac;
             out[at] += level * envelope(patch, rate_f, t, note.length) * s;
+            bent += step * expression.ratio(note.start + t, rate_f);
         }
     }
     out.into_iter().map(|v| v as f32).collect()
@@ -235,6 +305,9 @@ pub struct Synth {
     rate: f64,
     voices: Vec<Voice>,
     filter: Option<Lowpass>,
+    bend: f64,
+    modulation: f64,
+    lfo: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -250,7 +323,17 @@ struct Voice {
 impl Synth {
     pub fn new(patch: Patch, rate: u32) -> Synth {
         let rate = rate.max(1) as f64;
-        Synth { patch, rate, voices: Vec::new(), filter: Lowpass::design(&patch, rate) }
+        Synth { patch, rate, voices: Vec::new(), filter: Lowpass::design(&patch, rate), bend: 0.0, modulation: 0.0, lfo: 0 }
+    }
+
+    /// P1: the pitch bend in semitones, for every voice from the next frame.
+    pub fn set_bend(&mut self, semitones: f32) {
+        self.bend = if semitones.is_finite() { semitones as f64 } else { 0.0 };
+    }
+
+    /// P1: the mod wheel, 0 to 1, as vibrato depth.
+    pub fn set_modulation(&mut self, depth: f32) {
+        self.modulation = if depth.is_finite() { depth.clamp(0.0, 1.0) as f64 } else { 0.0 };
     }
 
     /// A new patch for the notes to come (and the ones still sounding); the filter keeps its state through the change.
@@ -299,12 +382,15 @@ impl Synth {
         let release = (self.patch.release.max(0.0) as f64 * self.rate).ceil() as u64 + 1;
         for sample in out.iter_mut() {
             let mut sum = 0.0f64;
+            let ratio = if self.bend == 0.0 && self.modulation <= 0.0 { 1.0 } else { 2f64.powf((self.bend + vibrato(self.modulation, self.lfo, self.rate)) / 12.0) };
+            self.lfo = self.lfo.wrapping_add(1);
             for v in self.voices.iter_mut() {
                 let held = v.held.unwrap_or(u64::MAX);
-                if v.t < held.saturating_add(release) {
-                    sum += v.level * envelope(&self.patch, self.rate, v.t, held) * oscillator(self.patch.wave, v.phase, v.dt);
+                let dt = v.dt * ratio;
+                if v.t < held.saturating_add(release) && dt < 0.5 {
+                    sum += v.level * envelope(&self.patch, self.rate, v.t, held) * oscillator(self.patch.wave, v.phase, dt);
                 }
-                v.phase += v.dt;
+                v.phase += dt;
                 if v.phase >= 1.0 {
                     v.phase -= 1.0;
                 }
@@ -338,6 +424,16 @@ mod tests {
         let out = render(&notes, 48000, &patch);
         let f = peak_hz(&out, 48000);
         assert!((f - 440.0).abs() < 2.0, "measured {f} Hz");
+    }
+
+    #[test]
+    fn no_expression_renders_as_before_and_a_bend_moves_the_pitch() {
+        let patch = Patch { wave: Wave::Sine, ..Patch::default() };
+        let notes = [Note { start: 0, length: 48000, pitch: 69, velocity: 127 }];
+        assert_eq!(render(&notes, 48000, &patch), render_with(&notes, 48000, &patch, &Expression::default()));
+        let up = render_with(&notes, 48000, &patch, &Expression::new(vec![(0, 12.0)], vec![]));
+        let f = peak_hz(&up, 48000);
+        assert!((f - 880.0).abs() < 4.0, "measured {f} Hz");
     }
 
     #[test]

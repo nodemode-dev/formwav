@@ -1031,6 +1031,16 @@ export class Player {
     if (this.node) send(this.node, { type: "live-all-off" });
   }
 
+  /** P1: the live instrument's pitch bend in semitones (0 is none), as a keyboard's bend wheel sets it. */
+  liveBend(semitones: number): void {
+    if (this.node && Number.isFinite(semitones)) send(this.node, { type: "live-bend", semitones });
+  }
+
+  /** P1: the live instrument's mod wheel, 0 to 1, heard as vibrato. */
+  liveModulation(depth: number): void {
+    if (this.node && Number.isFinite(depth)) send(this.node, { type: "live-modulation", depth: Math.max(0, Math.min(1, depth)) });
+  }
+
   async play(open = false): Promise<void> {
     const seq = ++this.playSeq;
     this.playLoading = true;

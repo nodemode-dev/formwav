@@ -47,6 +47,8 @@ interface CoreExports {
   fw_live_note(player: number, pitch: number, velocity: number): void;
   fw_live_patch(player: number, wave: number, attack: number, decay: number, sustain: number, release: number, gain: number, cutoff: number, resonance: number): void;
   fw_live_all_off(player: number): void;
+  fw_live_bend(player: number, semitones: number): void;
+  fw_live_modulation(player: number, depth: number): void;
   fw_live_instrument(player: number, kind: number, values: number, count: number): void;
   fw_live_sounding(player: number): number;
   fw_render_idle(player: number, left: number, right: number, frames: number): void;
@@ -112,6 +114,8 @@ export type WorkletMessage =
   | { type: "live-note"; pitch: number; velocity: number }
   | { type: "live-patch"; wave: number; attack: number; decay: number; sustain: number; release: number; gain: number; cutoff: number; resonance: number }
   | { type: "live-all-off" }
+  | { type: "live-bend"; semitones: number }
+  | { type: "live-modulation"; depth: number }
   | { type: "live-instrument"; kind: number; values: number[] }
   | { type: "loop"; start: number; end: number };
 
@@ -354,6 +358,12 @@ class PlayerProcessor extends AudioWorkletProcessor {
         break;
       case "live-all-off":
         core.fw_live_all_off(this.player);
+        break;
+      case "live-bend":
+        core.fw_live_bend(this.player, msg.semitones);
+        break;
+      case "live-modulation":
+        core.fw_live_modulation(this.player, msg.depth);
         break;
       case "live-instrument": {
         // S14: the live instrument as a note track's subtractive or drum synth

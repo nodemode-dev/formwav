@@ -2,6 +2,8 @@ import type { Engine } from "../engine";
 import type { Command, NoteEvent } from "../engine/document";
 import { gridStepOf, parseGrid, snapToGrid } from "../engine/grid";
 import { noteName } from "../engine/midi";
+import { inScale, isScaleId, parseKey, ROOT_NAMES, SCALE_IDS, SCALES, type ScaleId } from "../engine/scales";
+import { keyAt, sampleToTick, tempoMap } from "../engine/tempo";
 import { DEFAULT_SYLLABLE, singingOrder } from "../engine/lyrics";
 import { durationSplit, lyricWords, notePhonemes, parsePhonemes, type Piece } from "../engine/pronounce";
 
@@ -31,6 +33,7 @@ const BAND_PX = 4;
 const ARROW_COMMIT_MS = 600;
 
 const black = (p: number) => [1, 3, 6, 8, 10].includes(p % 12);
+const SCALE_KEY = "formwav.pianoScale";
 
 /** One note clip the editor holds: where it sits and how its media frames map onto the session's. */
 export type NoteTarget = { trackId: string; clipId: string; start: number; sourceIn: number; ratio: number; length: number };
@@ -74,11 +77,44 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
   panel.className = "fw-piano";
   panel.hidden = true;
   panel.setAttribute("aria-label", "Note editor");
-  panel.innerHTML = `<div class="fw-piano-head"><label class="fw-piano-opt">Snap <select data-snap aria-label="Snap"><option value="">Off</option><option value="1/4">1/4</option><option value="1/8">1/8</option><option value="1/16" selected>1/16</option><option value="1/32">1/32</option><option value="1/8t">1/8 T</option><option value="1/16t">1/16 T</option></select></label><button type="button" class="fw-ibtn" data-zoom="out" aria-label="Zoom out" title="Shorter rows (Ctrl or Cmd and the wheel)">−</button><button type="button" class="fw-ibtn" data-zoom="in" aria-label="Zoom in" title="Taller rows (Ctrl or Cmd and the wheel)">+</button><button type="button" class="fw-ibtn" data-zoom="fit" title="Fit the notes; the wheel scrolls pitch">Fit</button><button type="button" class="fw-ibtn" data-quantize aria-haspopup="dialog" title="Quantize the selected notes (all notes when none is selected) with a strength, swing and their ends; Q quantizes again as last set">Quantize…</button><button type="button" class="fw-ibtn" data-list aria-pressed="false" title="The notes as a list, each edited by its values (Event list)">List</button><button type="button" class="fw-ibtn" data-step aria-pressed="false" title="Step input: play notes on a MIDI keyboard or the computer keys (A W S E D F T G Y H U J K; Z and X change the octave); each lands at the step cursor, one grid step long, and the cursor moves on; Space adds a rest, Backspace takes the last step back">Step</button><button type="button" class="fw-ibtn" data-export-midi title="Save this note clip as a Standard MIDI File at the session's tempo and meter">Export MIDI</button><span class="fw-piano-state" role="status"></span></div><canvas class="fw-piano-canvas" tabindex="0" aria-label="Notes: click to add, drag across to select, drag a note to move, drag an edge to resize, Delete to remove"></canvas><input class="fw-piano-lyric" data-lyric type="text" hidden spellcheck="false" autocomplete="off" aria-label="Lyric" title="Type a syllable, or paste a whole line: one syllable lands on each note from here on. Tab and Shift Tab move between notes, Enter keeps it, Escape leaves it"><div class="fw-piano-list" role="region" aria-label="Event list" hidden><table><thead><tr><th scope="col">Start</th><th scope="col">Note</th><th scope="col">Length (ticks)</th><th scope="col">Velocity</th><th scope="col">Lyric</th><th scope="col" title="ARPAbet, vowels with a stress digit (T W IH1 NG); empty for the lyric's own">Phonemes</th><th scope="col" title="Each phoneme's start and length in milliseconds from the note's start">Timing (ms)</th><th scope="col" aria-label="Remove"></th></tr></thead><tbody></tbody></table></div>`;
+  panel.innerHTML = `<div class="fw-piano-head"><label class="fw-piano-opt">Snap <select data-snap aria-label="Snap"><option value="">Off</option><option value="1/4">1/4</option><option value="1/8">1/8</option><option value="1/16" selected>1/16</option><option value="1/32">1/32</option><option value="1/8t">1/8 T</option><option value="1/16t">1/16 T</option></select></label><label class="fw-piano-opt" title="Rows of the notes in a scale stay light and the others darken; the root's rows are tinted. Session key follows the key set for the session at the editor's start">Scale <select data-scale aria-label="Scale"><option value="">Off</option><option value="key">Session key</option>${SCALE_IDS.map((id) => `<option value="${id}">${SCALES[id].name}</option>`).join("")}</select></label><label class="fw-piano-opt">Root <select data-scale-root aria-label="Root" disabled>${ROOT_NAMES.map((r, i) => `<option value="${i}">${r}</option>`).join("")}</select></label><button type="button" class="fw-ibtn" data-zoom="out" aria-label="Zoom out" title="Shorter rows (Ctrl or Cmd and the wheel)">−</button><button type="button" class="fw-ibtn" data-zoom="in" aria-label="Zoom in" title="Taller rows (Ctrl or Cmd and the wheel)">+</button><button type="button" class="fw-ibtn" data-zoom="fit" title="Fit the notes; the wheel scrolls pitch">Fit</button><button type="button" class="fw-ibtn" data-quantize aria-haspopup="dialog" title="Quantize the selected notes (all notes when none is selected) with a strength, swing and their ends; Q quantizes again as last set">Quantize…</button><button type="button" class="fw-ibtn" data-list aria-pressed="false" title="The notes as a list, each edited by its values (Event list)">List</button><button type="button" class="fw-ibtn" data-step aria-pressed="false" title="Step input: play notes on a MIDI keyboard or the computer keys (A W S E D F T G Y H U J K; Z and X change the octave); each lands at the step cursor, one grid step long, and the cursor moves on; Space adds a rest, Backspace takes the last step back">Step</button><button type="button" class="fw-ibtn" data-export-midi title="Save this note clip as a Standard MIDI File at the session's tempo and meter">Export MIDI</button><span class="fw-piano-state" role="status"></span></div><canvas class="fw-piano-canvas" tabindex="0" aria-label="Notes: click to add, drag across to select, drag a note to move, drag an edge to resize, Delete to remove"></canvas><input class="fw-piano-lyric" data-lyric type="text" hidden spellcheck="false" autocomplete="off" aria-label="Lyric" title="Type a syllable, or paste a whole line: one syllable lands on each note from here on. Tab and Shift Tab move between notes, Enter keeps it, Escape leaves it"><div class="fw-piano-list" role="region" aria-label="Event list" hidden><table><thead><tr><th scope="col">Start</th><th scope="col">Note</th><th scope="col">Length (ticks)</th><th scope="col">Velocity</th><th scope="col">Lyric</th><th scope="col" title="ARPAbet, vowels with a stress digit (T W IH1 NG); empty for the lyric's own">Phonemes</th><th scope="col" title="Each phoneme's start and length in milliseconds from the note's start">Timing (ms)</th><th scope="col" aria-label="Remove"></th></tr></thead><tbody></tbody></table></div>`;
   transport.before(panel);
   const canvas = panel.querySelector("canvas") as HTMLCanvasElement;
   const state = panel.querySelector<HTMLElement>(".fw-piano-state");
   const snapSelect = panel.querySelector<HTMLSelectElement>("[data-snap]") as HTMLSelectElement;
+  // P1: scale highlighting, kept by this browser: off, the session's key at the editor's start, or a scale on a root
+  const scaleSelect = panel.querySelector<HTMLSelectElement>("[data-scale]") as HTMLSelectElement;
+  const rootSelect = panel.querySelector<HTMLSelectElement>("[data-scale-root]") as HTMLSelectElement;
+  try {
+    const saved = JSON.parse(localStorage.getItem(SCALE_KEY) ?? "null") as { scale?: unknown; root?: unknown } | null;
+    if (saved?.scale === "key" || isScaleId(saved?.scale)) scaleSelect.value = saved.scale as string;
+    if (typeof saved?.root === "number" && saved.root >= 0 && saved.root < 12) rootSelect.value = String(Math.round(saved.root));
+  } catch {
+    // nothing kept, or storage refused: the scale starts off
+  }
+  const syncRoot = () => {
+    const off = !isScaleId(scaleSelect.value);
+    if (rootSelect.disabled !== off) rootSelect.disabled = off;
+  };
+  syncRoot();
+  const scaleNow = (): { root: number; scale: ScaleId } | null => {
+    if (scaleSelect.value === "key") {
+      const doc = engine.get("document");
+      return parseKey(keyAt(doc, sampleToTick(tempoMap(doc), Math.max(0, origin))));
+    }
+    return isScaleId(scaleSelect.value) ? { root: Number(rootSelect.value) || 0, scale: scaleSelect.value } : null;
+  };
+  const onScale = () => {
+    syncRoot();
+    try {
+      localStorage.setItem(SCALE_KEY, JSON.stringify({ scale: scaleSelect.value, root: Number(rootSelect.value) || 0 }));
+    } catch {
+      // storage refused: the choice lasts until the page reloads
+    }
+    draw();
+  };
+  scaleSelect.addEventListener("change", onScale);
+  rootSelect.addEventListener("change", onScale);
 
   // Several note clips edit together on one grid in session time (PT-17): each note keeps its owning clip (owner),
   // converted back into that clip's media frames when a gesture commits; `target` is the first, for the guards.
@@ -243,10 +279,17 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = v("--surface-0");
     ctx.fillRect(0, 0, w, h);
+    const scale = scaleNow();
     for (let i = 0; i < rows; i++) {
       const pitch = low + rows - 1 - i;
-      ctx.fillStyle = black(pitch) ? v("--surface-0") : v("--surface-1");
+      ctx.fillStyle = (scale ? !inScale(pitch, scale.root, scale.scale) : black(pitch)) ? v("--surface-0") : v("--surface-1");
       ctx.fillRect(KEY_W, i * rowH, w - KEY_W, rowH);
+      if (scale && ((pitch - scale.root) % 12 + 12) % 12 === 0) {
+        ctx.globalAlpha = 0.14;
+        ctx.fillStyle = v("--accent-color");
+        ctx.fillRect(KEY_W, i * rowH, w - KEY_W, rowH);
+        ctx.globalAlpha = 1;
+      }
       ctx.fillStyle = black(pitch) ? v("--bg-tertiary") : v("--surface-2");
       ctx.fillRect(0, i * rowH, KEY_W - 1, rowH - 0.5);
       if (pitch % 12 === 0) {
