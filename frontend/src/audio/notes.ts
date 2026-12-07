@@ -1,6 +1,7 @@
 import type { Engine } from "../engine";
 import { cleanSynth, DEFAULT_SYNTH, type Instrument, type MediaRef, type MidiFx, type NoteEvent, type SynthPatch } from "../engine/document";
 import { instrumentValues, isInstrumentKind } from "../engine/instruments";
+import { applySustain, arpeggiate, expressionOf } from "../engine/midi";
 
 /**
  * A note clip's edited notes rendered again by the built-in instrument (POST /api/midi/render) and swapped in together
@@ -58,6 +59,7 @@ export function applyMidiFx(notes: readonly NoteEvent[], fx: readonly MidiFx[] |
       out = out.map((n) => ({ ...n, at: Math.max(0, Math.round(n.at + (Math.round(n.at / grid) * grid - n.at) * f.strength)) }));
     } else if (f.kind === "duration") out = out.map((n) => ({ ...n, length: Math.max(1, Math.round((n.length * f.percent) / 100)) }));
     else if (f.kind === "delay") out = out.map((n) => ({ ...n, at: Math.max(0, Math.round(n.at + (f.ms / 1000) * rate)) }));
+    else if (f.kind === "arpeggio") out = arpeggiate(out, f, rate, bpm);
   }
   return out;
 }
@@ -72,7 +74,8 @@ export async function renderNoteMedia(engine: Engine, trackId: string, clipId: s
   const media = doc.media[clip.mediaId];
   const rate = media?.sampleRate ?? doc.sampleRate;
   // PT-16: the clip keeps the notes as played; its sound is rendered from them after the track's MIDI effects
-  const heard = applyMidiFx(notes, track?.midiFx, rate, doc.tempo?.bpm ?? 120);
+  // P1: the sustain pedal holds note ends first, as it did when they were played
+  const heard = applyMidiFx(applySustain(notes, clip.controllers), track?.midiFx, rate, doc.tempo?.bpm ?? 120);
   // PT-15: through the track's instrument: a sampler (its sample's own shape, so a near-flat envelope) or a plugin
   const body = {
     ...instrumentBody(track?.instrument, synth ?? doc.synth ?? DEFAULT_SYNTH),
@@ -81,6 +84,7 @@ export async function renderNoteMedia(engine: Engine, trackId: string, clipId: s
     name: (media?.name ?? "notes").replace(/\.wav$/i, ""),
     // S7: a clip keeps its length when its notes change (it grows when they pass its end), as a DAW's MIDI clip does
     length: clip.sourceIn / rate + clip.length / doc.sampleRate,
+    ...expressionOf(clip.controllers, rate),
   };
   return renderBody(body);
 }

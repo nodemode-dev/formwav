@@ -1,9 +1,9 @@
 import { applyMidiFx, instrumentBody } from "../audio/notes";
 import type { Player } from "../audio/player";
 import type { Engine } from "../engine";
-import { cleanSynth, DEFAULT_SYNTH, type MediaRef, type NoteEvent, type SessionDoc } from "../engine/document";
+import { cleanSynth, DEFAULT_SYNTH, type ControlEvent, type MediaRef, type MidiFx, type NoteEvent, type SessionDoc } from "../engine/document";
 import { parseGrid } from "../engine/grid";
-import { quantizeNotes, type QuantizeOptions } from "../engine/midi";
+import { applySustain, arpCycle, arpPick, BEND_RANGE, expressionOf, quantizeNotes, type QuantizeOptions } from "../engine/midi";
 import { frameRate } from "../engine/timebase";
 import { armedTrack } from "./arm";
 
@@ -40,11 +40,11 @@ export function mountMidiInput(engine: Engine, player: Player, notice?: (text: s
     const t = engine.get("transport");
     return last.playing ? Math.round(last.position + ((performance.now() - last.time) / 1000) * t.sampleRate) : t.positionSamples;
   };
-  type Take = { start: number; trackId: string | null; notes: NoteEvent[]; held: Map<number, { at: number; velocity: number }> };
+  type Take = { start: number; trackId: string | null; notes: NoteEvent[]; held: Map<number, { at: number; velocity: number }>; controllers: ControlEvent[] };
   let take: Take | null = null;
   engine.subscribe("transport", (t) => {
     last = { position: t.positionSamples, time: performance.now(), playing: t.playing };
-    if (t.recording && !take) take = { start: t.positionSamples, trackId: armedTrack() ?? null, notes: [], held: new Map() };
+    if (t.recording && !take) take = { start: t.positionSamples, trackId: armedTrack() ?? null, notes: [], held: new Map(), controllers: [] };
     else if (!t.recording && take) {
       const done = take;
       take = null;
@@ -64,18 +64,72 @@ export function mountMidiInput(engine: Engine, player: Player, notice?: (text: s
     const notes = quantize ? quantizeNotes(doc, played.map((n) => ({ ...n, at: n.at + done.start })), null, quantize, fpsOf(doc)).map((n) => ({ ...n, at: Math.max(0, n.at - done.start) })) : played;
     if (!notes.length) return;
     // PT-16: the take keeps the notes as played and sounds them through its track's MIDI effects, as any note clip
+    // P1: and its pedal, bend and mod wheel as controllers, the pedal holding note ends before the effects
     const track = doc.tracks.find((t) => t.id === done.trackId);
-    const heard = applyMidiFx(notes, track?.midiFx, rate, doc.tempo?.bpm ?? 120);
+    const controllers = done.controllers.filter((c) => c.at >= 0);
+    const heard = applyMidiFx(applySustain(notes, controllers), track?.midiFx, rate, doc.tempo?.bpm ?? 120);
     try {
       // S14: the take sounds through its track's instrument, as the clip will whenever its notes change
-      const res = await fetch("/api/midi/render", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...instrumentBody(track?.instrument, doc.synth ?? DEFAULT_SYNTH), notes: heard.map((n) => ({ start: n.at / rate, length: n.length / rate, pitch: n.pitch, velocity: n.velocity })), rate, name: "MIDI take" }) });
+      const res = await fetch("/api/midi/render", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...instrumentBody(track?.instrument, doc.synth ?? DEFAULT_SYNTH), notes: heard.map((n) => ({ start: n.at / rate, length: n.length / rate, pitch: n.pitch, velocity: n.velocity })), rate, name: "MIDI take", ...expressionOf(controllers, rate) }) });
       const media = (await res.json().catch(() => ({}))) as Partial<MediaRef> & { detail?: unknown };
       if (!res.ok || !media.id) throw new Error(typeof media.detail === "string" ? media.detail : `the engine answered ${res.status}`);
-      engine.dispatch({ type: "import-media", media: media as MediaRef, at: done.start, ...(done.trackId ? { trackId: done.trackId } : {}), notes });
+      engine.dispatch({ type: "import-media", media: media as MediaRef, at: done.start, ...(done.trackId ? { trackId: done.trackId } : {}), notes, ...(controllers.length ? { controllers } : {}) });
       notice?.(`Recorded ${notes.length} MIDI note${notes.length === 1 ? "" : "s"} into a note clip`);
     } catch (err) {
       notice?.(`Could not keep the MIDI take: ${err instanceof Error ? err.message : String(err)}`);
     }
+  };
+
+  // P1: the sustain pedal: keys let go while it is down keep sounding (pedalKept, their sounding pitch) until it comes up
+  let pedal = false;
+  const pedalKept = new Map<number, number>();
+  const down = new Set<number>();
+  // P1: the live arpeggiator on the armed track: the keys it holds (in the order they went down), its next step and timer
+  const arp = { held: [] as { pitch: number; velocity: number }[], step: 0, timer: 0, next: 0, sounding: null as number | null, offTimer: 0 };
+  const armedFx = () => engine.get("document").tracks.find((t) => t.id === armedTrack());
+  const arpFx = () => armedFx()?.midiFx?.find((f): f is Extract<MidiFx, { kind: "arpeggio" }> => f.kind === "arpeggio");
+  const liveFx = () => armedFx()?.midiFx?.filter((f) => f.kind === "transpose" || f.kind === "velocity");
+  const record = (c: Omit<ControlEvent, "at">) => {
+    if (take) take.controllers.push({ ...c, at: now() - take.start });
+  };
+  const arpStop = () => {
+    window.clearTimeout(arp.timer);
+    window.clearTimeout(arp.offTimer);
+    arp.timer = 0;
+    arp.step = 0;
+    if (arp.sounding !== null) void player.liveNote(arp.sounding, 0);
+    arp.sounding = null;
+  };
+  const arpTick = () => {
+    const f = arpFx();
+    if (!f || !arp.held.length) {
+      arpStop();
+      return;
+    }
+    const doc = engine.get("document");
+    const stepMs = (60000 / Math.max(1, doc.tempo?.bpm ?? 120)) * f.beats;
+    const key = arpPick(arpCycle(arp.held, f.mode, f.octaves), f.mode, arp.step++);
+    const heard = key ? applyMidiFx([{ at: 0, length: 1, pitch: key.pitch, velocity: key.velocity }], liveFx(), doc.sampleRate)[0] : undefined;
+    if (heard) {
+      window.clearTimeout(arp.offTimer);
+      if (arp.sounding !== null) void player.liveNote(arp.sounding, 0);
+      arp.sounding = heard.pitch;
+      player.useLiveInstrument(armedFx()?.instrument);
+      void player.liveNote(heard.pitch, heard.velocity);
+      const p = heard.pitch;
+      arp.offTimer = window.setTimeout(() => {
+        if (arp.sounding === p) {
+          void player.liveNote(p, 0);
+          arp.sounding = null;
+        }
+      }, (stepMs * f.gate) / 100);
+    }
+    arp.next += stepMs;
+    arp.timer = window.setTimeout(arpTick, Math.max(0, arp.next - performance.now()));
+  };
+  const arpRelease = (pitch: number) => {
+    arp.held = arp.held.filter((k) => k.pitch !== pitch);
+    if (!arp.held.length) arpStop();
   };
 
   const onMessage = (data: Uint8Array) => {
@@ -85,28 +139,71 @@ export function mountMidiInput(engine: Engine, player: Player, notice?: (text: s
     const velocity = (data[2] ?? 0) & 0x7f;
     if (status === 0x90 && velocity > 0) {
       document.dispatchEvent(new CustomEvent("fw-midi-note", { detail: { pitch, velocity } }));
+      down.add(pitch);
+      if (take && !take.held.has(pitch)) take.held.set(pitch, { at: now(), velocity });
+      // P1: a key played again while the pedal holds it starts afresh
+      const kept = pedalKept.get(pitch);
+      pedalKept.delete(pitch);
+      if (kept !== undefined) void player.liveNote(kept, 0);
+      if (arpFx()) {
+        // P1: the arpeggiator plays the held keys in turn, starting at once when the first goes down
+        if (!arp.held.some((k) => k.pitch === pitch)) arp.held.push({ pitch, velocity });
+        if (!arp.timer) {
+          arp.next = performance.now();
+          arpTick();
+        }
+        return;
+      }
       // PT-16: heard through the armed track's MIDI effects (quantize, duration and delay do not apply to notes as they
       // are played)
       const doc = engine.get("document");
-      const track = doc.tracks.find((t) => t.id === armedTrack());
-      const heard = applyMidiFx([{ at: 0, length: 1, pitch, velocity }], track?.midiFx?.filter((f) => f.kind === "transpose" || f.kind === "velocity"), doc.sampleRate)[0];
+      const heard = applyMidiFx([{ at: 0, length: 1, pitch, velocity }], liveFx(), doc.sampleRate)[0];
       if (heard) {
         sounding.set(pitch, heard.pitch);
-        player.useLiveInstrument(track?.instrument);
+        player.useLiveInstrument(armedFx()?.instrument);
         void player.liveNote(heard.pitch, heard.velocity);
       }
-      if (take && !take.held.has(pitch)) take.held.set(pitch, { at: now(), velocity });
     } else if (status === 0x80 || (status === 0x90 && velocity === 0)) {
-      const was = sounding.get(pitch);
-      sounding.delete(pitch);
-      if (was !== undefined) void player.liveNote(was, 0);
+      down.delete(pitch);
       const h = take?.held.get(pitch);
       if (take && h) {
         take.held.delete(pitch);
         take.notes.push({ at: h.at - take.start, length: Math.max(1, now() - h.at), pitch, velocity: h.velocity });
       }
+      if (arp.held.some((k) => k.pitch === pitch)) {
+        if (!pedal) arpRelease(pitch);
+        return;
+      }
+      const was = sounding.get(pitch);
+      sounding.delete(pitch);
+      if (was === undefined) return;
+      if (pedal) pedalKept.set(pitch, was);
+      else void player.liveNote(was, 0);
     } else if (status === 0xb0 && (data[1] === 123 || data[1] === 120)) {
+      arp.held = [];
+      arpStop();
+      pedalKept.clear();
       player.liveAllOff();
+    } else if (status === 0xb0 && data[1] === 64) {
+      // P1: the sustain pedal, down at 64 and over
+      record({ kind: "cc", number: 64, value: velocity });
+      const now64 = velocity >= 64;
+      if (now64 === pedal) return;
+      pedal = now64;
+      if (!pedal) {
+        for (const [key, was] of pedalKept) if (!down.has(key)) void player.liveNote(was, 0);
+        pedalKept.clear();
+        for (const k of [...arp.held]) if (!down.has(k.pitch)) arpRelease(k.pitch);
+      }
+    } else if (status === 0xb0 && data[1] === 1) {
+      // P1: the mod wheel, heard as vibrato
+      record({ kind: "cc", number: 1, value: velocity });
+      player.liveModulation(velocity / 127);
+    } else if (status === 0xe0 && data.length >= 3) {
+      // P1: the bend wheel, 14 bits from its two bytes, 8192 at rest, BEND_RANGE semitones at either end
+      const bend = ((data[2] & 0x7f) << 7) + (data[1] & 0x7f) - 8192;
+      record({ kind: "bend", number: 0, value: bend });
+      player.liveBend((bend / 8192) * BEND_RANGE);
     }
   };
 

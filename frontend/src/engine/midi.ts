@@ -5,7 +5,7 @@
  * frames); `pick` names the indexes an operation touches, every note when it is null or empty. Nothing is changed in
  * place: each function returns new notes, or the indexes it chose.
  */
-import type { NoteEvent, SessionDoc } from "./document";
+import type { ControlEvent, NoteEvent, SessionDoc } from "./document";
 import { gridStepOf, lineAtOrBefore, nextLine, type GridValue } from "./grid";
 import { barsBetween, barStartTick, tempoMap, tickToSample } from "./tempo";
 
@@ -292,4 +292,92 @@ export function chordsByBar(doc: SessionDoc, notes: readonly NoteEvent[], from: 
     last = name ?? last;
   }
   return out;
+}
+
+/** P1: the arpeggiator's ways through the held keys: lowest to highest, highest to lowest, up then down (the ends
+ *  played once), in the order the keys went down, or at random from the held keys (the same each render). */
+export type ArpMode = "up" | "down" | "updown" | "order" | "random";
+export const ARP_MODES: readonly ArpMode[] = ["up", "down", "updown", "order", "random"];
+export const ARP_MODE_NAMES: Readonly<Record<ArpMode, string>> = { up: "Up", down: "Down", updown: "Up and down", order: "As played", random: "Random" };
+
+/** P1: one cycle of the arpeggio over `held` (in the order the keys went down), spread over `octaves` octaves up. */
+export function arpCycle(held: readonly { pitch: number; velocity: number }[], mode: ArpMode, octaves: number): { pitch: number; velocity: number }[] {
+  const base = mode === "order" ? [...held] : [...held].sort((a, b) => a.pitch - b.pitch);
+  const spread: { pitch: number; velocity: number }[] = [];
+  for (let o = 0; o < Math.max(1, Math.round(octaves)); o++) for (const k of base) if (k.pitch + 12 * o <= 127) spread.push({ pitch: k.pitch + 12 * o, velocity: k.velocity });
+  if (mode === "down") return spread.reverse();
+  if (mode === "updown" && spread.length > 2) return [...spread, ...spread.slice(1, -1).reverse()];
+  return spread;
+}
+
+/** P1: the cycle's key at step `step` (random: from a hash of the step, so a render repeats exactly). */
+export function arpPick<T>(cycle: readonly T[], mode: ArpMode, step: number): T | undefined {
+  if (!cycle.length) return undefined;
+  if (mode !== "random") return cycle[step % cycle.length];
+  let x = (step + 1) * 0x9e3779b1;
+  x = Math.imul(x ^ (x >>> 16), 0x85ebca6b);
+  x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
+  return cycle[((x ^ (x >>> 16)) >>> 0) % cycle.length];
+}
+
+/** P1: notes played as an arpeggio: on a grid of `beats` at `bpm` from frame 0, each step plays the next key of the
+ *  ones held there (a key counts from half a step before it starts, so one played a little late joins its step),
+ *  `gate` percent of a step long; the pattern starts again when every key has been let go. */
+export function arpeggiate(notes: readonly NoteEvent[], f: { mode: ArpMode; beats: number; octaves: number; gate: number }, rate: number, bpm: number): NoteEvent[] {
+  if (!notes.length) return [];
+  const step = (60 / Math.max(1, bpm)) * Math.max(1 / 64, f.beats) * rate;
+  const sounding = notes.filter((n) => n.length > 0 && n.velocity > 0);
+  const first = Math.min(...sounding.map((n) => n.at));
+  const last = Math.max(...sounding.map((n) => n.at + n.length));
+  const out: NoteEvent[] = [];
+  let k = 0;
+  for (let i = Math.max(0, Math.floor((first + step / 2) / step)); i * step < last; i++) {
+    const t = i * step;
+    const held = sounding.filter((n) => n.at < t + step / 2 && n.at + n.length > t).sort((a, b) => a.at - b.at || a.pitch - b.pitch);
+    if (!held.length) {
+      k = 0;
+      continue;
+    }
+    const key = arpPick(arpCycle(held, f.mode, f.octaves), f.mode, k++);
+    if (key) out.push({ at: Math.round(t), length: Math.max(1, Math.round((step * Math.min(100, Math.max(10, f.gate))) / 100)), pitch: key.pitch, velocity: key.velocity });
+  }
+  return out;
+}
+
+/** P1: the pitch bend range: a bend of 8192 either way is this many semitones, MIDI's default. */
+export const BEND_RANGE = 2;
+
+/** P1: notes as the sustain pedal (controller 64, down at 64 and over) holds them: a note let go while the pedal is
+ *  down sounds on until the pedal comes up, or until its key is played again. */
+export function applySustain(notes: readonly NoteEvent[], controllers: readonly ControlEvent[] | undefined): NoteEvent[] {
+  const pedal = (controllers ?? []).filter((c) => c.kind === "cc" && c.number === 64).sort((a, b) => a.at - b.at);
+  if (!pedal.length) return notes.map((n) => ({ ...n }));
+  const downs: [number, number][] = [];
+  let from: number | null = null;
+  for (const c of pedal) {
+    if (c.value >= 64 && from === null) from = c.at;
+    else if (c.value < 64 && from !== null) {
+      downs.push([from, c.at]);
+      from = null;
+    }
+  }
+  if (from !== null) downs.push([from, Infinity]);
+  return notes.map((n) => {
+    const end = n.at + n.length;
+    const hold = downs.find(([d, u]) => end >= d && end < u);
+    if (!hold) return { ...n };
+    const again = notes.filter((m) => m !== n && m.pitch === n.pitch && m.at >= end).reduce((a, m) => Math.min(a, m.at), Infinity);
+    const until = Math.min(hold[1], again);
+    return Number.isFinite(until) && until > end ? { ...n, length: Math.round(until - n.at) } : { ...n };
+  });
+}
+
+/** P1: a performance's pitch bend (semitones) and mod wheel (controller 1, 0 to 1) as [seconds, value] changes, for
+ *  the engine's note render; empty lists when the clip has none. */
+export function expressionOf(controllers: readonly ControlEvent[] | undefined, rate: number): { bend: [number, number][]; modulation: [number, number][] } {
+  const list = [...(controllers ?? [])].sort((a, b) => a.at - b.at);
+  return {
+    bend: list.filter((c) => c.kind === "bend").map((c) => [c.at / rate, (c.value / 8192) * BEND_RANGE]),
+    modulation: list.filter((c) => c.kind === "cc" && c.number === 1).map((c) => [c.at / rate, c.value / 127]),
+  };
 }

@@ -98,6 +98,7 @@ frontend/
 
 ## Table of contents
 
+- [Scale highlighting, the arpeggiator, and live sustain, mod wheel and pitch bend (v2.35.0)](#midi-expression)
 - [The picture panel runs a ComfyUI workflow on the picture (v2.33.0)](#picture-comfyui)
 - [A cut-off menu shows that more rows lie below (v2.32.0)](#menu-more-hint)
 - [Menus at most three quarters of the window, inside it (v2.32.0)](#menu-cap)
@@ -195,6 +196,23 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## engine/scales.ts, engine/midi.ts, engine/document.ts, engine/catalogue.ts, audio/notes.ts, audio/player.ts, audio/player-worklet.ts, ui/midi-input.ts, ui/piano-roll.ts, ui/inspector-pane.ts, i18n/added/midi-expression (25 files) · scale highlighting, the arpeggiator, and live sustain, mod wheel and pitch bend (v2.35.0) {#midi-expression}
+
+- refers-to: engine/scales.ts (new) :: `SCALES`, `parseKey`, `inScale`; engine/midi.ts :: `arpCycle`, `arpPick`, `arpeggiate`, `applySustain`, `expressionOf`, `BEND_RANGE`; engine/document.ts :: `MidiFx` (the `arpeggio` member), reduce > `set-track-midi-fx`; engine/catalogue.ts :: `set-track-midi-fx`; audio/notes.ts :: `applyMidiFx`, `renderNoteMedia`; audio/player.ts :: `liveBend`, `liveModulation`; audio/player-worklet.ts :: the `live-bend` and `live-modulation` messages; ui/midi-input.ts :: `mountMidiInput` (the take's controllers, `commit`, the pedal, the live arpeggiator, `onMessage`); ui/piano-roll.ts :: the head's Scale and Root selects, `scaleNow`, `onScale`, the rows in `draw`; ui/inspector-pane.ts :: the MIDI effects row, `midiFxRef`, the add and change handlers
+- kind: feature
+- logged: v2.35.0 · 2026-12-07 · issue #34
+
+Phase 1 of the full-studio work asked for on issue #34.
+
+- Scale highlighting. The note editor's head gains Scale (Off, Session key, then twelve scales) and Root (C to B, disabled unless a scale is picked, so the row never changes size). The choice is kept by this browser under `formwav.pianoScale`, because it is a way of looking, not a part of the session. Session key reads the key in force at the editor's start (`keyAt` on the tempo map) and parses its name ("F# minor", "Bb"); no key set means no highlighting. Rows outside the scale take the black-key colour and rows in it the white-key colour; the root's rows get a 14 percent wash of `--accent-color` on top. Only the canvas is redrawn; the key column keeps its piano colours.
+- Arpeggiator. A new MIDI effect, `{ kind: "arpeggio", mode, beats, octaves, gate }`, cleaned by the reducer to up, down, up and down, as played, or random; a step of 1/64 to 4 beats; 1 to 4 octaves; a gate of 10 to 100 percent. Rendering (`arpeggiate`): steps on a grid of `beats` from the clip's frame 0; a key counts at a step from half a step before it starts, so a key played a little late still joins its step; the pattern starts again whenever no key is held. Random is a hash of the step number, so a clip renders the same every time. Live: on the armed track, held keys go to the arpeggiator instead of sounding, and a timer steps through them at the session's tempo. The first step plays at once, each note ends after its gate, and the timer is scheduled from the previous step's time so it does not drift. Transpose and velocity still apply to each step, as they do to keys played directly. The test that held the reducer's cleaning used "arpeggio" as its example of an unknown kind; it now uses "strum".
+- Sustain pedal (controller 64, down at 64 and over). Live: a key let go while the pedal is down keeps sounding until the pedal comes up, unless the key is played again, which starts it afresh. With the arpeggiator, the pedal keeps let-go keys in its cycle. Rendering (`applySustain`, applied before the MIDI effects, both in a take and in `renderNoteMedia`): a note whose end falls inside a pedal-down span sounds until the pedal comes up, or until the same pitch starts again. It works with every instrument, plug-ins included, because it only changes note lengths.
+- Mod wheel (controller 1) and bend wheel. Live: sent to the worklet as `live-modulation` (0 to 1) and `live-bend` (semitones, 8192 either way being `BEND_RANGE`, 2, MIDI's default). Rendering: `expressionOf` turns a clip's controllers into `[seconds, value]` changes, which `/api/midi/render` takes as `bend` and `modulation`; the built-in synth, the subtractive synth and the sampler follow them. Plug-in instruments get the notes only for now (Phase 5).
+- Takes keep controllers 64 and 1 and the bend as the clip's `controllers`, in the clip's media frames like its notes, so a performance renders the way it was heard, and a MIDI file export carries them out as before.
+- Agents: `set-track-midi-fx`'s catalogue entry now spells out every effect's fields with their ranges, so an agent can build an arpeggio without guessing; the harness skill's MIDI recipe says the same.
+- Strings: 23 in `i18n/added/midi-expression` for the 25 languages (Scale, Root, Off and Mode were already translated).
+- Seen: `tsc` and `npm run build` pass. In Chromium (a stand-in Web MIDI keyboard, the worklet's messages watched), at 1440 by 900, with and without the CPU throttled 4x: the scale rows (out of D major 17, in 25, root tinted 56/36/26 in red, green, blue); Root disabled for Off and Session key and enabled for a scale; the choice kept; the arpeggio's fields, its mode select committing one undo step; a three-key chord arpeggiated live, steps 114 to 137 ms apart at 120 BPM (a sixteenth is 125), silent once the keys are up; bend and mod wheel reaching the worklet; a note let go under the pedal ending only when the pedal came up. No console error, no layout shift. The interface tests for notes, MIDI files, instruments, every string's translation and clipping at three sizes pass.
 
 ## ui/picture-comfyui.ts, ui/picture.ts, styles/shell.css, i18n/added/comfyui (25 files) · the picture panel runs a ComfyUI workflow on the picture (v2.33.0) {#picture-comfyui}
 
