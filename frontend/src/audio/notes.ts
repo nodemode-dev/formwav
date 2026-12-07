@@ -94,6 +94,8 @@ export async function renderNoteMedia(engine: Engine, trackId: string, clipId: s
 export function instrumentBody(inst: Instrument | undefined, synth: SynthPatch): object {
   if (inst?.kind === "sampler") return { sampler: { media: inst.media, root: inst.root }, patch: { wave: "sine", attack: 0.002, decay: 0, sustain: 1, release: 0.1, gain: 1 } };
   if (inst?.kind === "plugin") return { plugin: inst.id };
+  // P2: an external instrument sounds on its MIDI device, so the clip's own media is silence of the notes' length
+  if (inst?.kind === "external") return { patch: { wave: "sine", attack: 0.001, decay: 0, sustain: 1, release: 0.01, gain: 0 } };
   if (inst && isInstrumentKind(inst.kind)) return { instrument: { kind: inst.kind, values: instrumentValues(inst.kind, (inst as { values?: Record<string, number> }).values) } };
   const own = cleanSynth(synth);
   return { patch: { wave: own.wave, attack: own.attack, decay: own.decay, sustain: own.sustain, release: own.release, gain: 0.25, cutoff: own.cutoff, resonance: own.resonance } };

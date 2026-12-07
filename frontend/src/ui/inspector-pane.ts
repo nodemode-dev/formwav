@@ -5,6 +5,7 @@ import { importFile } from "../io/media-client";
 import { formatClock, parseTimecodeSeconds, timecodeRate } from "./shell";
 import { PALETTE, SPATIAL_FORMATS, type SpatialFormat } from "../engine/document";
 import { ARP_MODE_NAMES, ARP_MODES } from "../engine/midi";
+import { midiOutputs } from "./midi-ports";
 import { LAYOUT_IDS, layoutTable, type LayoutRow } from "../audio/surround";
 import { fitToRange } from "../engine/editing";
 import { assignLyrics } from "../engine/align-lyrics";
@@ -140,7 +141,7 @@ const BODY = `
   <div class="fw-rtfx-list" data-scope="track" data-empty="No realtime effects yet"></div>
   <div class="fw-analyze-buttons" data-midifx-row title="MIDI effects on this note track, before the instrument: its clips keep the notes as played and sound them after these, and live MIDI passes through them"><select data-midifx="kind" aria-label="MIDI effect to add"><option value="transpose">Transpose</option><option value="velocity">Velocity</option><option value="quantize">Quantize</option><option value="duration">Duration</option><option value="delay">Delay</option><option value="arpeggio">Arpeggio</option></select><button type="button" class="fw-ibtn" data-midifx="add">Add MIDI effect</button></div>
   <div data-midifx-list></div>
-  <div class="fw-analyze-buttons" title="What plays this note track's clips: the built-in synth, a sampler re-pitching a session clip from its root note, or a CLAP or VST3 instrument from the plugin folder"><label class="fw-q-field">Instrument <select data-instrument aria-label="Instrument"><option value="synth">Synth</option><option value="subtractive">Subtractive synth</option><option value="drums">Drum synth</option><option value="sampler">Sampler</option></select></label><label class="fw-q-field" data-sampler-only hidden>Sample <select data-sampler-media aria-label="Sample"></select></label><label class="fw-q-field" data-sampler-only hidden>Root <input type="number" min="0" max="127" step="1" value="60" data-sampler-root aria-label="Root note"></label></div>
+  <div class="fw-analyze-buttons" title="What plays this note track's clips: the built-in synth, a sampler re-pitching a session clip from its root note, or a CLAP or VST3 instrument from the plugin folder"><label class="fw-q-field">Instrument <select data-instrument aria-label="Instrument"><option value="synth">Synth</option><option value="subtractive">Subtractive synth</option><option value="drums">Drum synth</option><option value="sampler">Sampler</option><option value="external">External MIDI</option></select></label><label class="fw-q-field" data-sampler-only hidden>Sample <select data-sampler-media aria-label="Sample"></select></label><label class="fw-q-field" data-sampler-only hidden>Root <input type="number" min="0" max="127" step="1" value="60" data-sampler-root aria-label="Root note"></label><label class="fw-q-field" data-external-only hidden title="The MIDI output this track's notes are sent to while the session plays, and what is played on it while it is armed">Device <select data-external-device aria-label="MIDI output" translate="no"></select></label><label class="fw-q-field" data-external-only hidden>Channel <input type="number" min="1" max="16" step="1" value="1" data-external-channel aria-label="MIDI channel"></label></div>
   ${INSTRUMENT_FIELDS}
   <div class="fw-analyze-buttons"><button type="button" class="fw-ibtn" data-fill-gaps title="Fill every gap between this track's clips with room tone: learned from half a second at each side, moving from the one background to the other across the gap">Fill gaps with room tone</button></div>
   <div data-stems></div>
@@ -1369,6 +1370,26 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
   const instSel = body.querySelector<HTMLSelectElement>("[data-instrument]");
   const sampleSel = body.querySelector<HTMLSelectElement>("[data-sampler-media]");
   const rootField = body.querySelector<HTMLInputElement>("[data-sampler-root]");
+  // P2: External MIDI: the outputs listed when the row is shown, kept by value (never rebuilt while one is chosen)
+  const extDevice = body.querySelector<HTMLSelectElement>("[data-external-device]");
+  const extChannel = body.querySelector<HTMLInputElement>("[data-external-channel]");
+  const fillMidiOutputs = async (keep: string) => {
+    if (!extDevice) return;
+    const names = await midiOutputs();
+    if (keep && !names.includes(keep)) names.unshift(keep);
+    const have = [...extDevice.options].map((o) => o.value);
+    if (have.join("\n") !== names.join("\n")) {
+      for (const o of [...extDevice.options]) if (!names.includes(o.value)) o.remove();
+      names.forEach((n, i) => {
+        if (have.includes(n)) return;
+        const o = document.createElement("option");
+        o.value = n;
+        o.textContent = n;
+        extDevice.insertBefore(o, extDevice.options[i] ?? null);
+      });
+    }
+    if (keep && extDevice.value !== keep) extDevice.value = keep;
+  };
   fetch("/api/midi/instruments")
     .then((r) => (r.ok ? r.json() : []))
     .then((list: { id: string; name: string }[]) => {
@@ -1385,7 +1406,13 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
   instrumentRef = (track) => {
     const doc = engine.get("document");
     const inst = track.instrument;
-    const value = inst?.kind === "sampler" ? "sampler" : inst?.kind === "plugin" ? inst.id : inst && isInstrumentKind(inst.kind) ? inst.kind : "synth";
+    const value = inst?.kind === "sampler" ? "sampler" : inst?.kind === "plugin" ? inst.id : inst?.kind === "external" ? "external" : inst && isInstrumentKind(inst.kind) ? inst.kind : "synth";
+    for (const el of body.querySelectorAll<HTMLElement>("[data-external-only]")) if (el.hidden === (inst?.kind === "external")) el.hidden = inst?.kind !== "external";
+    if (inst?.kind === "external") {
+      void fillMidiOutputs(inst.device);
+      const ch = String(inst.channel + 1);
+      if (extChannel && document.activeElement !== extChannel && extChannel.value !== ch) extChannel.value = ch;
+    }
     for (const group of body.querySelectorAll<HTMLElement>("[data-inst-params]")) {
       const kind = group.dataset.instParams as InstrumentKind;
       const on = inst?.kind === kind;
@@ -1413,13 +1440,21 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
     }
     for (const el of body.querySelectorAll<HTMLElement>("[data-sampler-only]")) el.hidden = inst?.kind !== "sampler";
   };
-  const setInstrument = () => {
+  const setInstrument = (choice?: unknown) => {
     const hit = find(engine.get("document"));
     if (!hit || !instSel) return;
-    const v = instSel.value;
+    const v = typeof choice === "string" ? choice : instSel.value;
     const label = instSel.selectedOptions[0]?.textContent ?? v;
     const had = hit.track.instrument;
-    const next: Instrument | null = v === "synth" ? null : v === "sampler" ? { kind: "sampler", media: sampleSel?.value ?? "", root: Number(rootField?.value ?? 60) } : isInstrumentKind(v) ? { kind: v, values: had?.kind === v ? (had as { values: Record<string, number> }).values : {} } : { kind: "plugin", id: v, name: label.replace(/ \(CLAP\)$/, "") };
+    if (v === "external" && !extDevice?.value) {
+      // P2: the outputs are looked for first; with none there is nothing to send to
+      void fillMidiOutputs("").then(() => {
+        if (extDevice?.value) setInstrument("external");
+        else setText(notice, "No MIDI output found: connect a device or a virtual MIDI port, then choose External MIDI again");
+      });
+      return;
+    }
+    const next: Instrument | null = v === "synth" ? null : v === "sampler" ? { kind: "sampler", media: sampleSel?.value ?? "", root: Number(rootField?.value ?? 60) } : v === "external" ? { kind: "external", device: extDevice?.value ?? "", channel: Math.max(0, Math.min(15, Math.round(Number(extChannel?.value ?? 1)) - 1)) } : isInstrumentKind(v) ? { kind: v, values: had?.kind === v ? (had as { values: Record<string, number> }).values : {} } : { kind: "plugin", id: v, name: label.replace(/ \(CLAP\)$/, "") };
     if (next?.kind === "sampler" && !next.media) {
       setText(notice, "Choose a clip to sample first");
       return;
@@ -1432,6 +1467,8 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
     })();
   };
   instSel?.addEventListener("change", setInstrument);
+  extDevice?.addEventListener("change", setInstrument);
+  extChannel?.addEventListener("change", setInstrument);
   // S14: a value of the subtractive or drum synth: kept by name on the track, the track's note clips played again
   body.addEventListener("change", (e) => {
     const el = (e.target as HTMLElement).closest<HTMLInputElement | HTMLSelectElement>("[data-inst-param]");

@@ -416,7 +416,20 @@ export interface Picture {
 }
 
 /** PT-15: a note track's instrument beside the built-in synth. */
-export type Instrument = { kind: "sampler"; media: string; root: number } | { kind: "plugin"; id: string; name: string } | { kind: InstrumentKind; values: Record<string, number> };
+export type Instrument = { kind: "sampler"; media: string; root: number } | { kind: "plugin"; id: string; name: string } | { kind: InstrumentKind; values: Record<string, number> } | { kind: "external"; device: string; channel: number };
+
+/** P2: a MIDI controller (a channel 0 to 15 and a controller number 0 to 127) moving one of the session's values: a
+ *  track's fader (-60 to 12 dB), pan, mute or solo (on at 64 and over), the master fader, or a value of a track's
+ *  subtractive or drum synth over its range. */
+export type MidiTarget =
+  | { kind: "track-gain" | "track-pan" | "track-mute" | "track-solo"; trackId: string }
+  | { kind: "master-gain" }
+  | { kind: "instrument"; trackId: string; param: string };
+export interface MidiMapping {
+  channel: number;
+  controller: number;
+  target: MidiTarget;
+}
 
 /** The built-in synth's patch: the oscillator's wave, the envelope in seconds (sustain 0 to 1) and the low-pass's
  *  cutoff in Hz (0 open) and resonance (a Q). */
@@ -747,6 +760,8 @@ export interface SessionDoc {
   synth?: SynthPatch;
   /** The syllable a note without a lyric sings ("da" or "la"); absent is "da". */
   singSyllable?: SingSyllable;
+  /** P2: MIDI controllers learned to move the session's values; absent is none. */
+  midiMap?: MidiMapping[];
   /** L4b: who sings this session's note clips (a stock singer's id or a person's own); absent is the soprano. */
   singer?: string;
   /** L4c: the singers made from people's own recordings, each with the permission confirmed for it: when, and from
@@ -876,6 +891,7 @@ export type Command =
   | { type: "shift-lyrics"; trackId: string; clipId: string; from: number; by: 1 | -1 }
   | { type: "set-note-phonemes"; trackId: string; clipId: string; index: number; phonemes: readonly string[] | null }
   | { type: "set-sing-syllable"; syllable: SingSyllable }
+  | { type: "set-midi-map"; mappings: MidiMapping[] }
   | { type: "place-sung"; noteClipId: string; media: MediaRef; at: number; sig: string; name?: string }
   | { type: "set-singer"; singer: string }
   | { type: "add-singer"; id: string; name: string; permission: { at: string; media: string } }
@@ -1421,6 +1437,26 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
       const { singSyllable: _old, ...rest } = doc;
       return cmd.syllable === DEFAULT_SYLLABLE ? rest : { ...rest, singSyllable: cmd.syllable };
     }
+    case "set-midi-map": {
+      // P2: the whole list; one mapping a controller (the later wins), targets of tracks that are not there dropped
+      const tracks = new Set(doc.tracks.map((t) => t.id));
+      const seen = new Map<string, MidiMapping>();
+      for (const m of Array.isArray(cmd.mappings) ? cmd.mappings : []) {
+        const channel = Math.round(Number(m?.channel));
+        const controller = Math.round(Number(m?.controller));
+        const t = m?.target;
+        if (!(channel >= 0 && channel <= 15 && controller >= 0 && controller <= 127) || !t) continue;
+        let target: MidiTarget | null = null;
+        if (t.kind === "master-gain") target = { kind: "master-gain" };
+        else if ((t.kind === "track-gain" || t.kind === "track-pan" || t.kind === "track-mute" || t.kind === "track-solo") && tracks.has(t.trackId)) target = { kind: t.kind, trackId: t.trackId };
+        else if (t.kind === "instrument" && tracks.has(t.trackId) && typeof t.param === "string" && t.param) target = { kind: "instrument", trackId: t.trackId, param: t.param.slice(0, 64) };
+        if (target) seen.set(`${channel}:${controller}`, { channel, controller, target });
+      }
+      const next = [...seen.values()];
+      if (JSON.stringify(next) === JSON.stringify(doc.midiMap ?? [])) return doc;
+      const { midiMap: _old, ...rest } = doc;
+      return next.length ? { ...rest, midiMap: next } : rest;
+    }
     case "set-clip-media": {
       let changed = false;
       const old = (c: Clip) => doc.media[c.mediaId];
@@ -1594,7 +1630,7 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
     case "set-track-instrument": {
       // PT-15: the track's instrument; null returns it to the built-in synth
       const i = cmd.instrument;
-      const clean: Instrument | null = !i ? null : i.kind === "sampler" ? { kind: "sampler", media: String(i.media), root: Math.max(0, Math.min(127, Math.round(Number(i.root) || 60))) } : i.kind === "plugin" ? { kind: "plugin", id: String(i.id), name: String(i.name) } : i.kind === "subtractive" || i.kind === "drums" ? { kind: i.kind, values: cleanInstrumentValues(i.kind, i.values) } : null;
+      const clean: Instrument | null = !i ? null : i.kind === "sampler" ? { kind: "sampler", media: String(i.media), root: Math.max(0, Math.min(127, Math.round(Number(i.root) || 60))) } : i.kind === "plugin" ? { kind: "plugin", id: String(i.id), name: String(i.name) } : i.kind === "subtractive" || i.kind === "drums" ? { kind: i.kind, values: cleanInstrumentValues(i.kind, i.values) } : i.kind === "external" && typeof i.device === "string" && i.device.trim() ? { kind: "external", device: i.device.trim().slice(0, 300), channel: Math.max(0, Math.min(15, Math.round(Number(i.channel) || 0))) } : null;
       return mapTrack(doc, cmd.trackId, (t) => {
         if (JSON.stringify(t.instrument ?? null) === JSON.stringify(clean)) return t;
         const { instrument: _old, ...rest } = t;

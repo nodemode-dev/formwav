@@ -195,6 +195,18 @@ input[type="range"], input[type="checkbox"], input[type="radio"] { accent-color:
    padding: two for where to pair, three for the guest link and its address. */
 .fw-devices-where { box-sizing: content-box; block-size: 2lh; }
 .fw-devices-where.fw-devices-link { block-size: 3lh; }
+/* P2: Settings > MIDI: the clock note holds three lines (it becomes the tempo heard while following), the learned
+   controllers are rows with Remove at their end, and the list says when it is empty. */
+.fw-midi-dialog { inline-size: min(560px, calc(100vw - 32px)); }
+.fw-midi-dialog .fw-field { grid-template-columns: 9.5em minmax(0, 1fr); }
+.fw-midi-dialog .fw-cloud-list { block-size: 140px; font-size: var(--fs-13); }
+.fw-midi-map { padding: var(--space-1) var(--space-2); }
+.fw-midi-tempo { box-sizing: content-box; block-size: 3lh; margin: 0; overflow: hidden; }
+.fw-midi-sub { margin: var(--space-3) 0 var(--space-1); font-size: var(--fs-13); font-weight: 600; color: var(--text-primary); }
+.fw-midi-learn select { flex: 1 1 0; min-inline-size: 0; }
+.fw-midi-map { display: flex; align-items: center; gap: var(--space-2); }
+.fw-midi-map [data-r="what"] { flex: 1 1 auto; }
+.fw-midi-maps:empty::before { content: attr(data-empty); display: block; padding: var(--space-1) 0; font-size: var(--fs-12); color: var(--text-muted); }
 /* File > Open: a session on disk, under the saved ones */
 .fw-popover-file { inline-size: 100%; margin-block-start: var(--space-2); justify-content: center; }
 /* L1: a note's lyric typed in place, over the note, out of the panel's flow so nothing moves */

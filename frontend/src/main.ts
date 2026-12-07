@@ -41,6 +41,8 @@ import { mountDrawTool } from "./ui/draw-tool";
 import { mountPicture } from "./ui/picture";
 import { mountPictureLane } from "./ui/picture-lane";
 import { mountMidiInput } from "./ui/midi-input";
+import { mountMidiOut } from "./ui/midi-out";
+import { mountMidiSettings } from "./ui/midi-settings";
 import { mountMixer } from "./ui/mixer";
 import { mountMediaPane } from "./ui/media-pane";
 import { mountModelsPane } from "./ui/models-pane";
@@ -215,6 +217,8 @@ if (host) {
   mountStartContent(host, engine); // Home > Start's Demos and Templates, File > New from template, Help > Demos
   mountCloud(host, engine);
   mountRoom(host, engine);
+  mountMidiSettings(host, engine); // P2: Settings > MIDI…: clock out and follow, learned controllers
+  mountMidiOut(engine); // P2: External MIDI tracks and the clock sent while the transport plays
   mountShare(host, engine, player);
   mountAgents(host);
   mountPreferences(host, engine); // formvis's Preferences: Settings > Preferences…, Cmd or Ctrl comma

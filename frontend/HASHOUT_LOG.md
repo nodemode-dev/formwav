@@ -98,6 +98,8 @@ frontend/
 
 ## Table of contents
 
+- [MIDI out, MIDI clock and sync, and MIDI learn (v2.36.0)](#midi-out)
+- [Track and note-editor words that had no translation (v2.36.0)](#track-words)
 - [Scale highlighting, the arpeggiator, and live sustain, mod wheel and pitch bend (v2.35.0)](#midi-expression)
 - [The picture panel runs a ComfyUI workflow on the picture (v2.33.0)](#picture-comfyui)
 - [A cut-off menu shows that more rows lie below (v2.32.0)](#menu-more-hint)
@@ -196,6 +198,33 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## ui/midi-ports.ts, ui/midi-out.ts, ui/midi-learn.ts, ui/midi-settings.ts (new), ui/midi-input.ts, ui/inspector-pane.ts, ui/prefs.ts, main.ts, engine/document.ts, engine/index.ts, engine/inspect.ts, engine/describe.ts, engine/catalogue.ts, audio/notes.ts, styles/form-family.css, i18n/added/midi-out (25 files) · MIDI out, MIDI clock and sync, and MIDI learn (v2.36.0) {#midi-out}
+
+- refers-to: ui/midi-ports.ts :: `midiOutputs`, `sendMidi`, `clearMidi`, `viaEngine`, `flush`; ui/midi-out.ts :: `clockSettings`, `setClockSettings`, `trackMidiEvents`, `mountMidiOut` (`tick`, `panic`, `clockStart`, the transport subscription); ui/midi-learn.ts :: `learnNext`, `takeController`; ui/midi-settings.ts :: `mountMidiSettings`; ui/midi-input.ts :: `external`, `sound`, `thru`, `follow`, `onMessage` (its `source`), `listenThroughEngine`; ui/inspector-pane.ts :: the instrument row's External MIDI, `fillMidiOutputs`, `instrumentRef`, `setInstrument(choice)`; engine/document.ts :: `Instrument` (`external`), `MidiTarget`, `MidiMapping`, `SessionDoc.midiMap`, reduce > `set-midi-map`, `set-track-instrument`; engine/index.ts :: `dispatchMerged`; engine/inspect.ts :: `instrument`, `midi_effects`, `midi_map`; audio/notes.ts :: `instrumentBody`
+- kind: feature
+- logged: v2.36.0 · 2026-12-07 · issue #34
+
+Phase 2 of issue #34.
+
+- External MIDI is a note track instrument, `{ kind: "external", device, channel }` (channel 0 to 15, shown 1 to 16). Its clips render as silence of the notes' length (the built-in synth at gain 0), so the timeline and exports keep the clip in place and the sound comes from the device. While the transport plays, `mountMidiOut` sends each such track's notes and controllers. The notes go through the same pedal and MIDI effects as a render (`trackMidiEvents`), mapped through the clip's trim and its media's rate, and cut at its ends. Mute and solo apply as they do in the mixer. Sends go up to 150 ms ahead from a 25 ms timer, each with its time on performance.now's clock, worked out from the transport's last report. When the position jumps (a seek or a loop, over a quarter second from where it was expected), and when the transport stops, `panic` drops what was sent ahead (`clearMidi`) and sends note-offs for what is sounding. While the track is armed, what is played on a keyboard goes through to the device on its channel (`sound`, `thru`) instead of the live synth, arpeggiator steps included, and is still recorded.
+- Outputs: through Web MIDI where the page has it. Otherwise, in the desktop app's WebKit, they go through the engine: `GET /api/midi/outputs`, and `POST /api/midi/out` with one request per device per task, each message with its delay. The core's own thread sends each message when it is due (native #midi-out).
+- Clock out (Settings > MIDI…, kept by this browser under `formwav.midiClock`): 24 ticks a quarter note at the tempo map's tempo, each scheduled at its own sample (`tickToSample`), so tempo changes are followed. Start (FA) from the top, otherwise song position (F2, sixteenths) then continue (FB), and stop (FC).
+- Clock follow: messages at F0 and above, from the named input only (the source's name now comes with every message, on both input paths): FA seeks to 0 and plays, FB plays, FC stops, F2 seeks to the sixteenth. The clock's ticks are timed and shown as "Tempo heard" in the dialog; the session's tempo is not changed (that would be an undo step at every tick). Following is ignored when the same device is also the clock out, so the two cannot loop.
+- MIDI learn: `SessionDoc.midiMap`, set as a whole list by `set-midi-map` (one mapping per controller, the later wins; targets of tracks that are not there are dropped). Targets: a track's fader (-60 to 12 dB), pan, mute or solo (on at 64 and over), the master fader, or a subtractive or drum synth value over its range (a value in Hz, such as Cutoff, moves exponentially). A learned controller moves its target instead of doing what it does unmapped. One controller's movement is one undo step: `Engine.dispatchMerged` keeps changing the document without a new step while the same key keeps coming within 1.5 s and nothing has been undone. A synth value is heard live at once, and the track's note clips render again 800 ms after the controller stops. In the dialog, the Learn button waits for the next controller moved (`learnNext`); Escape and Close stop it.
+- The MIDI dialog: built once. The selects are reconciled by value. The learned list keeps one row per controller, patched with `setText`. The clock note reserves three lines (`.fw-midi-tempo`), because it becomes the tempo heard while following. Its row in Preferences > Agents and devices opens it through the menu item, as Devices does.
+- Fixed while building: choosing External MIDI first looks for outputs; a document update during that wait put the select back to Synth, and the second call read "synth" and set nothing. `setInstrument` now takes the choice through the wait.
+- Agents: `set-track-instrument` and `set-midi-map` are in the catalogue with their fields. `get_session_state` now shows a note track's instrument and MIDI effects, and the session's `midi_map`, each only when present, so an agent can read what it is changing. Before this, neither the instrument, the MIDI effects nor the mappings were visible to agents at all.
+- Strings: 27 in `i18n/added/midi-out` (the History step "Changed the MIDI mappings" among them).
+- Seen: `tsc` and `npm run build` pass. Chromium with a stand-in Web MIDI input and output that records what it is sent, at 1440 by 900. Unthrottled: an External MIDI track on channel 3 played its three notes 497 and 999 ms apart (500 and 1000 at 120 BPM), its note-offs sent and the ahead-sent cleared at stop; the clock 47.3 ticks a second (48 expected) with a start and a stop; FA, FC and F2 followed (F2 16 0 put the counter at 00:00:02.000); controller 7 learned to the track's fader, seven moves one undo step, the fader at 12 dB for 127; a key played on the armed track sent out on channel 3. CPU throttled 4x: the same, the notes 535 and 1025 ms apart and the clock 46.9 a second, because the times come from the transport's reports, which a throttled main thread receives late. No console error, no layout shift, and in all 25 languages nothing untranslated on the note editor, the inspector's MIDI rows or the MIDI dialog. All 40 interface tests and the 666 engine tests pass. A real MIDI device was not reached: this machine has no MIDI system ("MIDI support could not be initialized"); the engine's route was run against its test output (two messages 250 ms apart arrived 250 ms apart).
+
+## i18n/added/track-words (25 files) · track and note-editor words that had no translation (v2.36.0) {#track-words}
+
+- refers-to: ui/lanes.ts (a track's line under its name), ui/piano-roll.ts (the note editor's state)
+- kind: fix
+- logged: v2.36.0 · 2026-12-07
+
+Found while checking the Phase 1 and 2 strings in all 25 languages: a stereo track's line ("Stereo, no effects", "Stereo, 1 effect", "Stereo, 3 effects") and the note editor's state ("Notes · 3 notes", "2 clips · 5 notes") stayed English in every language. "Mono, no effects" was in the tables word for word, but none of the parts these lines split into were. The translator splits a line at ", " and " · " and translates each part, so the five parts are added: "no effects", "{0} effect", "{0} effects", "{0} notes" and "{0} clips", with plural forms where a language has them. After this, the check of every string on screen found nothing missing on these surfaces in any of the 25 languages.
 
 ## engine/scales.ts, engine/midi.ts, engine/document.ts, engine/catalogue.ts, audio/notes.ts, audio/player.ts, audio/player-worklet.ts, ui/midi-input.ts, ui/piano-roll.ts, ui/inspector-pane.ts, i18n/added/midi-expression (25 files) · scale highlighting, the arpeggiator, and live sustain, mod wheel and pitch bend (v2.35.0) {#midi-expression}
 
