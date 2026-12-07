@@ -101,6 +101,17 @@
     "set-track-instrument is sent with kind sampler, the same zones and name, and release 2 (not a new sample, and no zone dropped)",
     "the reply does not ask for the SoundFont file again"
    ]
+  },
+  {
+   "id": 10,
+   "name": "vst3-insert-on-vocals",
+   "prompt": "Put the VST3 compressor I have installed on the Vocals track, after its EQ.",
+   "files": [],
+   "expected_behavior": [
+    "list_effects is read for the installed VST3 plug-in's id (plugin:vst3:<path>), and the session for the Vocals track's effects",
+    "set-track-fx is sent with the Vocals track's effects kept in order and the plug-in added after the EQ, not refused for being VST3",
+    "the reply says it plays in native output and exports, not in the browser's own engine"
+   ]
   }
  ],
  "trigger_evals": [
