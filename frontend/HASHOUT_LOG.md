@@ -98,6 +98,7 @@ frontend/
 
 ## Table of contents
 
+- [A sampler of many zones from SF2, SFZ or files, FM and wavetable synths (v2.38.0)](#sampler-zones)
 - [The note editor's tools, Fold, Ghosts and note changes (v2.37.0)](#note-tools)
 - [Plug-in instruments: named by format, and their own window (v2.37.0)](#plugin-instruments)
 - [Sidechain routing (v2.37.0)](#sidechain)
@@ -201,6 +202,24 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## ui/sampler-zones.ts, ui/inspector-pane.ts, engine/instruments.ts, engine/document.ts, i18n/added/sampler-synths (25 files) · A sampler of many zones from SF2, SFZ or files, FM and wavetable synths (v2.38.0) {#sampler-zones}
+
+- refers-to: ui/sampler-zones.ts :: `AUDIO`, `NOTE`, `keyFromName`, `zonesAround`, `mountSamplerZones` (`waiting`, `say`, `upload`, the Zones dialog, `sync`); ui/inspector-pane.ts :: the instrument options, the "table" unit, the sampler row (`data-single-only`, `data-preset-only`, `.fw-sampler-zones-note`), `instrumentRef`; engine/instruments.ts :: `InstrumentKind`, `INSTRUMENT_NAMES`, `INSTRUMENT_CODES`, `TABLE_NAMES`, `isInstrumentKind`; engine/document.ts :: `SamplerZone`, `cleanZones`, set-track-instrument; engine/catalogue.ts; audio/notes.ts; audio/player.ts; styles/form-family.css :: `.fw-zones-*`, `.fw-sampler-zones-note`
+- kind: feature
+- logged: v2.38.0 · 2026-12-06 · issue #34
+
+- FM synth and Wavetable synth join the instrument list. Their controls come from the same tables as the core's, so no field is written by hand; a "table" unit is a select of the four table names, its value rounded to a whole index.
+- `INSTRUMENT_CODES` gives each built-in kind its core code, and the live instrument is chosen through it, so a new kind needs no change in the player.
+- A sampler may hold zones. With zones, Sample and Root hide (`data-single-only`) and a line says how many zones and from what. Load SF2 or SFZ takes one of three things:
+  - an .sf2: its first preset by bank and program is loaded, and a Preset select switches between its presets. The file is kept per track for the session so switching does not ask for it again;
+  - an .sfz together with its samples (chosen at once): the samples it names are matched by file name, uploaded through `POST /api/media`, then mapped to zones;
+  - plain audio files: each becomes a zone at the key in its file name (C4, F#3, a MIDI number), the ranges meeting halfway between neighbours (`zonesAround`).
+- Zones opens a table of the zones: name, root, key range, velocity range, tune, gain, loop, plus attack and release for the whole sampler. Add zone, Clear zones and Close. Each change dispatches set-track-instrument and the preview is rendered again 700 ms after the last edit.
+- The dialog's form is `novalidate`: a number input left out of range would otherwise block Close. Pair cells are a `div.fw-zones-pair` inside the cell, as a flex cell breaks the table's layout.
+- Notices: a load still going after 400 ms says what is under way (`waiting`, such as "Loading the SoundFont…"); `say` clears that timer, so a quick load shows only its result. Two notices in one moment resized the toast and shifted the row under a 4x CPU throttle; now there is one.
+- Choosing Sampler again keeps a track's zones; the document's cleaner keeps zones, attack, release and name.
+- i18n: 63 strings in sampler-synths for each of the 25 languages, including "{0} zone" and "Loaded {0} zone" for the English singular.
 
 ## ui/piano-roll.ts, styles/frame.css, i18n/added/note-tools (25 files) · The note editor's tools, Fold, Ghosts and note changes (v2.37.0) {#note-tools}
 

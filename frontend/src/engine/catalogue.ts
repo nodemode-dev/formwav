@@ -38,7 +38,7 @@ export const COMMAND_PARAMS: Record<Command["type"], string> = {
   "set-picture-start": "start: number (session samples where the picture's first frame sits)",
   "set-picture-burn-in": "on: boolean",
   "set-frame-rate": "rate: FrameRateId | null",
-  "set-track-instrument": "trackId: string; instrument: { kind: 'sampler'; media: string; root: number } | { kind: 'plugin'; id: string; name: string } | { kind: 'subtractive' | 'drums'; values: Record<string, number> (engine/instruments.ts names) } | { kind: 'external'; device: string (a MIDI output's name); channel: number (0 to 15) } | null",
+  "set-track-instrument": "trackId: string; instrument: { kind: 'sampler'; media: string; root: number; zones?: { media; root; lo; hi; velLo; velHi; tune?: cents; gainDb?; loopStart?; loopEnd?; loopMode?: 0 | 1 (always) | 3 (while held); name? }[] (key zones and velocity layers; POST /api/midi/soundfont and /api/midi/sfz make them); attack?: s; release?: s; name? } | { kind: 'plugin'; id: string; name: string; state?: base64 } | { kind: 'subtractive' | 'drums' | 'fm' | 'wavetable'; values: Record<string, number> (engine/instruments.ts names) } | { kind: 'external'; device: string (a MIDI output's name); channel: number (0 to 15) } | null",
   "switch-playlist": "trackId: string; name: string",
   "comp-from-playlist": "trackId: string; name: string; start: number; end: number",
   "set-key": "name: string; camelot: string",

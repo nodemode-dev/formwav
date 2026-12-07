@@ -2,7 +2,7 @@ import { PROCESSOR_BY_ID, processorValues } from "./processors";
 import { FRAME_RATES, type FrameRateId } from "./timebase";
 import type { KeyChange, MeterChange, TempoChange } from "./tempo";
 import { clipPiece } from "./editing";
-import { cleanInstrumentValues, type InstrumentKind } from "./instruments";
+import { cleanInstrumentValues, isInstrumentKind, type InstrumentKind } from "./instruments";
 import { DEFAULT_SYLLABLE, SING_SYLLABLES, shiftLyrics, withLyrics, type SingSyllable } from "./lyrics";
 import { isPhoneme } from "./pronounce";
 
@@ -421,7 +421,46 @@ export interface Picture {
 }
 
 /** PT-15: a note track's instrument beside the built-in synth. */
-export type Instrument = { kind: "sampler"; media: string; root: number } | { kind: "plugin"; id: string; name: string; /** a CLAP instrument's saved state (base64): the sound set in its own editor */ state?: string } | { kind: InstrumentKind; values: Record<string, number> } | { kind: "external"; device: string; channel: number };
+/** v2.38.0: one sample of the multi-sample sampler: the keys and velocities it plays for (both ends included), its
+ *  root key and tuning in cents, its loop in samples of the media (mode 1 loops to the end of the sound, 3 while the
+ *  key is held, 0 or absent not at all) and its gain. */
+export interface SamplerZone {
+  media: string;
+  root: number;
+  tune?: number;
+  lo: number;
+  hi: number;
+  velLo: number;
+  velHi: number;
+  loopStart?: number;
+  loopEnd?: number;
+  loopMode?: 0 | 1 | 3;
+  gainDb?: number;
+  /** the sample's own name, as shown (a SoundFont's sample, an SFZ's or a dropped file's name) */
+  name?: string;
+}
+
+/** A sampler's zones kept within their ranges: whole keys and velocities with the low end first, tuning within an
+ *  octave, a loop only where it has a mode and an end past its start; at most 2048 zones. */
+export function cleanZones(given: unknown): SamplerZone[] {
+  if (!Array.isArray(given)) return [];
+  const int = (v: unknown, lo: number, hi: number, d: number) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Math.round(Number(v)))) : d);
+  return given.slice(0, 2048).flatMap((z): SamplerZone[] => {
+    if (!z || typeof z !== "object" || typeof (z as SamplerZone).media !== "string" || !(z as SamplerZone).media) return [];
+    const r = z as SamplerZone;
+    const [lo, hi] = [int(r.lo, 0, 127, 0), int(r.hi, 0, 127, 127)].sort((a, b) => a - b);
+    const [velLo, velHi] = [int(r.velLo, 0, 127, 1), int(r.velHi, 0, 127, 127)].sort((a, b) => a - b);
+    const loopStart = int(r.loopStart, 0, 1e9, 0);
+    const loopEnd = int(r.loopEnd, 0, 1e9, 0);
+    const mode = r.loopMode === 1 || r.loopMode === 3 ? r.loopMode : 0;
+    const tune = Number.isFinite(Number(r.tune)) ? Math.max(-1200, Math.min(1200, Number(r.tune))) : 0;
+    const gainDb = Number.isFinite(Number(r.gainDb)) ? Math.max(-96, Math.min(24, Number(r.gainDb))) : 0;
+    const name = typeof r.name === "string" && r.name.trim() ? { name: r.name.trim().slice(0, 80) } : {};
+    return [{ media: r.media, root: int(r.root, 0, 127, 60), lo, hi, velLo, velHi, ...(tune ? { tune } : {}), ...(mode && loopEnd > loopStart ? { loopStart, loopEnd, loopMode: mode } : {}), ...(gainDb ? { gainDb } : {}), ...name }];
+  });
+}
+
+export type Instrument = { kind: "sampler"; media: string; root: number; /** v2.38.0: several samples over key zones and velocity layers (a SoundFont, an SFZ or zones set by hand); when present they play instead of media and root */ zones?: SamplerZone[]; /** seconds, with zones */ attack?: number; release?: number; /** where the zones came from, as shown */ name?: string } | { kind: "plugin"; id: string; name: string; /** a CLAP instrument's saved state (base64): the sound set in its own editor */ state?: string } | { kind: InstrumentKind; values: Record<string, number> } | { kind: "external"; device: string; channel: number };
 
 /** P2: a MIDI controller (a channel 0 to 15 and a controller number 0 to 127) moving one of the session's values: a
  *  track's fader (-60 to 12 dB), pan, mute or solo (on at 64 and over), the master fader, or a value of a track's
@@ -1637,7 +1676,9 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
     case "set-track-instrument": {
       // PT-15: the track's instrument; null returns it to the built-in synth
       const i = cmd.instrument;
-      const clean: Instrument | null = !i ? null : i.kind === "sampler" ? { kind: "sampler", media: String(i.media), root: Math.max(0, Math.min(127, Math.round(Number(i.root) || 60))) } : i.kind === "plugin" ? { kind: "plugin", id: String(i.id), name: String(i.name), ...(typeof i.state === "string" && /^[A-Za-z0-9+/=]+$/.test(i.state) ? { state: i.state } : {}) } : i.kind === "subtractive" || i.kind === "drums" ? { kind: i.kind, values: cleanInstrumentValues(i.kind, i.values) } : i.kind === "external" && typeof i.device === "string" && i.device.trim() ? { kind: "external", device: i.device.trim().slice(0, 300), channel: Math.max(0, Math.min(15, Math.round(Number(i.channel) || 0))) } : null;
+      const zones = i?.kind === "sampler" ? cleanZones(i.zones) : [];
+      const seconds = (v: unknown, hi: number, d: number) => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(hi, Number(v))) : d);
+      const clean: Instrument | null = !i ? null : i.kind === "sampler" ? { kind: "sampler", media: String(i.media ?? ""), root: Math.max(0, Math.min(127, Math.round(Number(i.root) || 60))), ...(zones.length ? { zones, attack: seconds(i.attack, 10, 0.002), release: seconds(i.release, 20, 0.3), ...(typeof i.name === "string" && i.name.trim() ? { name: i.name.trim().slice(0, 120) } : {}) } : {}) } : i.kind === "plugin" ? { kind: "plugin", id: String(i.id), name: String(i.name), ...(typeof i.state === "string" && /^[A-Za-z0-9+/=]+$/.test(i.state) ? { state: i.state } : {}) } : isInstrumentKind(i.kind) ? { kind: i.kind, values: cleanInstrumentValues(i.kind, (i as { values?: unknown }).values) } : i.kind === "external" && typeof i.device === "string" && i.device.trim() ? { kind: "external", device: i.device.trim().slice(0, 300), channel: Math.max(0, Math.min(15, Math.round(Number(i.channel) || 0))) } : null;
       return mapTrack(doc, cmd.trackId, (t) => {
         if (JSON.stringify(t.instrument ?? null) === JSON.stringify(clean)) return t;
         const { instrument: _old, ...rest } = t;
