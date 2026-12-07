@@ -654,13 +654,7 @@ impl Player {
                 // AU-37: the instrument played live, mono into both channels at unity as a note clip plays at pan 0,
                 // before the master chain so the master's effects and meters include it
                 let mut scratch = std::mem::take(&mut self.live_scratch);
-                scratch.clear();
-                scratch.resize(len, 0.0);
-                live.render(&mut scratch);
-                for j in 0..len {
-                    left[done + j] += scratch[j];
-                    right[done + j] += scratch[j];
-                }
+                live.render_stereo(&mut left[done..done + len], &mut right[done..done + len], &mut scratch);
                 self.live_scratch = scratch;
             }
             for s in self.master_fx.iter_mut() {
@@ -994,6 +988,31 @@ impl Player {
         self.reapply_live_expression();
     }
 
+    /// v2.39.0: the live instrument as a plug-in instrument in its helper; the one it replaces is handed back (to be
+    /// dropped, its helper ended, outside the audio thread's lock).
+    #[cfg(feature = "native")]
+    pub fn set_live_plugin(&mut self, instrument: crate::helper::HelperInstrument) -> Option<crate::instruments::Live> {
+        let old = self.live.replace(crate::instruments::Live::Plugin(Box::new(instrument)));
+        self.reapply_live_expression();
+        old
+    }
+
+    /// v2.39.0: the live instrument taken out (a plug-in's helper then ends where the caller drops it).
+    pub fn take_live(&mut self) -> Option<crate::instruments::Live> {
+        self.live.take()
+    }
+
+    /// v2.39.0: whether the live instrument is a plug-in in its helper.
+    pub fn live_is_plugin(&self) -> bool {
+        self.live.as_ref().is_some_and(|l| l.always_runs())
+    }
+
+    /// v2.39.0: whether the live instrument needs rendering while the transport is stopped: keys sound, or it is a
+    /// plug-in whose tails the player cannot see.
+    pub fn live_wants_idle(&self) -> bool {
+        self.live.as_ref().is_some_and(|l| l.always_runs() || l.sounding() > 0)
+    }
+
     /// Releases every live note (the transport stopping, a panic).
     pub fn live_all_off(&mut self) {
         if let Some(live) = self.live.as_mut() {
@@ -1014,11 +1033,7 @@ impl Player {
         right[..n].fill(0.0);
         let Some(live) = self.live.as_mut() else { return };
         let mut scratch = std::mem::take(&mut self.live_scratch);
-        scratch.clear();
-        scratch.resize(n, 0.0);
-        live.render(&mut scratch);
-        left[..n].copy_from_slice(&scratch);
-        right[..n].copy_from_slice(&scratch);
+        live.render_stereo(&mut left[..n], &mut right[..n], &mut scratch);
         self.live_scratch = scratch;
         for j in 0..n {
             let (mut l, mut r) = (left[j], right[j]);

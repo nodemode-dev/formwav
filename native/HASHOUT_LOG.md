@@ -50,6 +50,7 @@ native/
 
 ## Table of contents
 
+- [Plug-ins live in helper processes: VST3, AU and LV2 inserts, and plug-in instruments from a keyboard (v2.39.0)](#live-helper)
 - [The sampler played live, with each zone's envelope, low-pass, layers and chokes (v2.39.0)](#sampler-live)
 - [FM and wavetable synths, and a sampler of many zones (v2.38.0)](#synths-zones)
 - [Plug-in instruments: LV2 synths played, and a CLAP instrument's saved sound (v2.37.0)](#instrument-hosts)
@@ -80,6 +81,30 @@ native/
 - [Plug-in host and helper fixes (v2.26.2)](#host-fixes-2-26-2)
 
 ---
+
+## Plug-ins live in helper processes: VST3, AU and LV2 inserts, and plug-in instruments from a keyboard (v2.39.0) {#live-helper}
+
+- refers-to: formwav-host/src/live.rs :: `MAX_BLOCK`, `Ev`, `Session`, `serve`, `run`, `clap::ClapSession`, `vst3s::Vst3Session`, `au::AuSession` (macOS); formwav-host/src/main.rs :: the `live` command; formwav-host/src/au.rs :: `sys`, `parse_id` (now pub(crate)); formwav-lv2/fwlv2.c :: `read_all`, `live`, `main`; formwav-dsp/src/helper.rs :: `Helper`, `HelperInsert`, `HelperInstrument`, `open_insert`, `helper_argv`; src/instruments.rs :: `Live::Plugin`, `render_stereo`, `always_runs`; src/render.rs :: `set_live_plugin`, `take_live`, `live_is_plugin`, `live_wants_idle`, the two live mixing sites; src/native.rs :: the stream callback's idle branch, `live_note`, `live_bend`, `live_modulation`, `live_all_off`, `live_instrument`, `live_plugin`, `live_plugin_off`, `set_mix`; src/python.rs :: the `NativeOutput` live methods, `render`'s hosted stage
+- kind: feature
+- logged: v2.39.0 · 2026-12-06 · issue #34
+
+- Why helpers: a CLAP effect already plays in the engine's own process (plugin.rs). VST3 and AU need their SDK's COM and CoreAudio plumbing, which fwhost has, and LV2 needs lilv, which fwlv2 links; hosting them in those programs reuses that code and keeps a plug-in's crash out of the engine.
+- The protocol, over the helper's standard input and output, little-endian:
+  - the helper starts with `fwhost live <clap|vst3|au> <effect|instrument> <plugin> <rate> <state-file|-> [{"<id>": value}]` or `fwlv2 live <effect|instrument> <uri> <rate> [port=value ...]`, then writes its latency as an i32 (on failure it exits, its reason on standard error);
+  - each block the engine writes u32 frames (at most 4096), u32 events (at most 1024), each event 8 bytes (u32 frame in the block, status, data 1, data 2, a pad byte), then the frames of the left channel and of the right as f32; the helper answers the processed frames, left then right;
+  - a block of 0 frames asks for the state: the helper answers a u32 length and the bytes (none for LV2 and AU here), then exits.
+- Events are MIDI: note on and off, pitch bend (0xE0), the mod wheel (CC 1), all notes off (CC 123). CLAP: notes as note events; bend and CC as MIDI where the first note port takes MIDI, else the bend as a tuning expression (two semitones at full bend); CC 123 always sends a note-off for every key. VST3: notes as events; bend and the mod wheel as the parameters the plug-in's IMidiMapping names (a plug-in without one hears neither). LV2 and AU: the bytes as they are (atoms; MusicDeviceMIDIEvent).
+- Values set in formwav reach CLAP and VST3 helpers at the first block, as `fwhost process` takes them (measured: a VST3 gain at 0.25 plays a quarter); LV2 takes them as port values on its command line.
+- LV2 latency: run 64 silent frames, then read the latency port; 0 when the plug-in reports none.
+- Engine: `helper::open_insert` makes a `helper:`-path entry a `HelperInsert` (the bus stage kind 21, like a CLAP insert), else a CLAP insert; native output and exports both go through it, so an export plays what is heard. A failed helper leaves the signal passing.
+- `Live::Plugin` is a `HelperInstrument`: stereo, added into both channels through `render_stereo` (the built-in kinds are mono into both, as before). Its bend goes out over MIDI's default range of two semitones.
+- Native output now renders while the transport is stopped when the live instrument wants it (`live_wants_idle`: keys sounding, or a plug-in, whose tails the player cannot see). A helper replaced or turned off is ended outside the audio thread's lock where it can be.
+- Measured here (Linux, the test plug-ins built from fixtures/ and two LV2 synths installed):
+  - fwhost live: the VST3 gain passes its input exactly; the VST3 and CLAP test synths sound from the sample after their note-on and are silent after note-off and after CC 123;
+  - fwlv2 live: x42 Whirl's left and right differ (the rotary speaker turning); synthv1 plays, its spectral peak moves from 66 to 72 Hz under full bend; setBfree plays;
+  - an export through a VST3 gain at 0.25 peaks at -18.06 dBFS against -6.02 dry; through x42 Whirl at -6.69;
+  - native output into an ALSA file sink: a VST3 synth played live with the transport stopped is silent before the note, 0.236 during, silent after.
+- Not run here: the AU session (macOS) and both helpers on Windows; fwhost type-checks for x86_64-apple-darwin and x86_64-pc-windows-msvc.
 
 ## The sampler played live, with each zone's envelope, low-pass, layers and chokes (v2.39.0) {#sampler-live}
 

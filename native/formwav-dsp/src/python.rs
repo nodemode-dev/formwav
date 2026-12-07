@@ -91,8 +91,8 @@ fn render<'py>(
                 let Some((path, state, values)) = plugins.get(a as usize) else { continue };
                 #[cfg(feature = "native")]
                 {
-                    let made = crate::plugin::ClapInsert::open(path, rate, state.as_deref(), values).map_err(|e| PyValueError::new_err(format!("{path}: {e}")))?;
-                    player.add_bus_insert(Box::new(made));
+                    let made = crate::helper::open_insert(path, rate, state.as_deref(), values).map_err(|e| PyValueError::new_err(format!("{path}: {e}")))?;
+                    player.add_bus_insert(made);
                 }
                 #[cfg(not(feature = "native"))]
                 {
@@ -416,6 +416,45 @@ impl PyNativeOutput {
         let out = self.out()?;
         // a plug-in loading can take a while: other Python threads run meanwhile
         py.detach(|| out.set_mix(json)).map_err(PyValueError::new_err)
+    }
+
+    /// v2.39.0: live notes, bend (semitones) and the mod wheel (0 to 1) on the live instrument.
+    fn live_note(&self, pitch: u8, velocity: u8) -> PyResult<()> {
+        self.out()?.live_note(pitch, velocity);
+        Ok(())
+    }
+
+    fn live_bend(&self, semitones: f32) -> PyResult<()> {
+        self.out()?.live_bend(semitones);
+        Ok(())
+    }
+
+    fn live_modulation(&self, depth: f32) -> PyResult<()> {
+        self.out()?.live_modulation(depth);
+        Ok(())
+    }
+
+    fn live_all_off(&self) -> PyResult<()> {
+        self.out()?.live_all_off();
+        Ok(())
+    }
+
+    /// v2.39.0: the live instrument as a built-in synth (1 subtractive, 2 drums, 3 FM, 4 wavetable) with its values.
+    fn live_instrument(&self, code: u32, values: Vec<f32>) -> PyResult<()> {
+        self.out()?.live_instrument(code, &values);
+        Ok(())
+    }
+
+    /// v2.39.0: the live instrument as a plug-in instrument in its helper (`argv` a JSON list, `{rate}` filled in).
+    fn live_plugin(&self, py: Python<'_>, argv: &str, key: &str) -> PyResult<()> {
+        let out = self.out()?;
+        py.detach(|| out.live_plugin(argv, key)).map_err(PyValueError::new_err)
+    }
+
+    fn live_plugin_off(&self, py: Python<'_>) -> PyResult<()> {
+        let out = self.out()?;
+        py.detach(|| out.live_plugin_off());
+        Ok(())
     }
 
     fn seek(&self, position: u64) -> PyResult<()> {

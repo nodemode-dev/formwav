@@ -659,12 +659,15 @@ pub fn render_with(kind: Kind, values: &[f32], notes: &[Note], rate: u32, expres
 }
 
 /// The live instrument: the built-in synth or one of these.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub enum Live {
     Synth(crate::synth::Synth),
     Other(Instrument),
     /// v2.39.0: a Sampler track's sample or zones
     Sampler(crate::multisample::Sampler),
+    /// v2.39.0: a plug-in instrument in its helper process (the engine's native output only)
+    #[cfg(feature = "native")]
+    Plugin(Box<crate::helper::HelperInstrument>),
 }
 
 impl Live {
@@ -673,6 +676,8 @@ impl Live {
             Live::Synth(s) => s.note_on(pitch, velocity),
             Live::Other(i) => i.note_on(pitch, velocity),
             Live::Sampler(s) => s.note_on(pitch, velocity),
+            #[cfg(feature = "native")]
+            Live::Plugin(p) => p.note_on(pitch, velocity),
         }
     }
 
@@ -681,6 +686,8 @@ impl Live {
             Live::Synth(s) => s.all_off(),
             Live::Other(i) => i.all_off(),
             Live::Sampler(s) => s.all_off(),
+            #[cfg(feature = "native")]
+            Live::Plugin(p) => p.all_off(),
         }
     }
 
@@ -690,6 +697,8 @@ impl Live {
             Live::Synth(s) => s.set_bend(semitones),
             Live::Other(i) => i.set_bend(semitones),
             Live::Sampler(s) => s.set_bend(semitones),
+            #[cfg(feature = "native")]
+            Live::Plugin(p) => p.set_bend(semitones),
         }
     }
 
@@ -699,6 +708,8 @@ impl Live {
             Live::Synth(s) => s.set_modulation(depth),
             Live::Other(i) => i.set_modulation(depth),
             Live::Sampler(s) => s.set_modulation(depth),
+            #[cfg(feature = "native")]
+            Live::Plugin(p) => p.set_modulation(depth),
         }
     }
 
@@ -707,6 +718,8 @@ impl Live {
             Live::Synth(s) => s.sounding(),
             Live::Other(i) => i.sounding(),
             Live::Sampler(s) => s.sounding(),
+            #[cfg(feature = "native")]
+            Live::Plugin(p) => p.sounding(),
         }
     }
 
@@ -715,6 +728,35 @@ impl Live {
             Live::Synth(s) => s.render(out),
             Live::Other(i) => i.render(out),
             Live::Sampler(s) => s.render(out),
+            #[cfg(feature = "native")]
+            Live::Plugin(_) => {}
         }
+    }
+
+    /// v2.39.0: adds the instrument into both channels: a plug-in in stereo, the others mono into each (through
+    /// `scratch`, which a warm player keeps sized).
+    pub fn render_stereo(&mut self, left: &mut [f32], right: &mut [f32], scratch: &mut Vec<f32>) {
+        let n = left.len().min(right.len());
+        #[cfg(feature = "native")]
+        if let Live::Plugin(p) = self {
+            return p.render_add(&mut left[..n], &mut right[..n]);
+        }
+        scratch.clear();
+        scratch.resize(n, 0.0);
+        self.render(scratch);
+        for j in 0..n {
+            left[j] += scratch[j];
+            right[j] += scratch[j];
+        }
+    }
+
+    /// Whether the player keeps rendering it while the transport is stopped though no key is held (a plug-in's
+    /// tails are not known to the player).
+    pub fn always_runs(&self) -> bool {
+        #[cfg(feature = "native")]
+        if let Live::Plugin(_) = self {
+            return true;
+        }
+        false
     }
 }

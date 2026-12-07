@@ -171,6 +171,11 @@ fn build_stream<T: cpal::SizedSample + cpal::FromSample<f32>>(dev: &cpal::Device
                     }
                     true
                 }
+                // v2.39.0: the live instrument heard while the transport is stopped
+                Ok(mut s) if s.player.live_wants_idle() => {
+                    s.player.render_idle(&mut left[..frames], &mut right[..frames]);
+                    true
+                }
                 _ => false,
             };
             if !rendered {
@@ -254,6 +259,48 @@ impl NativeOutput {
         f(&mut guard)
     }
 
+    /// v2.39.0: a note on the live instrument (velocity 0 ends it), heard whether or not the transport runs.
+    pub fn live_note(&self, pitch: u8, velocity: u8) {
+        self.with(|s| s.player.live_note(pitch, velocity));
+    }
+
+    pub fn live_bend(&self, semitones: f32) {
+        self.with(|s| s.player.live_bend(semitones));
+    }
+
+    pub fn live_modulation(&self, depth: f32) {
+        self.with(|s| s.player.live_modulation(depth));
+    }
+
+    pub fn live_all_off(&self) {
+        self.with(|s| s.player.live_all_off());
+    }
+
+    /// v2.39.0: the live instrument as a built-in synth by its code (1 subtractive, 2 drums, 3 FM, 4 wavetable).
+    pub fn live_instrument(&self, code: u32, values: &[f32]) {
+        if let Some(kind) = crate::instruments::Kind::from_code(code) {
+            let old = self.with(|s| if s.player.live_is_plugin() { s.player.take_live() } else { None });
+            drop(old);
+            self.with(|s| s.player.set_live_instrument(kind, values));
+        }
+    }
+
+    /// v2.39.0: the live instrument as a plug-in instrument started in its helper (`argv`, `{rate}` filled in); the
+    /// helper is started and the one it replaces ended outside the audio thread's lock.
+    pub fn live_plugin(&self, argv_json: &str, key: &str) -> Result<(), String> {
+        let argv = crate::helper::helper_argv(argv_json, self.rate as f32)?;
+        let made = crate::helper::HelperInstrument::new(crate::helper::Helper::spawn(&argv, key.to_string())?);
+        let old = self.with(|s| s.player.set_live_plugin(made));
+        drop(old);
+        Ok(())
+    }
+
+    /// v2.39.0: no live plug-in instrument any more; its helper ends (the built-in synth answers the next note).
+    pub fn live_plugin_off(&self) {
+        let old = self.with(|s| if s.player.live_is_plugin() { s.player.take_live() } else { None });
+        drop(old);
+    }
+
     pub fn load_source(&self, id: u32, sample_rate: u32, channels: Vec<Vec<f32>>) {
         self.with(|s| s.player.load_source(id, AudioBuffer { sample_rate, channels }));
     }
@@ -280,8 +327,8 @@ impl NativeOutput {
                 continue;
             }
             let p = &mix.plugins[k];
-            match crate::plugin::ClapInsert::open(&p.path, self.rate as f32, p.state.as_deref(), &p.values) {
-                Ok(made) => fresh.push(Box::new(made)),
+            match crate::helper::open_insert(&p.path, self.rate as f32, p.state.as_deref(), &p.values) {
+                Ok(made) => fresh.push(made),
                 Err(e) => errors.push(format!("{}: {e}", p.path)),
             }
         }
