@@ -254,11 +254,26 @@ pub struct Instrument {
     voices: Vec<Voice>,
     last: Option<f64>,
     hits: u32,
+    bend: f64,
+    modulation: f64,
+    expression: Option<crate::synth::Expression>,
+    clock: u64,
+    shift: f64,
 }
 
 impl Instrument {
     pub fn new(kind: Kind, values: &[f32], rate: u32) -> Instrument {
-        Instrument { kind, v: clean(kind, values), rate: rate.max(1) as f64, voices: Vec::new(), last: None, hits: 0 }
+        Instrument { kind, v: clean(kind, values), rate: rate.max(1) as f64, voices: Vec::new(), last: None, hits: 0, bend: 0.0, modulation: 0.0, expression: None, clock: 0, shift: 0.0 }
+    }
+
+    /// P1: the pitch bend in semitones for the subtractive synth's voices from the next frame (the drums ignore it).
+    pub fn set_bend(&mut self, semitones: f32) {
+        self.bend = if semitones.is_finite() { semitones as f64 } else { 0.0 };
+    }
+
+    /// P1: the mod wheel, 0 to 1, as the subtractive synth's vibrato depth.
+    pub fn set_modulation(&mut self, depth: f32) {
+        self.modulation = if depth.is_finite() { depth.clamp(0.0, 1.0) as f64 } else { 0.0 };
     }
 
     pub fn kind(&self) -> Kind {
@@ -370,6 +385,12 @@ impl Instrument {
         let mut voices = std::mem::take(&mut self.voices);
         for sample in out.iter_mut() {
             let mut sum = 0.0f64;
+            self.shift = match &self.expression {
+                Some(e) => e.semitones(self.clock, self.rate),
+                None if self.bend != 0.0 || self.modulation > 0.0 => self.bend + crate::synth::vibrato(self.modulation, self.clock, self.rate),
+                None => 0.0,
+            };
+            self.clock = self.clock.wrapping_add(1);
             for v in voices.iter_mut() {
                 if !self.done(v) {
                     sum += match self.kind {
@@ -389,7 +410,7 @@ impl Instrument {
         let p = &self.v;
         let rate = self.rate;
         let to = v.pitch as f64;
-        let semis = if v.t < v.glide { v.from + (to - v.from) * v.t as f64 / v.glide as f64 } else { to };
+        let semis = self.shift + if v.t < v.glide { v.from + (to - v.from) * v.t as f64 / v.glide as f64 } else { to };
         let dt1 = 440.0 * 2f64.powf((semis - 69.0) / 12.0) / rate;
         let dt2 = dt1 * 2f64.powf((p[2] as f64 + p[3] as f64 / 100.0) / 12.0);
         let mix = p[4] as f64;
@@ -484,7 +505,15 @@ impl Instrument {
 /// `notes` (mono) rendered by a new instrument of `kind` fed their note-ons and note-offs on their frames (at one
 /// frame, ends before starts), until the last voice ends.
 pub fn render(kind: Kind, values: &[f32], notes: &[Note], rate: u32) -> Vec<f32> {
+    render_with(kind, values, notes, rate, &crate::synth::Expression::default())
+}
+
+/// P1: `render` with a performance's pitch bend and modulation, frame by frame from the rendering's start.
+pub fn render_with(kind: Kind, values: &[f32], notes: &[Note], rate: u32, expression: &crate::synth::Expression) -> Vec<f32> {
     let mut inst = Instrument::new(kind, values, rate);
+    if !expression.is_empty() {
+        inst.expression = Some(expression.clone());
+    }
     let mut events: Vec<(u64, bool, u8, u8)> = notes.iter().filter(|n| n.velocity > 0 && n.length > 0).flat_map(|n| [(n.start, true, n.pitch, n.velocity), (n.start + n.length, false, n.pitch, 0)]).collect();
     events.sort_by_key(|e| (e.0, e.1));
     let cap = events.last().map_or(0, |e| e.0) + 60 * rate as u64;
@@ -531,6 +560,22 @@ impl Live {
         match self {
             Live::Synth(s) => s.all_off(),
             Live::Other(i) => i.all_off(),
+        }
+    }
+
+    /// P1: pitch bend in semitones.
+    pub fn set_bend(&mut self, semitones: f32) {
+        match self {
+            Live::Synth(s) => s.set_bend(semitones),
+            Live::Other(i) => i.set_bend(semitones),
+        }
+    }
+
+    /// P1: the mod wheel, 0 to 1.
+    pub fn set_modulation(&mut self, depth: f32) {
+        match self {
+            Live::Synth(s) => s.set_modulation(depth),
+            Live::Other(i) => i.set_modulation(depth),
         }
     }
 

@@ -359,6 +359,24 @@ pub unsafe extern "C" fn fw_live_all_off(player: *mut Player) {
     (*player).live_all_off();
 }
 
+/// P1: the live pitch bend in semitones.
+///
+/// # Safety
+/// `player` must come from `fw_player_new` and not have been freed.
+#[no_mangle]
+pub unsafe extern "C" fn fw_live_bend(player: *mut Player, semitones: f32) {
+    (*player).live_bend(semitones);
+}
+
+/// P1: the live mod wheel, 0 to 1.
+///
+/// # Safety
+/// `player` must come from `fw_player_new` and not have been freed.
+#[no_mangle]
+pub unsafe extern "C" fn fw_live_modulation(player: *mut Player, depth: f32) {
+    (*player).live_modulation(depth);
+}
+
 /// How many live voices are sounding.
 ///
 /// # Safety

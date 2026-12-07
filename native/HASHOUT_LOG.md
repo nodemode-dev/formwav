@@ -50,6 +50,7 @@ native/
 
 ## Table of contents
 
+- [Pitch bend and mod wheel in the core, live and rendered (v2.35.0)](#expression)
 - [A CLAP plug-in without state renders (v2.26.3)](#host-stateless-2-26-3)
 - [formwav-dsp/Cargo.toml](#cargo-toml)
 - [formwav-dsp/pyproject.toml](#pyproject)
@@ -74,6 +75,20 @@ native/
 - [Plug-in host and helper fixes (v2.26.2)](#host-fixes-2-26-2)
 
 ---
+
+## Pitch bend and mod wheel in the core, live and rendered (v2.35.0) {#expression}
+
+- refers-to: formwav-dsp/src/synth.rs :: `VIBRATO_HZ`, `VIBRATO_SEMITONES`, `vibrato`, `Expression`, `render_with`, `render_sampled_with`, `Synth` (`bend`, `modulation`, `lfo`, `set_bend`, `set_modulation`, `render`); instruments.rs :: `Instrument` (`bend`, `modulation`, `expression`, `clock`, `shift`, `set_bend`, `set_modulation`), `render` > `shift`, `sub_sample`, `render_with`, `Live::set_bend`, `Live::set_modulation`; render.rs :: `Player` (`live_bend`, `live_modulation`, `reapply_live_expression`, `live_note`, `set_live_patch`, `set_live_instrument`); wasm.rs :: `fw_live_bend`, `fw_live_modulation`; python.rs :: `render_notes`, `render_sampled`, `render_instrument` (`bend`, `modulation`)
+- kind: feature
+- logged: v2.35.0 · 2026-12-07 · issue #34
+
+- `Expression` holds a performance's bend (semitones) and modulation (0 to 1) as (frame, value) changes, each held until the next. Before the first change each is 0. Non-finite values are dropped and the lists sorted. The pitch offset at a frame is the bend plus `vibrato`: a sine at 5.5 Hz, half a semitone either way at full modulation (formwav's own choice).
+- `render` and `render_sampled` are now `render_with` and `render_sampled_with` given an empty expression. With none, each frame's ratio is exactly 1.0. The sampler then reads its position as `t * step`, as before, rather than a running sum, so existing renders are unchanged. The test `no_expression_renders_as_before_and_a_bend_moves_the_pitch` holds this (equal sample for sample) and a 12-semitone bend (880 Hz within 4).
+- The built-in synth's oscillator takes `dt` times the ratio each frame, its polyBLEP included. A frame whose bent `dt` reaches 0.5 (Nyquist) adds nothing. A note above Nyquist is still skipped outright when there is no expression.
+- The subtractive synth adds the offset (`shift`, worked out once a frame in `render`) to each voice's pitch, after its glide. The drum synth ignores bend and modulation, as drum machines do. Offline, `render_with` puts the expression on the instrument, and its `clock` counts frames from the rendering's start.
+- Live: `Player` keeps the last bend and modulation and puts them on any live instrument it makes later (a new patch or instrument kind), so a held bend survives a change of track.
+- Python: `render_notes`, `render_sampled` and `render_instrument` take `bend` and `modulation` as lists of (frame, value), empty by default, so older callers are unchanged.
+- Measured through the module: a sine A4 bent +2 reads 492 Hz, -12 reads 216 Hz (zero crossings over a quarter second, about 4 Hz resolution); full modulation swings 424.8 to 452.8 Hz (expected 427.4 to 452.9); the subtractive synth and the sampler bent +2 read 492 Hz. `cargo test --features native` passes.
 
 ## A CLAP plug-in without state renders (v2.26.3) {#host-stateless-2-26-3}
 
