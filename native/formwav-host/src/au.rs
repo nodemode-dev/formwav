@@ -5,7 +5,7 @@
 use crate::params::Param;
 
 #[cfg(target_os = "macos")]
-mod sys {
+pub(crate) mod sys {
     use std::ffi::{c_char, c_void};
 
     pub type OSStatus = i32;
@@ -141,7 +141,7 @@ fn fourcc(v: u32) -> String {
 }
 
 #[cfg(target_os = "macos")]
-fn parse_id(id: &str) -> Result<sys::AudioComponentDescription, String> {
+pub(crate) fn parse_id(id: &str) -> Result<sys::AudioComponentDescription, String> {
     let parts: Vec<&str> = id.split(':').collect();
     let code = |s: &str| -> Result<u32, String> {
         let b = s.as_bytes();

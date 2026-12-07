@@ -12,6 +12,7 @@ mod au;
 mod editor;
 mod instrument;
 mod ladspa;
+mod live;
 #[cfg(target_os = "macos")]
 mod mac;
 mod offline;
@@ -694,6 +695,15 @@ fn main() {
         (Some("edit"), Some(format)) if args.len() >= 6 => run_edit(format, &args[3], &args[4], &args[5], args.get(6).and_then(|s| s.parse().ok()).unwrap_or(3600.0)),
         (Some("vst3-gui"), Some(path)) => run_vst3_gui(path, args.get(3).and_then(|s| s.parse().ok()).unwrap_or(5.0)),
         (Some("params"), Some(format)) if args.len() >= 4 => params::list(format, std::path::Path::new(&args[3])).map(|list| println!("{}", params::to_json(&list))),
+        // v2.39.0: a plug-in hosted live for the engine, block by block over standard input and output (live.rs)
+        (Some("live"), Some(format)) if args.len() >= 6 => {
+            let state = match args.get(6).map(String::as_str) {
+                None | Some("-") => Ok(None),
+                Some(file) => std::fs::read(file).map(Some).map_err(|e| format!("the state file: {e}")),
+            };
+            let values = params::parse_values(args.get(7).map_or("{}", String::as_str));
+            state.and_then(|state| values.and_then(|values| live::run(format, &args[3], &args[4], args[5].parse().unwrap_or(48000), state, &values)))
+        }
         (Some("au-check"), _) => {
             println!("{}", au::check());
             Ok(())

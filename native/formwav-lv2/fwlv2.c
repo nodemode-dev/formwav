@@ -13,6 +13,7 @@
  *   fwlv2 list                                                        every LV2 plugin found, as JSON
  *   fwlv2 run <uri> <in.wav> <out.wav> [--block N] [--tail S] [port=value ...]   port: a symbol or an index
  *   fwlv2 instrument <uri> <notes.txt> <out.wav> [rate] [seconds] [port=value ...]   notes: start length key velocity
+ *   fwlv2 live <effect|instrument> <uri> <rate> [port=value ...]      blocks over standard input and output (v2.39.0)
  */
 #include <lilv/lilv.h>
 #include <lv2/atom/atom.h>
@@ -28,6 +29,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 #include <stdlib.h>
 #include <string.h>
 
@@ -649,10 +654,178 @@ static int instrument(int argc, char **argv) {
     return 0;
 }
 
+/* v2.39.0: a plugin hosted live for the engine, block by block over standard input and output (the protocol is in
+   native/HASHOUT_LOG.md, #live-helper): an effect's first two audio inputs take the block, an instrument's first atom
+   input takes its MIDI events, and its first two audio outputs (one spread to both) answer. */
+static int read_all(void *buf, size_t size) {
+    return size == 0 || fread(buf, 1, size, stdin) == size;
+}
+
+static int live(int argc, char **argv) {
+    const char *kind = argv[2], *uri = argv[3];
+    int rate = atoi(argv[4]);
+    int as_instrument = !strcmp(kind, "instrument");
+    if (!as_instrument && strcmp(kind, "effect")) return fail("a live plugin is an effect or an instrument, not", kind);
+    if (rate < 8000 || rate > 384000) return fail("no usable sample rate", argv[4]);
+#ifdef _WIN32
+    _setmode(_fileno(stdin), _O_BINARY);
+    _setmode(_fileno(stdout), _O_BINARY);
+#endif
+    const int block = 4096;
+    LilvWorld *world = lilv_world_new();
+    lilv_world_load_all(world);
+    Uris u = uris_for(world);
+    LilvNode *uri_node = lilv_new_uri(world, uri);
+    const LilvPlugin *p = lilv_plugins_get_by_uri(lilv_world_get_all_plugins(world), uri_node);
+    lilv_node_free(uri_node);
+    if (!p) return fail("no LV2 plugin", uri);
+    char why[512];
+    const char *refused = refusal(p, &u, why, sizeof why);
+    if (refused) return fail("cannot host this plugin:", refused);
+    uint32_t n = lilv_plugin_get_num_ports(p);
+    Kind *kinds = calloc(n, sizeof(Kind));
+    float *values = calloc(n, sizeof(float));
+    lilv_plugin_get_port_ranges_float(p, NULL, NULL, values);
+    uint32_t n_in = 0, n_out = 0;
+    int midi_port = -1;
+    for (uint32_t i = 0; i < n; ++i) {
+        kinds[i] = kind_of(p, lilv_plugin_get_port_by_index(p, i), &u);
+        if (isnan(values[i])) values[i] = 0.0f;
+        if (kinds[i] == AUDIO_IN) ++n_in;
+        if (kinds[i] == AUDIO_OUT) ++n_out;
+        if (kinds[i] == ATOM_IN && midi_port < 0) midi_port = (int)i;
+    }
+    if (as_instrument && midi_port < 0) return fail("the plugin takes no MIDI (it has no atom input)", uri);
+    if (n_out == 0) return fail("the plugin has no audio output", uri);
+    for (int a = 5; a < argc; ++a) {
+        char *eq = strchr(argv[a], '=');
+        if (!eq) continue;
+        *eq = 0;
+        LilvNode *sym = lilv_new_string(world, argv[a]);
+        const LilvPort *port = lilv_plugin_get_port_by_symbol(p, sym);
+        lilv_node_free(sym);
+        long index = port ? (long)lilv_port_get_index(p, port) : strtol(argv[a], NULL, 10);
+        if (index >= 0 && index < (long)n && kinds[index] == CONTROL_IN) values[index] = (float)atof(eq + 1);
+    }
+    max_block = block;
+    min_block = 1;
+    set_options();
+    LV2_URID atom_sequence = map_uri(NULL, LV2_ATOM__Sequence), atom_chunk = map_uri(NULL, LV2_ATOM__Chunk);
+    LV2_URID midi_event = map_uri(NULL, LV2_MIDI__MidiEvent);
+    LilvInstance *inst = lilv_plugin_instantiate(p, rate, features);
+    if (!inst) return fail("the plugin would not instantiate", uri);
+    float *controls = calloc(n, sizeof(float));
+    memcpy(controls, values, n * sizeof(float));
+    float *in[2] = {calloc(block, sizeof(float)), calloc(block, sizeof(float))};
+    float **outs = calloc(n_out, sizeof(float *));
+    uint8_t **atoms = calloc(n, sizeof(uint8_t *));
+    for (uint32_t i = 0, ai = 0, ao = 0; i < n; ++i) {
+        switch (kinds[i]) {
+            case CONTROL_IN:
+            case CONTROL_OUT:
+                lilv_instance_connect_port(inst, i, &controls[i]);
+                break;
+            case AUDIO_IN: /* the first two take the block's left and right; an instrument's hear silence */
+                lilv_instance_connect_port(inst, i, as_instrument ? calloc(block, sizeof(float)) : in[ai < 2 ? ai : 1]);
+                ++ai;
+                break;
+            case AUDIO_OUT:
+                outs[ao] = calloc(block, sizeof(float));
+                lilv_instance_connect_port(inst, i, outs[ao++]);
+                break;
+            case ATOM_IN:
+            case ATOM_OUT:
+                atoms[i] = calloc(1, ATOM_CAPACITY);
+                lilv_instance_connect_port(inst, i, atoms[i]);
+                break;
+            default:
+                lilv_instance_connect_port(inst, i, NULL);
+        }
+    }
+    (void)n_in;
+    lilv_instance_activate(inst);
+    int32_t latency = 0;
+    if (lilv_plugin_has_latency(p)) {
+        /* a plugin reports its latency on a control output once it has run */
+        uint32_t li = lilv_plugin_get_latency_port_index(p);
+        for (uint32_t i = 0; i < n; ++i)
+            if (atoms[i]) {
+                LV2_Atom_Sequence *seq = (LV2_Atom_Sequence *)atoms[i];
+                seq->atom.type = kinds[i] == ATOM_IN ? atom_sequence : atom_chunk;
+                seq->atom.size = kinds[i] == ATOM_IN ? sizeof(LV2_Atom_Sequence_Body) : ATOM_CAPACITY - sizeof(LV2_Atom);
+                seq->body.unit = 0;
+                seq->body.pad = 0;
+            }
+        worker_for(inst);
+        lilv_instance_run(inst, 64);
+        worker_after_run();
+        if (li < n && controls[li] > 0) latency = (int32_t)llround(controls[li]);
+    }
+    fwrite(&latency, 4, 1, stdout);
+    fflush(stdout);
+    uint8_t head[8], raw[8 * 1024];
+    float *audio = calloc((size_t)block * 2, sizeof(float));
+    for (;;) {
+        if (!read_all(head, 8)) break;
+        uint32_t frames, count;
+        memcpy(&frames, head, 4);
+        memcpy(&count, head + 4, 4);
+        if (count > 1024) count = 1024;
+        if (!read_all(raw, (size_t)count * 8)) break;
+        if (frames == 0) { /* no saved state for LV2 plugins here: an empty one */
+            uint32_t none = 0;
+            fwrite(&none, 4, 1, stdout);
+            fflush(stdout);
+            break;
+        }
+        if (frames > (uint32_t)block) return fail("a block longer than 4096 frames", NULL);
+        if (!read_all(audio, (size_t)frames * 8)) break;
+        memcpy(in[0], audio, frames * sizeof(float));
+        memcpy(in[1], audio + frames, frames * sizeof(float));
+        for (uint32_t i = 0; i < n; ++i) {
+            if (!atoms[i]) continue;
+            LV2_Atom_Sequence *seq = (LV2_Atom_Sequence *)atoms[i];
+            seq->atom.type = kinds[i] == ATOM_IN ? atom_sequence : atom_chunk;
+            seq->atom.size = kinds[i] == ATOM_IN ? sizeof(LV2_Atom_Sequence_Body) : ATOM_CAPACITY - sizeof(LV2_Atom);
+            seq->body.unit = 0;
+            seq->body.pad = 0;
+        }
+        if (midi_port >= 0) {
+            LV2_Atom_Sequence *seq = (LV2_Atom_Sequence *)atoms[midi_port];
+            for (uint32_t e = 0; e < count; ++e) {
+                uint32_t at;
+                memcpy(&at, raw + 8 * e, 4);
+                uint32_t room = ATOM_CAPACITY - sizeof(LV2_Atom) - seq->atom.size;
+                uint32_t need = (uint32_t)(sizeof(LV2_Atom_Event) + 8);
+                if (need > room) break;
+                LV2_Atom_Event *ev = (LV2_Atom_Event *)((uint8_t *)LV2_ATOM_BODY(&seq->atom) + seq->atom.size);
+                ev->time.frames = at < frames ? at : frames - 1;
+                ev->body.type = midi_event;
+                ev->body.size = 3;
+                uint8_t msg[3] = {raw[8 * e + 4], (uint8_t)(raw[8 * e + 5] & 0x7F), (uint8_t)(raw[8 * e + 6] & 0x7F)};
+                memcpy(LV2_ATOM_BODY(&ev->body), msg, 3);
+                seq->atom.size += need;
+            }
+        }
+        worker_for(inst);
+        lilv_instance_run(inst, frames);
+        worker_after_run();
+        memcpy(audio, outs[0], frames * sizeof(float));
+        memcpy(audio + frames, outs[n_out > 1 ? 1 : 0], frames * sizeof(float));
+        if (fwrite(audio, sizeof(float), (size_t)frames * 2, stdout) != (size_t)frames * 2) break;
+        fflush(stdout);
+    }
+    lilv_instance_deactivate(inst);
+    lilv_instance_free(inst);
+    lilv_world_free(world);
+    return 0;
+}
+
 int main(int argc, char **argv) {
+    if (argc >= 5 && !strcmp(argv[1], "live")) return live(argc, argv);
     if (argc >= 2 && !strcmp(argv[1], "list")) return list();
     if (argc >= 5 && !strcmp(argv[1], "run")) return run(argc, argv);
     if (argc >= 5 && !strcmp(argv[1], "instrument")) return instrument(argc, argv);
-    fprintf(stderr, "usage: fwlv2 list | fwlv2 run <uri> <in.wav> <out.wav> [--block N] [--tail S] [port=value ...] | fwlv2 instrument <uri> <notes.txt> <out.wav> [rate] [seconds] [port=value ...]\n");
+    fprintf(stderr, "usage: fwlv2 list | fwlv2 run <uri> <in.wav> <out.wav> [--block N] [--tail S] [port=value ...] | fwlv2 instrument <uri> <notes.txt> <out.wav> [rate] [seconds] [port=value ...] | fwlv2 live <effect|instrument> <uri> <rate> [port=value ...]\n");
     return 2;
 }
