@@ -246,6 +246,8 @@ pub struct Player {
     windows: HashMap<u32, SourceWindow>,
     /// AU-37: the instrument played live (a MIDI input, the on-screen keys), made on its first note.
     live: Option<crate::instruments::Live>,
+    /// v2.39.0: the live sampler's zones while they arrive, one message each
+    live_zones: Vec<crate::multisample::Zone>,
     /// Its block's scratch, kept between calls so a warm player renders without allocating.
     live_scratch: Vec<f32>,
     /// P1: the live pitch bend (semitones) and mod wheel (0 to 1), kept across a change of live instrument.
@@ -964,6 +966,32 @@ impl Player {
                 self.reapply_live_expression();
             }
         }
+    }
+
+    /// v2.39.0: a zone for the live sampler, kept until `set_live_sampler` takes them all.
+    pub fn stage_live_zone(&mut self, zone: crate::multisample::Zone) {
+        self.live_zones.push(zone);
+    }
+
+    /// v2.39.0: a zone for the live sampler over a loaded source, its channels mixed to mono; false when the source is
+    /// not held whole.
+    pub fn stage_live_zone_from_source(&mut self, source: u32, values: &[f32]) -> bool {
+        let Some(buf) = self.sources.get(&source).filter(|_| !self.windows.contains_key(&source)) else {
+            return false;
+        };
+        let n = buf.channels.len().max(1) as f32;
+        let mono: Vec<f32> = (0..buf.frames()).map(|i| buf.channels.iter().map(|c| c[i]).sum::<f32>() / n).collect();
+        let zone = crate::multisample::Zone::from_values(mono, buf.sample_rate, values);
+        self.live_zones.push(zone);
+        true
+    }
+
+    /// v2.39.0: the live instrument as a Sampler track's sample or zones, staged one by one with `stage_live_zone`.
+    pub fn set_live_sampler(&mut self, attack: f32, release: f32) {
+        let rate = self.rate.max(1.0) as u32;
+        let zones = std::sync::Arc::new(std::mem::take(&mut self.live_zones));
+        self.live = Some(crate::instruments::Live::Sampler(crate::multisample::Sampler::new(zones, rate, attack, release)));
+        self.reapply_live_expression();
     }
 
     /// Releases every live note (the transport stopping, a panic).

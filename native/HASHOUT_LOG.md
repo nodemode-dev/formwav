@@ -50,6 +50,7 @@ native/
 
 ## Table of contents
 
+- [The sampler played live, with each zone's envelope, low-pass, layers and chokes (v2.39.0)](#sampler-live)
 - [FM and wavetable synths, and a sampler of many zones (v2.38.0)](#synths-zones)
 - [Plug-in instruments: LV2 synths played, and a CLAP instrument's saved sound (v2.37.0)](#instrument-hosts)
 - [Sidechains: a compressor or gate listening to another bus (v2.37.0)](#sidechain)
@@ -79,6 +80,20 @@ native/
 - [Plug-in host and helper fixes (v2.26.2)](#host-fixes-2-26-2)
 
 ---
+
+## The sampler played live, with each zone's envelope, low-pass, layers and chokes (v2.39.0) {#sampler-live}
+
+- refers-to: formwav-dsp/src/multisample.rs :: `Zone` (`offset`, `envelope`, `cutoff`, `resonance`, `vel_cutoff`, `vel_track`, `key_track`, `rand`, `seq`, `group`, `off_by`), `Envelope`, `FIELDS`, `Zone::from_values`, `Zone::plays`, `render`, `VOICES`, `Voice`, `Sampler`, `envelope_level`; src/instruments.rs :: `Live::Sampler`; src/render.rs :: `Player::live_zones`, `stage_live_zone`, `stage_live_zone_from_source`, `set_live_sampler`; src/wasm.rs :: `fw_live_sampler_source`, `fw_live_sampler`; src/python.rs :: `render_multisampled`
+- kind: feature
+- logged: v2.39.0 · 2026-12-06 · issue #34
+
+- The sampler is now a voiced instrument (`Sampler`: note_on, note_off, render into a buffer) and `render` drives it through a clip's notes the way `instruments::render_with` drives the synths. The live player and a rendering therefore sound the same sample for sample, through uneven blocks (the test `the_live_sampler_plays_what_a_rendering_plays_with_round_robin_and_a_choke`).
+- A zone may carry its own volume envelope (attack, hold, decay, a sustain level, release; release below 0 takes the sampler's), a start offset, a two-pole low-pass (TPT state-variable, Q 0.7071 times the resonance in dB) whose cutoff falls `vel_cutoff` cents at velocity 0, how far its level follows velocity, cents per key, a random range, a round robin and a choke group. Without an envelope a zone keeps v2.38.0's linear attack and release.
+- A note draws one random number for all its zones, and counts once for the round robin, so the layers of one note agree.
+- A zone of a non-zero `group` ends, in 5 ms, the held voices whose `off_by` is that group (an open hi-hat choked by the closed one).
+- 64 voices; the oldest released voice, then the oldest held one, gives way.
+- `Zone::from_values` reads a zone from its values in `FIELDS` order, the one layout the engine (`Zone.values`), the page (`zoneValues`) and this crate share; `render_multisampled` now takes (bytes, rate, values) per zone.
+- The live sampler: the worklet sends one zone per loaded source (`fw_live_sampler_source`, the source mixed to mono; a source held as a window is skipped), then `fw_live_sampler` makes the live instrument from them.
 
 ## FM and wavetable synths, and a sampler of many zones (v2.38.0) {#synths-zones}
 

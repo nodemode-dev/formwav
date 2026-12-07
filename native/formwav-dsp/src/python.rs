@@ -263,9 +263,8 @@ fn render_sampled<'py>(py: Python<'py>, notes: Vec<(u64, u64, u8, u8)>, rate: u3
     Ok(PyBytes::new(py, &bytes))
 }
 
-/// v2.38.0: notes on the multi-sample sampler; each zone (mono float32 sample bytes, its rate, root key, tuning in
-/// cents, lowest and highest key, lowest and highest velocity, loop start and end in samples, loop mode 0, 1 or 3,
-/// linear gain); mono 32-bit float samples.
+/// v2.38.0: notes on the multi-sample sampler; each zone (mono float32 sample bytes, its rate, its values in
+/// `multisample::FIELDS` order); mono 32-bit float samples.
 #[pyfunction]
 #[pyo3(signature = (notes, rate, zones, attack = 0.002, release = 0.3, bend = Vec::new(), modulation = Vec::new()))]
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -273,7 +272,7 @@ fn render_multisampled<'py>(
     py: Python<'py>,
     notes: Vec<(u64, u64, u8, u8)>,
     rate: u32,
-    zones: Vec<(Vec<u8>, u32, u8, f32, u8, u8, u8, u8, usize, usize, u8, f32)>,
+    zones: Vec<(Vec<u8>, u32, Vec<f32>)>,
     attack: f32,
     release: f32,
     bend: Vec<(u64, f32)>,
@@ -281,19 +280,7 @@ fn render_multisampled<'py>(
 ) -> PyResult<Bound<'py, PyBytes>> {
     let zones: Vec<crate::multisample::Zone> = zones
         .into_iter()
-        .map(|(bytes, sample_rate, root, tune, lo, hi, vel_lo, vel_hi, loop_start, loop_end, loop_mode, gain)| crate::multisample::Zone {
-            sample: bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect(),
-            sample_rate,
-            root,
-            tune,
-            lo,
-            hi,
-            vel_lo,
-            vel_hi,
-            loop_range: (loop_end > loop_start).then_some((loop_start, loop_end)),
-            loop_mode,
-            gain,
-        })
+        .map(|(bytes, sample_rate, values)| crate::multisample::Zone::from_values(bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect(), sample_rate, &values))
         .collect();
     let notes: Vec<crate::synth::Note> = notes.into_iter().map(|(start, length, pitch, velocity)| crate::synth::Note { start, length, pitch, velocity }).collect();
     let samples = crate::multisample::render(&notes, rate, &zones, attack, release, &crate::synth::Expression::new(bend, modulation));

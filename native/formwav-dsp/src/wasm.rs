@@ -356,6 +356,27 @@ pub unsafe extern "C" fn fw_live_instrument(player: *mut Player, kind: u32, valu
     }
 }
 
+/// v2.39.0: one zone of the live sampler over source `source` (loaded with `fw_load_wav`), its `count` values in
+/// `multisample::FIELDS` order, the source mixed to mono; 0 when the source is not held whole. `fw_live_sampler`
+/// then plays the zones staged so far.
+///
+/// # Safety
+/// `player` must come from `fw_player_new`; `values` must hold `count` floats.
+#[no_mangle]
+pub unsafe extern "C" fn fw_live_sampler_source(player: *mut Player, source: u32, values: *const f32, count: usize) -> u32 {
+    let values = if count == 0 { &[][..] } else { slice::from_raw_parts(values, count) };
+    (*player).stage_live_zone_from_source(source, values) as u32
+}
+
+/// v2.39.0: the live instrument as the sampler of the zones staged with `fw_live_sampler_source`.
+///
+/// # Safety
+/// `player` must come from `fw_player_new` and not have been freed.
+#[no_mangle]
+pub unsafe extern "C" fn fw_live_sampler(player: *mut Player, attack: f32, release: f32) {
+    (*player).set_live_sampler(attack, release);
+}
+
 /// Releases every live note.
 ///
 /// # Safety

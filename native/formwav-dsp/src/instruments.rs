@@ -663,6 +663,8 @@ pub fn render_with(kind: Kind, values: &[f32], notes: &[Note], rate: u32, expres
 pub enum Live {
     Synth(crate::synth::Synth),
     Other(Instrument),
+    /// v2.39.0: a Sampler track's sample or zones
+    Sampler(crate::multisample::Sampler),
 }
 
 impl Live {
@@ -670,6 +672,7 @@ impl Live {
         match self {
             Live::Synth(s) => s.note_on(pitch, velocity),
             Live::Other(i) => i.note_on(pitch, velocity),
+            Live::Sampler(s) => s.note_on(pitch, velocity),
         }
     }
 
@@ -677,6 +680,7 @@ impl Live {
         match self {
             Live::Synth(s) => s.all_off(),
             Live::Other(i) => i.all_off(),
+            Live::Sampler(s) => s.all_off(),
         }
     }
 
@@ -685,6 +689,7 @@ impl Live {
         match self {
             Live::Synth(s) => s.set_bend(semitones),
             Live::Other(i) => i.set_bend(semitones),
+            Live::Sampler(s) => s.set_bend(semitones),
         }
     }
 
@@ -693,6 +698,7 @@ impl Live {
         match self {
             Live::Synth(s) => s.set_modulation(depth),
             Live::Other(i) => i.set_modulation(depth),
+            Live::Sampler(s) => s.set_modulation(depth),
         }
     }
 
@@ -700,6 +706,7 @@ impl Live {
         match self {
             Live::Synth(s) => s.sounding(),
             Live::Other(i) => i.sounding(),
+            Live::Sampler(s) => s.sounding(),
         }
     }
 
@@ -707,6 +714,7 @@ impl Live {
         match self {
             Live::Synth(s) => s.render(out),
             Live::Other(i) => i.render(out),
+            Live::Sampler(s) => s.render(out),
         }
     }
 }
