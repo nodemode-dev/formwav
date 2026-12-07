@@ -34,6 +34,87 @@ const ARROW_COMMIT_MS = 600;
 
 const black = (p: number) => [1, 3, 6, 8, 10].includes(p % 12);
 const SCALE_KEY = "formwav.pianoScale";
+/** The tool, fold and ghosts, kept by this browser. */
+const VIEW_KEY = "formwav.pianoView";
+
+/** What a press on the grid does: select and move (as before), draw (a note, its length dragged out), erase (the notes
+ *  pressed or dragged over), or split (the note pressed, at the grid line nearest). */
+type PianoTool = "select" | "draw" | "erase" | "split";
+const TOOLS: [PianoTool, string, string][] = [
+  // each glyph is drawn about the box's centre (12, 12): the arrow by its weight, the others by their bounds
+  ["select", "Select", '<path d="M7.2 5l11 7-5 1.2L10.7 19z" fill="currentColor"/>'],
+  ["draw", "Draw", '<path d="M5.25 18.75l1-4 9.5-9.5 3 3-9.5 9.5z M13.75 7.25l3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>'],
+  ["erase", "Erase", '<path d="M5.5 14l7-7 6 6-4 4h-6z M10 10.5l6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>'],
+  ["split", "Split", '<path d="M12 3v18 M5 8h4v8H5z M15 8h4v8h-4z" fill="none" stroke="currentColor" stroke-width="1.8"/>'],
+];
+const TOOL_TITLE: Record<PianoTool, string> = {
+  select: "Select: click empty grid to add a note, drag across to select, drag a note to move it or its right edge to resize it",
+  draw: "Draw: press to add a note and drag right to set its length; pressing a note moves it as Select does",
+  erase: "Erase: press a note, or drag across notes, to remove them",
+  split: "Split: press a note to cut it in two at the nearest grid line",
+};
+/** The note tools at the head's start: the tool as one segmented group, Fold, Ghosts, and the changes to the notes as
+ *  one menu (each applies to the selected notes, or every note when none is selected, as one undo step). */
+const TRANSFORMS: [string, string][] = [
+  ["up", "Up a semitone"],
+  ["down", "Down a semitone"],
+  ["octave-up", "Up an octave"],
+  ["octave-down", "Down an octave"],
+  ["fit", "Fit to scale"],
+  ["invert", "Invert"],
+  ["reverse", "Reverse"],
+  ["legato", "Legato"],
+  ["double", "Twice as long"],
+  ["half", "Half as long"],
+];
+const TOOLS_HEAD =
+  `<span class="fw-piano-toolset" role="group" aria-label="Note tool">${TOOLS.map(([id, label, path]) => `<button type="button" class="fw-ibtn fw-piano-tool" data-piano-tool="${id}" aria-pressed="${id === "select"}" aria-label="${label}" title="${TOOL_TITLE[id]}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">${path}</svg></button>`).join("")}</span>` +
+  `<button type="button" class="fw-ibtn" data-fold aria-pressed="false" title="Fold: only the rows that hold notes, each named">Fold</button>` +
+  `<button type="button" class="fw-ibtn" data-ghosts aria-pressed="false" title="Ghosts: the track's other note clips, outlined where they sit, for reference">Ghosts</button>` +
+  `<select data-transform aria-label="Change the notes" title="Change the selected notes (every note when none is selected); Fit to scale uses the scale chosen here"><option value="">Change notes…</option>${TRANSFORMS.map(([id, label]) => `<option value="${id}">${label}</option>`).join("")}</select>`;
+
+/** A transform of notes (session frames) as the tools row offers it; `scale` is the scale shown, or null. */
+export function transformNotes(notes: readonly NoteEvent[], kind: string, scale: { root: number; scale: ScaleId } | null, semitones = 0): NoteEvent[] {
+  if (!notes.length) return [];
+  const first = Math.min(...notes.map((n) => n.at));
+  const last = Math.max(...notes.map((n) => n.at + n.length));
+  const pitches = notes.map((n) => n.pitch);
+  const [lo, hi] = [Math.min(...pitches), Math.max(...pitches)];
+  const clampPitch = (p: number) => Math.min(127, Math.max(0, Math.round(p)));
+  switch (kind) {
+    case "transpose":
+      return notes.map((n) => ({ ...n, pitch: clampPitch(n.pitch + semitones) }));
+    case "fit":
+      if (!scale) return [...notes];
+      return notes.map((n) => {
+        if (inScale(n.pitch, scale.root, scale.scale)) return n;
+        // the nearest note in the scale, the lower one on a tie
+        for (let d = 1; d < 12; d++) {
+          if (n.pitch - d >= 0 && inScale(n.pitch - d, scale.root, scale.scale)) return { ...n, pitch: n.pitch - d };
+          if (n.pitch + d <= 127 && inScale(n.pitch + d, scale.root, scale.scale)) return { ...n, pitch: n.pitch + d };
+        }
+        return n;
+      });
+    case "invert":
+      return notes.map((n) => ({ ...n, pitch: clampPitch(lo + hi - n.pitch) }));
+    case "reverse":
+      return notes.map((n) => ({ ...n, at: first + (last - (n.at + n.length)) }));
+    case "legato": {
+      const starts = [...new Set(notes.map((n) => n.at))].sort((a, b) => a - b);
+      return notes.map((n) => {
+        const next = starts.find((s) => s > n.at);
+        return { ...n, length: Math.max(1, (next ?? n.at + n.length) - n.at) };
+      });
+    }
+    case "double":
+    case "half": {
+      const f = kind === "double" ? 2 : 0.5;
+      return notes.map((n) => ({ ...n, at: Math.round(first + (n.at - first) * f), length: Math.max(1, Math.round(n.length * f)) }));
+    }
+    default:
+      return [...notes];
+  }
+}
 
 /** One note clip the editor holds: where it sits and how its media frames map onto the session's. */
 export type NoteTarget = { trackId: string; clipId: string; start: number; sourceIn: number; ratio: number; length: number };
@@ -77,7 +158,7 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
   panel.className = "fw-piano";
   panel.hidden = true;
   panel.setAttribute("aria-label", "Note editor");
-  panel.innerHTML = `<div class="fw-piano-head"><label class="fw-piano-opt">Snap <select data-snap aria-label="Snap"><option value="">Off</option><option value="1/4">1/4</option><option value="1/8">1/8</option><option value="1/16" selected>1/16</option><option value="1/32">1/32</option><option value="1/8t">1/8 T</option><option value="1/16t">1/16 T</option></select></label><label class="fw-piano-opt" title="Rows of the notes in a scale stay light and the others darken; the root's rows are tinted. Session key follows the key set for the session at the editor's start">Scale <select data-scale aria-label="Scale"><option value="">Off</option><option value="key">Session key</option>${SCALE_IDS.map((id) => `<option value="${id}">${SCALES[id].name}</option>`).join("")}</select></label><label class="fw-piano-opt">Root <select data-scale-root aria-label="Root" disabled>${ROOT_NAMES.map((r, i) => `<option value="${i}">${r}</option>`).join("")}</select></label><button type="button" class="fw-ibtn" data-zoom="out" aria-label="Zoom out" title="Shorter rows (Ctrl or Cmd and the wheel)">−</button><button type="button" class="fw-ibtn" data-zoom="in" aria-label="Zoom in" title="Taller rows (Ctrl or Cmd and the wheel)">+</button><button type="button" class="fw-ibtn" data-zoom="fit" title="Fit the notes; the wheel scrolls pitch">Fit</button><button type="button" class="fw-ibtn" data-quantize aria-haspopup="dialog" title="Quantize the selected notes (all notes when none is selected) with a strength, swing and their ends; Q quantizes again as last set">Quantize…</button><button type="button" class="fw-ibtn" data-list aria-pressed="false" title="The notes as a list, each edited by its values (Event list)">List</button><button type="button" class="fw-ibtn" data-step aria-pressed="false" title="Step input: play notes on a MIDI keyboard or the computer keys (A W S E D F T G Y H U J K; Z and X change the octave); each lands at the step cursor, one grid step long, and the cursor moves on; Space adds a rest, Backspace takes the last step back">Step</button><button type="button" class="fw-ibtn" data-export-midi title="Save this note clip as a Standard MIDI File at the session's tempo and meter">Export MIDI</button><span class="fw-piano-state" role="status"></span></div><canvas class="fw-piano-canvas" tabindex="0" aria-label="Notes: click to add, drag across to select, drag a note to move, drag an edge to resize, Delete to remove"></canvas><input class="fw-piano-lyric" data-lyric type="text" hidden spellcheck="false" autocomplete="off" aria-label="Lyric" title="Type a syllable, or paste a whole line: one syllable lands on each note from here on. Tab and Shift Tab move between notes, Enter keeps it, Escape leaves it"><div class="fw-piano-list" role="region" aria-label="Event list" hidden><table><thead><tr><th scope="col">Start</th><th scope="col">Note</th><th scope="col">Length (ticks)</th><th scope="col">Velocity</th><th scope="col">Lyric</th><th scope="col" title="ARPAbet, vowels with a stress digit (T W IH1 NG); empty for the lyric's own">Phonemes</th><th scope="col" title="Each phoneme's start and length in milliseconds from the note's start">Timing (ms)</th><th scope="col" aria-label="Remove"></th></tr></thead><tbody></tbody></table></div>`;
+  panel.innerHTML = `<div class="fw-piano-head">${TOOLS_HEAD}<label class="fw-piano-opt">Snap <select data-snap aria-label="Snap"><option value="">Off</option><option value="1/4">1/4</option><option value="1/8">1/8</option><option value="1/16" selected>1/16</option><option value="1/32">1/32</option><option value="1/8t">1/8 T</option><option value="1/16t">1/16 T</option></select></label><label class="fw-piano-opt" title="Rows of the notes in a scale stay light and the others darken; the root's rows are tinted. Session key follows the key set for the session at the editor's start">Scale <select data-scale aria-label="Scale"><option value="">Off</option><option value="key">Session key</option>${SCALE_IDS.map((id) => `<option value="${id}">${SCALES[id].name}</option>`).join("")}</select></label><label class="fw-piano-opt">Root <select data-scale-root aria-label="Root" disabled>${ROOT_NAMES.map((r, i) => `<option value="${i}">${r}</option>`).join("")}</select></label><button type="button" class="fw-ibtn" data-zoom="out" aria-label="Zoom out" title="Shorter rows (Ctrl or Cmd and the wheel)">−</button><button type="button" class="fw-ibtn" data-zoom="in" aria-label="Zoom in" title="Taller rows (Ctrl or Cmd and the wheel)">+</button><button type="button" class="fw-ibtn" data-zoom="fit" title="Fit the notes; the wheel scrolls pitch">Fit</button><button type="button" class="fw-ibtn" data-quantize aria-haspopup="dialog" title="Quantize the selected notes (all notes when none is selected) with a strength, swing and their ends; Q quantizes again as last set">Quantize…</button><button type="button" class="fw-ibtn" data-list aria-pressed="false" title="The notes as a list, each edited by its values (Event list)">List</button><button type="button" class="fw-ibtn" data-step aria-pressed="false" title="Step input: play notes on a MIDI keyboard or the computer keys (A W S E D F T G Y H U J K; Z and X change the octave); each lands at the step cursor, one grid step long, and the cursor moves on; Space adds a rest, Backspace takes the last step back">Step</button><button type="button" class="fw-ibtn" data-export-midi title="Save this note clip as a Standard MIDI File at the session's tempo and meter">Export MIDI</button><span class="fw-piano-state" role="status"></span></div><canvas class="fw-piano-canvas" tabindex="0" aria-label="Notes: click to add, drag across to select, drag a note to move, drag an edge to resize, Delete to remove"></canvas><input class="fw-piano-lyric" data-lyric type="text" hidden spellcheck="false" autocomplete="off" aria-label="Lyric" title="Type a syllable, or paste a whole line: one syllable lands on each note from here on. Tab and Shift Tab move between notes, Enter keeps it, Escape leaves it"><div class="fw-piano-list" role="region" aria-label="Event list" hidden><table><thead><tr><th scope="col">Start</th><th scope="col">Note</th><th scope="col">Length (ticks)</th><th scope="col">Velocity</th><th scope="col">Lyric</th><th scope="col" title="ARPAbet, vowels with a stress digit (T W IH1 NG); empty for the lyric's own">Phonemes</th><th scope="col" title="Each phoneme's start and length in milliseconds from the note's start">Timing (ms)</th><th scope="col" aria-label="Remove"></th></tr></thead><tbody></tbody></table></div>`;
   transport.before(panel);
   const canvas = panel.querySelector("canvas") as HTMLCanvasElement;
   const state = panel.querySelector<HTMLElement>(".fw-piano-state");
@@ -115,6 +196,76 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
   };
   scaleSelect.addEventListener("change", onScale);
   rootSelect.addEventListener("change", onScale);
+
+  // the tools row: the tool, Fold and Ghosts kept by this browser; the buttons only change their own pressed state
+  let tool: PianoTool = "select";
+  let fold = false;
+  let ghosts = false;
+  let foldRows: number[] | null = null;
+  try {
+    const saved = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "null") as { tool?: unknown; fold?: unknown; ghosts?: unknown } | null;
+    if (TOOLS.some(([id]) => id === saved?.tool)) tool = saved?.tool as PianoTool;
+    fold = saved?.fold === true;
+    ghosts = saved?.ghosts === true;
+  } catch {
+    // nothing kept: Select, unfolded, no ghosts
+  }
+  const toolButtons = [...panel.querySelectorAll<HTMLButtonElement>("[data-piano-tool]")];
+  const foldButton = panel.querySelector<HTMLButtonElement>("[data-fold]");
+  const ghostButton = panel.querySelector<HTMLButtonElement>("[data-ghosts]");
+  const press = (el: HTMLElement | null, on: boolean) => {
+    if (el && el.getAttribute("aria-pressed") !== String(on)) el.setAttribute("aria-pressed", String(on));
+  };
+  const syncTools = () => {
+    for (const b of toolButtons) press(b, b.dataset.pianoTool === tool);
+    press(foldButton, fold);
+    press(ghostButton, ghosts);
+    canvas.dataset.tool = tool;
+    try {
+      localStorage.setItem(VIEW_KEY, JSON.stringify({ tool, fold, ghosts }));
+    } catch {
+      // storage refused: the choice lasts until the page reloads
+    }
+  };
+  for (const b of toolButtons)
+    b.addEventListener("click", () => {
+      tool = (b.dataset.pianoTool as PianoTool) ?? "select";
+      syncTools();
+    });
+  foldButton?.addEventListener("click", () => {
+    fold = !fold;
+    syncTools();
+    draw();
+  });
+  ghostButton?.addEventListener("click", () => {
+    ghosts = !ghosts;
+    syncTools();
+    draw();
+  });
+  syncTools();
+  const TRANSFORM_LABEL: Record<string, string> = { up: "Transposed notes", down: "Transposed notes", "octave-up": "Transposed notes", "octave-down": "Transposed notes", fit: "Fitted notes to the scale", invert: "Inverted notes", reverse: "Reversed notes", legato: "Made notes legato", double: "Doubled the notes' timing", half: "Halved the notes' timing" };
+  const SEMITONES: Record<string, number> = { up: 1, down: -1, "octave-up": 12, "octave-down": -12 };
+  const transformPick = panel.querySelector<HTMLSelectElement>("[data-transform]");
+  transformPick?.addEventListener("change", () => {
+    const pick = transformPick.value;
+    // the menu is an action list: it reads "Change notes…" again at once
+    transformPick.value = "";
+    if (!pick || !target || dragging || !notes.length) return;
+    const kind = pick in SEMITONES ? "transpose" : pick;
+    const scale = scaleNow();
+    if (kind === "fit" && !scale) {
+      setText(state, "Choose a scale first");
+      return;
+    }
+    const which = selected.size ? [...selected].sort((a, b) => a - b) : notes.map((_, i) => i);
+    const kindLabel = TRANSFORM_LABEL[pick] ?? "Edited notes";
+    const changed = transformNotes(which.map((i) => notes[i]), kind, scale, SEMITONES[pick] ?? 0);
+    which.forEach((i, k) => {
+      notes[i] = changed[k];
+    });
+    draw();
+    void commit(kindLabel);
+  });
 
   // Several note clips edit together on one grid in session time (PT-17): each note keeps its owning clip (owner),
   // converted back into that clip's media frames when a gesture commits; `target` is the first, for the guards.
@@ -251,18 +402,31 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
       if (hi - lo + 1 < MIN_ROWS) hi += 1;
     }
     const avail = Math.max(1, h - VEL_H - LYR_H);
-    // fit to the notes until the user zooms (Ctrl or Cmd and the wheel) or scrolls (the wheel); Fit returns to it
-    rowH = userRowH > 0 ? userRowH : Math.max(4, avail / (hi - lo + 1));
-    rows = Math.max(1, Math.min(128, Math.floor(avail / rowH)));
-    const fitTop = rows >= hi - lo + 1 ? Math.max(hi, lo + rows - 1) : Math.ceil((lo + hi) / 2 + (rows - 1) / 2);
-    const top = Math.min(127, Math.max(rows - 1, topPitch ?? Math.min(127, fitTop)));
-    low = Math.max(0, top - rows + 1);
+    // Fold: a row for each pitch the notes use, highest first; kept as it is while a gesture runs, so rows hold still
+    if (fold && pitches.length) {
+      if (!dragging || !foldRows) foldRows = [...new Set(pitches)].sort((a, b) => b - a);
+      rows = foldRows.length;
+      rowH = userRowH > 0 ? userRowH : Math.min(28, Math.max(4, avail / rows));
+      low = foldRows[foldRows.length - 1];
+    } else {
+      foldRows = null;
+      // fit to the notes until the user zooms (Ctrl or Cmd and the wheel) or scrolls (the wheel); Fit returns to it
+      rowH = userRowH > 0 ? userRowH : Math.max(4, avail / (hi - lo + 1));
+      rows = Math.max(1, Math.min(128, Math.floor(avail / rowH)));
+      const fitTop = rows >= hi - lo + 1 ? Math.max(hi, lo + rows - 1) : Math.ceil((lo + hi) / 2 + (rows - 1) / 2);
+      const top = Math.min(127, Math.max(rows - 1, topPitch ?? Math.min(127, fitTop)));
+      low = Math.max(0, top - rows + 1);
+    }
     const end = Math.max(rate, ...notes.map((n) => n.at + n.length - origin), ...targets.map((t) => t.start + t.length - origin)) + rate / 2;
     pxPerFrame = Math.max(1e-6, (w - KEY_W) / end);
-    Object.assign(canvas.dataset, { keyW: String(KEY_W), low: String(low), rows: String(rows), rowH: String(rowH), pxPerFrame: String(pxPerFrame), velH: String(VEL_H), lyrH: String(LYR_H), origin: String(origin) });
+    Object.assign(canvas.dataset, { keyW: String(KEY_W), low: String(low), rows: String(rows), rowH: String(rowH), pxPerFrame: String(pxPerFrame), velH: String(VEL_H), lyrH: String(LYR_H), origin: String(origin), foldRows: foldRows ? foldRows.join(",") : "" });
     return { w, h };
   };
-  const yOf = (pitch: number) => (low + rows - 1 - pitch) * rowH;
+  // a row and its pitch, folded (only the pitches in use) or not; a pitch with no row when folded sits above the grid
+  const pitchAtRow = (i: number) => (foldRows ? foldRows[Math.min(foldRows.length - 1, Math.max(0, i))] : low + rows - 1 - i);
+  const rowOf = (pitch: number) => (foldRows ? foldRows.indexOf(pitch) : low + rows - 1 - pitch);
+  const pitchAtY = (y: number) => Math.min(127, Math.max(0, pitchAtRow(Math.floor(y / rowH))));
+  const yOf = (pitch: number) => rowOf(pitch) * rowH;
   const xOf = (frame: number) => KEY_W + (frame - origin) * pxPerFrame;
 
   const draw = () => {
@@ -281,7 +445,7 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
     ctx.fillRect(0, 0, w, h);
     const scale = scaleNow();
     for (let i = 0; i < rows; i++) {
-      const pitch = low + rows - 1 - i;
+      const pitch = pitchAtRow(i);
       ctx.fillStyle = (scale ? !inScale(pitch, scale.root, scale.scale) : black(pitch)) ? v("--surface-0") : v("--surface-1");
       ctx.fillRect(KEY_W, i * rowH, w - KEY_W, rowH);
       if (scale && ((pitch - scale.root) % 12 + 12) % 12 === 0) {
@@ -292,7 +456,8 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
       }
       ctx.fillStyle = black(pitch) ? v("--bg-tertiary") : v("--surface-2");
       ctx.fillRect(0, i * rowH, KEY_W - 1, rowH - 0.5);
-      if (pitch % 12 === 0) {
+      // C rows are named; folded, every row is, as the rows skip pitches
+      if (pitch % 12 === 0 || (foldRows && rowH >= 9)) {
         ctx.fillStyle = v("--text-muted");
         ctx.font = `10px ${v("--font-mono") || "monospace"}`;
         ctx.fillText(noteName(pitch), 4, i * rowH + rowH - 2);
@@ -325,6 +490,30 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
       ctx.fillText(n.lyric ?? syllable(), x, laneY, Math.max(8, n.length * pxPerFrame - 3));
     }
     ctx.globalAlpha = 1;
+    if (ghosts && targets.length) {
+      // Ghosts: the other note clips on the tracks being edited, outlined at their place in session time
+      const doc = engine.get("document");
+      const editingIds = new Set(targets.map((t) => t.clipId));
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(KEY_W, 0, w - KEY_W, h - VEL_H - LYR_H);
+      ctx.clip();
+      ctx.globalAlpha = 0.5;
+      ctx.strokeStyle = v("--text-muted");
+      ctx.lineWidth = 1;
+      for (const track of doc.tracks) {
+        if (!targets.some((t) => t.trackId === track.id)) continue;
+        for (const c of track.clips) {
+          if (editingIds.has(c.id) || !c.notes?.length) continue;
+          const ratio = doc.sampleRate / (doc.media[c.mediaId]?.sampleRate ?? doc.sampleRate);
+          for (const n of c.notes) {
+            if (n.at < c.sourceIn || (n.at - c.sourceIn) * ratio > c.length || rowOf(n.pitch) < 0) continue;
+            ctx.strokeRect(Math.round(xOf(c.start + (n.at - c.sourceIn) * ratio)) + 0.5, yOf(n.pitch) + 1.5, Math.max(3, n.length * ratio * pxPerFrame), Math.max(2, rowH - 3));
+          }
+        }
+      }
+      ctx.restore();
+    }
     const sungNow = computeSung();
     notes.forEach((n, i) => {
       const on = selected.has(i);
@@ -578,6 +767,55 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
         draw();
       };
       move(e);
+    } else if (tool === "erase" || (tool === "split" && hit(x, y))) {
+      // erase: every note pressed or passed over goes, in one step; split: the note pressed is cut at a grid line
+      const label = tool === "erase" ? "Erased notes" : "Split a note";
+      const take = (px: number, py: number) => {
+        const f = hit(px, py);
+        if (!f) return;
+        if (tool === "erase") {
+          notes.splice(f.index, 1);
+          owner.splice(f.index, 1);
+        } else {
+          const n = notes[f.index];
+          const cut = snap(origin + (px - KEY_W) / pxPerFrame);
+          if (cut <= n.at || cut >= n.at + n.length) return;
+          notes.splice(f.index, 1, { ...n, length: cut - n.at }, { ...n, at: cut, length: n.at + n.length - cut, lyric: undefined, phonemes: undefined });
+          owner.splice(f.index, 0, owner[f.index]);
+        }
+        selected = new Set();
+        changed = true;
+        draw();
+      };
+      take(x, y);
+      move = (ev) => {
+        if (tool === "erase") take(ev.clientX - r.left, ev.clientY - r.top);
+      };
+      const up = () => {
+        canvas.removeEventListener("pointermove", move);
+        canvas.removeEventListener("pointerup", up);
+        dragging = false;
+        notify();
+        if (changed) void commit(label);
+      };
+      canvas.addEventListener("pointermove", move);
+      canvas.addEventListener("pointerup", up);
+      return;
+    } else if (tool === "draw" && !hit(x, y)) {
+      // draw: the note lands at the press, and dragging right sets its length (a grid step at least)
+      const step = snapFrames() || Math.round(beatFrames() / 2);
+      const at = Math.max(0, snap(origin + (x - KEY_W) / pxPerFrame));
+      notes.push({ at, length: step, pitch: pitchAtY(y), velocity: 100 });
+      owner.push(Math.max(0, targets.findIndex((t) => at >= t.start && at < t.start + t.length)));
+      const index = notes.length - 1;
+      selected = new Set([index]);
+      changed = true;
+      draw();
+      move = (ev) => {
+        const end = snap(origin + (ev.clientX - r.left - KEY_W) / pxPerFrame);
+        notes[index] = { ...notes[index], length: Math.max(step, end - at) };
+        draw();
+      };
     } else {
       const found = hit(x, y);
       if (!found) {
@@ -607,7 +845,7 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
           }
           const length = snapFrames() || Math.round(beatFrames() / 2);
           const at = Math.max(0, snap(origin + (x - KEY_W) / pxPerFrame));
-          notes.push({ at, length, pitch: Math.min(127, Math.max(0, low + rows - 1 - Math.floor(y / rowH))), velocity: 100 });
+          notes.push({ at, length, pitch: pitchAtY(y), velocity: 100 });
           owner.push(Math.max(0, targets.findIndex((t) => at >= t.start && at < t.start + t.length)));
           selected = new Set([notes.length - 1]);
           changed = true;
@@ -625,7 +863,7 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
             const n = start[i];
             notes[i] = resizing
               ? { ...n, length: Math.max(snapFrames() || Math.round(rate / 100), snap(n.length + dFrames)) }
-              : { ...n, at: Math.max(0, snap(n.at + dFrames)), pitch: Math.min(127, Math.max(0, n.pitch - dRows)) };
+              : { ...n, at: Math.max(0, snap(n.at + dFrames)), pitch: foldRows ? pitchAtRow(Math.min(foldRows.length - 1, Math.max(0, rowOf(n.pitch) + dRows))) : Math.min(127, Math.max(0, n.pitch - dRows)) };
           }
           changed = true;
           draw();

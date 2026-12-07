@@ -98,6 +98,8 @@ frontend/
 
 ## Table of contents
 
+- [The note editor's tools, Fold, Ghosts and note changes (v2.37.0)](#note-tools)
+- [Plug-in instruments: named by format, and their own window (v2.37.0)](#plugin-instruments)
 - [Sidechain routing (v2.37.0)](#sidechain)
 - [MIDI out, MIDI clock and sync, and MIDI learn (v2.36.0)](#midi-out)
 - [Track and note-editor words that had no translation (v2.36.0)](#track-words)
@@ -200,11 +202,37 @@ frontend/
 
 ---
 
+## ui/piano-roll.ts, styles/frame.css, i18n/added/note-tools (25 files) · The note editor's tools, Fold, Ghosts and note changes (v2.37.0) {#note-tools}
+
+- refers-to: ui/piano-roll.ts :: `VIEW_KEY`, `PianoTool`, `TOOLS`, `TOOL_TITLE`, `TRANSFORMS`, `TOOLS_HEAD`, `transformNotes`, `mountPianoRoll` (`tool`, `fold`, `ghosts`, `foldRows`, `syncTools`, `TRANSFORM_LABEL`, `SEMITONES`, the Change notes menu, `layout`, `pitchAtRow`, `rowOf`, `pitchAtY`, `yOf`, `draw`'s keyboard names and ghosts, the pointerdown's erase, split and draw branches, a move's pitch when folded); styles/frame.css :: `.fw-piano-toolset`, `.fw-piano-tool`, the pressed state in the note editor's head, the canvas cursor by tool
+- kind: feature
+- logged: v2.37.0 · 2026-12-06 · issue #34
+
+Taken from the issue's follow-up, which asked for a piano roll in the spirit of another editor's, not a copy.
+
+- The head starts with the note tool as one segmented group of four icon buttons (inline SVG drawn about the box's centre, `currentColor`): Select (what a press did before), Draw (the note lands at the press, a drag right sets its length, a grid step at least), Erase (the note pressed and every note passed over go, one step "Erased notes"), and Split (the note pressed is cut at the grid line nearest, one step "Split a note"; the second half keeps no lyric). Then Fold, Ghosts and a Change notes menu.
+- Fold shows a row for each pitch the notes use, highest first, each named on the keyboard. The rows hold still during a drag, and a note dragged up or down moves row by row. The canvas carries the rows in `data-fold-rows`.
+- Ghosts outlines the other note clips on the tracks being edited, where they sit, dimmed. Nothing about them can be edited.
+- Change notes (an action menu that reads "Change notes…" again at once) applies to the selected notes, or every note when none is selected, as one undo step: up or down a semitone or an octave ("Transposed notes"), Fit to scale (each note outside the scale chosen in the head moves to the nearest one in it, the lower on a tie; with no scale it says "Choose a scale first"), Invert (around the middle of their range), Reverse (backwards in the same span), Legato (each lasts until the next start), and Twice or Half as long (timing scaled from the first note). `transformNotes` does the arithmetic on session frames.
+- The tool, Fold and Ghosts are kept by this browser (`formwav.pianoView`). Each control only changes its own pressed state and the canvas redraws itself, so nothing in the panel moves.
+- The tool buttons are `data-piano-tool`, because the arrangement's own tools are `data-tool`.
+
+## ui/inspector-pane.ts, engine/document.ts, audio/notes.ts · Plug-in instruments: named by format, and their own window (v2.37.0) {#plugin-instruments}
+
+- refers-to: ui/inspector-pane.ts :: the instrument row's `data-instrument-edit`, the `/api/midi/instruments` listing (format, `data-editor`, `instrumentRef` once it arrives), `instEdit`, `editingInstrument`, `instrumentRef` (Edit or Done), `setInstrument` (the format stripped from the name, the state kept when the same plug-in is chosen again); engine/document.ts :: `Instrument` (plugin `state`), reduce > `set-track-instrument`'s cleaning; audio/notes.ts :: `instrumentBody` (`pluginState`)
+- kind: feature, fix
+- logged: v2.37.0 · 2026-12-06 · issue #34
+
+- Instruments are listed with their format: CLAP, VST3 or LV2. Every one used to read "(CLAP)".
+- A CLAP instrument shows Edit beside the Instrument choice. Edit opens the instrument's own window through the engine. It reads Done while the window is open, and Done (or closing the window) keeps the sound. The state the window leaves goes on the track's instrument (`state`, base64), and the track's note clips render again with it ("Kept the instrument's sound: ..."). Renders send it as `pluginState`. Choosing the same plug-in again keeps its state.
+- The list of instruments arrives after the inspector is first drawn, so the row is drawn again once it has arrived. Before, a track with a plug-in instrument could show the select on another choice until the next document change. The Sampler's Sample and Root fields show for the Sampler only. The issue's screenshot showed them beside a CLAP instrument; that could not be made to happen here.
+- Not here yet: a VST3 or LV2 instrument's own window, and editors on macOS and Windows. Those are phase 5 of issue #34.
+
 ## engine/document.ts, engine/catalogue.ts, audio/player.ts, audio/player-worklet.ts, ui/inspector-pane.ts, i18n/added/sidechain (25 files) · Sidechain routing (v2.37.0) {#sidechain}
 
 - refers-to: engine/document.ts :: `CompressorFx.key`, `GateFx.key`, `cleanFx` (`keyOf`); engine/catalogue.ts :: `set-track-fx`, `set-bus-fx`; audio/player.ts :: `keyedStages`, `planClips` (`keyed`, `refs`, `silent`, the keys resolved); audio/player-worklet.ts :: `WorkletBus.keys`, `fw_set_stage_key`; ui/inspector-pane.ts :: `renderFxList` (`keyable`, the Sidechain select), the change handler's `key`
 - kind: feature
-- logged: v2.37.0 · 2026-12-07 · issue #34
+- logged: v2.37.0 · 2026-12-06 · issue #34
 
 Phase 3 of issue #34.
 
