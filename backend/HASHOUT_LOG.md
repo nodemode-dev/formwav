@@ -66,6 +66,7 @@ backend/
 
 ## Table of contents
 
+- [VST3, AU and LV2 inserts live, and plug-in instruments played from a keyboard (v2.39.0)](#live-plugins)
 - [SoundFont envelopes, filters, velocity modulators and stereo pairs; more SFZ opcodes (v2.39.0)](#soundfont-more)
 - [SoundFonts, SFZ, a sampler of many zones, FM and wavetable (v2.38.0)](#soundfont-zones)
 - [Plug-in instruments: LV2 played, a CLAP instrument's sound kept, the scan whole (v2.37.0)](#plugin-instruments)
@@ -148,6 +149,19 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## services/plugins.py, routers/native_audio.py · VST3, AU and LV2 inserts live, and plug-in instruments played from a keyboard (v2.39.0) {#live-plugins}
+
+- refers-to: services/plugins.py :: `live_insert`, `_state_file`, `helper_command`; routers/native_audio.py :: `_live`, `live` (WebSocket /api/audio/live), `native` (the live messages)
+- kind: feature
+- logged: v2.39.0 · 2026-12-06 · issue #34
+
+- `live_insert` no longer refuses VST3, AU and LV2 inserts: it gives the core `helper:` and the helper's command (`helper_command`), which the core starts (native/HASHOUT_LOG.md, #live-helper). LADSPA and the rest still say to render the plug-in onto the clip.
+- A saved state reaches a helper as a file, written once under the system's temporary folder by the hash of its bytes (`_state_file`).
+- An LV2 helper runs with `QT_QPA_PLATFORM=offscreen` unless set already, as renders do, since some synths' DSP libraries load Qt.
+- The native output's WebSocket takes `live-note`, `live-bend`, `live-modulation`, `live-all-off`, `live-instrument` (a built-in synth by code), `live-plugin` ({id, state}: an installed plug-in instrument started in its helper; answers `live-plugin-ready`) and `live-plugin-off`.
+- `/api/audio/live` is the same for a page whose output is in the browser: `open` opens the default output device for the live plug-in instrument alone; closing the socket ends the helper and the output.
+- Measured: exports through a VST3 gain insert at 0.25 (-18.06 dBFS from -6.02) and through x42 Whirl; a VST3 test synth played from the page's keyboard through /api/audio/live into an ALSA file sink.
 
 ## services/soundfont.py, routers/midi.py · SoundFont envelopes, filters, velocity modulators and stereo pairs; more SFZ opcodes (v2.39.0) {#soundfont-more}
 

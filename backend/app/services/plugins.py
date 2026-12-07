@@ -12,6 +12,7 @@ FORMWAV_HOST_BIN names the host binary; otherwise the repository's build is used
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import shutil
@@ -250,12 +251,11 @@ def close_editor(name: str | None = None) -> int:
 
 def live_insert(entry: dict) -> tuple[str, bytes | None, list[tuple[int, float]]]:
     """S17: a track's plug-in insert ({"name": "plugin:clap:<path>", "state": base64, "values": {"p<id>": value}}) as the
-    core hosts it live: (path, saved state, [(parameter id, value)]). Only a CLAP plug-in the scan found is loaded, in the
-    engine's own process (native output, exports); a crash there is the engine's, unlike an offline render's."""
+    core hosts it live: (path, saved state, [(parameter id, value)]). Only a plug-in the scan found is loaded: a CLAP
+    plug-in in the engine's own process (native output, exports), a crash there being the engine's; v2.39.0: a VST3,
+    Audio Unit or LV2 plug-in in a helper process, its path then `helper:` and the helper's command as JSON."""
     name = str(entry.get("name") or "")
     fmt, path, plugin = _installed(name)
-    if fmt != "clap":
-        raise media.MediaError(f"{plugin['name']}: only CLAP plug-ins play live; render it onto the clip instead")
     raw = entry.get("state")
     try:
         state = base64.b64decode(raw, validate=True) if isinstance(raw, str) and raw else None
@@ -263,7 +263,35 @@ def live_insert(entry: dict) -> tuple[str, bytes | None, list[tuple[int, float]]
         raise media.MediaError(f"{plugin['name']}: its saved state is not base64") from err
     given = entry.get("values") if isinstance(entry.get("values"), dict) else {}
     values = [(int(k[1:]), float(v)) for k, v in given.items() if isinstance(k, str) and k.startswith("p") and k[1:].isdigit() and isinstance(v, (int, float))]
-    return path, state, values
+    if fmt == "clap":
+        return path, state, values
+    # v2.39.0: VST3, Audio Unit and LV2 inserts play live in a helper process (the core's helper.rs), so a crash there
+    # is the helper's
+    return "helper:" + json.dumps(helper_command(fmt, "effect", path, plugin["name"], state, values)), state, values
+
+
+def _state_file(state: bytes | None) -> str:
+    """A saved state as a file a helper reads ("-" for none), kept for the engine's life under its content's hash."""
+    if not state:
+        return "-"
+    folder = Path(tempfile.gettempdir()) / "formwav-live-states"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / (hashlib.sha256(state).hexdigest()[:32] + ".state")
+    if not path.is_file():
+        path.write_bytes(state)
+    return str(path)
+
+
+def helper_command(fmt: str, kind: str, path: str, label: str, state: bytes | None, values: list[tuple[int, float]]) -> list[str]:
+    """v2.39.0: the command line of the helper that hosts a plug-in live (`{rate}` filled in by the core): fwlv2 for
+    LV2 (values as port=value), fwhost for the rest (values as `{"<id>": value}`)."""
+    if fmt == "lv2":
+        # a synth whose DSP library loads Qt gets Qt's offscreen platform, as for renders
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        return [lv2_binary(), "live", kind, path, "{rate}", *(f"{i}={v:g}" for i, v in values)]
+    if fmt not in ("vst3", "au", "clap"):
+        raise media.MediaError(f"{label}: {fmt.upper()} plug-ins do not play live; render it onto the clip instead")
+    return [host_binary(), "live", fmt, kind, path, "{rate}", _state_file(state), json.dumps({str(i): v for i, v in values})]
 
 
 def apply(media_id: str, name: str, params: dict | None = None) -> dict:
