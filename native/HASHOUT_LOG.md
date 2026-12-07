@@ -50,6 +50,7 @@ native/
 
 ## Table of contents
 
+- [Sidechains: a compressor or gate listening to another bus (v2.37.0)](#sidechain)
 - [MIDI output with a sending thread, and the clock let in (v2.36.0)](#midi-out)
 - [Pitch bend and mod wheel in the core, live and rendered (v2.35.0)](#expression)
 - [A CLAP plug-in without state renders (v2.26.3)](#host-stateless-2-26-3)
@@ -76,6 +77,18 @@ native/
 - [Plug-in host and helper fixes (v2.26.2)](#host-fixes-2-26-2)
 
 ---
+
+## Sidechains: a compressor or gate listening to another bus (v2.37.0) {#sidechain}
+
+- refers-to: formwav-dsp/src/fx.rs :: `Compressor::process_keyed`, `Gate::process_keyed`, `Stage::process_block_keyed`; render.rs :: `run_stages`, `run_order`, `Player` (`stage_keys`, `bus_keys`, `key_sig`, `keys_dirty`), `set_stage_key`, `order_buses`, `add_bus`, `clear_buses`, `prime`, `run_bus_chain`, `mix_buses`; wasm.rs :: `fw_set_stage_key`; native.rs :: `MixBus.keys`, `NativeOutput::set_mix`; python.rs :: `render` (`keys`)
+- kind: feature
+- logged: v2.37.0 · 2026-12-07 · issue #34
+
+- `set_stage_key(bus id, stage, key bus id)` makes one stage of a bus's chain listen to another bus. Only the compressor and the gate use the key: their detector reads the key's level, and the gain they work out is applied to their own signal (`process_keyed`; `process` is now `process_keyed` with the signal as its own key, the same samples as before). Any other stage named as keyed runs as it did.
+- The key is the key bus after its chain and before its gain and pan, kept per block in `key_sig` for the buses that are keys.
+- Run order: `order_buses` now orders the buses with `run_order`, a topological order over the routes (each bus before the one it plays into) and the keys (each key bus before the bus listening to it). Among the buses ready to run, the deepest goes first, then the first added. Without keys this is the same order as before. A key that would close a loop (a bus listening, by some way, to itself) is dropped and the stage hears silence.
+- Keys may be set before either bus is added. They are resolved by bus id when the next block starts (`prime` calls `order_buses` while `keys_dirty`). A key of 0, or an id no bus has, is silence, so a key on a muted bus takes no gain off.
+- Known limit: the key is not delayed to line up when the two buses' chains delay by different amounts (the dialogue isolate, a hosted plug-in). The key is then early or late by the difference.
 
 ## MIDI output with a sending thread, and the clock let in (v2.36.0) {#midi-out}
 

@@ -130,6 +130,36 @@ fn bus_ahead(bus_fx: &[Vec<crate::fx::Stage>], outs: &[Option<usize>], k: usize,
     ahead
 }
 
+/// A bus chain's stages over a block, each stage named in `keys` listening to its key bus's signal (`key_sig`, from
+/// sample `from` of the bus's block) and one whose key is silence listening to nothing.
+fn run_stages(chain: &mut [crate::fx::Stage], keys: &[(usize, Option<usize>)], key_sig: &[[Vec<f32>; 2]], left: &mut [f32], right: &mut [f32], from: usize) {
+    let n = left.len().min(right.len());
+    for (si, s) in chain.iter_mut().enumerate() {
+        match keys.iter().find(|x| x.0 == si) {
+            None => s.process_block(left, right),
+            Some(&(_, Some(j))) if key_sig.get(j).is_some_and(|k| k[0].len() >= from + n && k[1].len() >= from + n) => {
+                let [kl, kr] = &key_sig[j];
+                s.process_block_keyed(left, right, &kl[from..from + n], &kr[from..from + n]);
+            }
+            Some(_) => s.process_block_keyed(left, right, &[], &[]),
+        }
+    }
+}
+
+/// The buses in an order where each comes after every bus in `before[k]`: of those ready, the deepest (longest way to
+/// the master) first, then the first added, so without sidechains it is the plain deepest-first order. None for a loop.
+fn run_order(before: &[Vec<usize>], depths: &[usize]) -> Option<Vec<usize>> {
+    let n = before.len();
+    let mut done = vec![false; n];
+    let mut run = Vec::with_capacity(n);
+    while run.len() < n {
+        let next = (0..n).filter(|&k| !done[k] && before[k].iter().all(|&j| done[j])).max_by_key(|&k| (depths.get(k).copied().unwrap_or(0), std::cmp::Reverse(k)))?;
+        done[next] = true;
+        run.push(next);
+    }
+    Some(run)
+}
+
 #[derive(Debug, Default)]
 pub struct Player {
     sources: HashMap<u32, AudioBuffer>,
@@ -161,6 +191,14 @@ pub struct Player {
     bus_run: Vec<usize>,
     /// What earlier buses played into each bus this block.
     bus_in: Vec<[Vec<f32>; 2]>,
+    /// Sidechains as set: (bus id, stage in its chain, key bus id); a key of 0, or one no bus has, is silence.
+    stage_keys: Vec<(u32, usize, u32)>,
+    /// The sidechains resolved, per bus index: (stage, the key bus's index); a key that would close a loop is silence.
+    bus_keys: Vec<Vec<(usize, Option<usize>)>>,
+    /// Each key bus's signal this block, after its chain and before its gain and pan.
+    key_sig: Vec<[Vec<f32>; 2]>,
+    /// The sidechains or the buses changed since the run order was worked out.
+    keys_dirty: bool,
     /// The session's sample rate, for designing filters (48 kHz when unset).
     rate: f32,
     /// Each clip's track effect chain, parallel to `clips`: one copy advanced by the audio mix, one by the meter
@@ -1046,7 +1084,19 @@ impl Player {
         self.bus_run.clear();
         self.bus_places.clear();
         self.bus_lfe.clear();
+        self.stage_keys.clear();
+        self.bus_keys.clear();
+        self.keys_dirty = false;
         self.primed = false;
+    }
+
+    /// Stage `stage` of bus `id`'s chain (a compressor or a gate) listens to bus `key` instead of its own signal: a
+    /// sidechain. The key bus then runs first; a key of 0, one no bus has, or one that would close a loop (the key
+    /// listening, by some way, to this bus) is silence. Either bus may be added after this call.
+    pub fn set_stage_key(&mut self, id: u32, stage: usize, key: u32) {
+        self.stage_keys.retain(|&(b, s, _)| !(b == id && s == stage));
+        self.stage_keys.push((id, stage, key));
+        self.keys_dirty = true;
     }
 
     /// S10: bus `id` plays into bus `out` (0, or an id not added, for the master), in whatever order the two were
@@ -1072,8 +1122,47 @@ impl Player {
     }
 
     /// The buses' run order: the longest way to the master first, the order they were added among equals, so every
-    /// bus runs before the buses it plays into.
+    /// bus runs before the buses it plays into and, with sidechains, after the buses its stages listen to; a key that
+    /// would close a loop is dropped to silence.
     fn order_buses(&mut self) {
+        self.keys_dirty = false;
+        let n = self.buses.len();
+        let mut depths = vec![0usize; n];
+        for (k, d) in depths.iter_mut().enumerate() {
+            let mut at = self.bus_outs.get(k).copied().flatten();
+            while let Some(j) = at {
+                *d += 1;
+                if *d > n {
+                    break;
+                }
+                at = self.bus_outs.get(j).copied().flatten();
+            }
+        }
+        let mut before: Vec<Vec<usize>> = vec![Vec::new(); n];
+        for (j, out) in self.bus_outs.iter().enumerate().take(n) {
+            if let Some(o) = *out {
+                before[o].push(j);
+            }
+        }
+        let mut keys: Vec<Vec<(usize, Option<usize>)>> = vec![Vec::new(); n];
+        for &(id, stage, key) in &self.stage_keys {
+            let Some(k) = self.buses.iter().position(|b| b.id == id) else { continue };
+            let mut source = if key == 0 { None } else { self.buses.iter().position(|b| b.id == key) };
+            if let Some(j) = source {
+                before[k].push(j);
+                if run_order(&before, &depths).is_none() {
+                    before[k].pop();
+                    source = None;
+                }
+            }
+            keys[k].push((stage, source));
+        }
+        self.bus_keys = keys;
+        if let Some(run) = run_order(&before, &depths) {
+            self.bus_run = run;
+            self.primed = false;
+            return;
+        }
         let depth = |k: usize| {
             let (mut d, mut at) = (0usize, self.bus_outs.get(k).copied().flatten());
             while let Some(j) = at {
@@ -1098,17 +1187,19 @@ impl Player {
         self.bus_fx_spec.push(Vec::new());
         self.bus_fx_auto.push(Vec::new());
         self.bus_run.push(self.buses.len() - 1);
+        if !self.stage_keys.is_empty() {
+            self.keys_dirty = true;
+        }
     }
 
     /// A bus chain over a block of its input starting at session time `at`: stage by stage, and where a filter is
     /// automated, in pieces split every 32 samples of session time, each piece's filters redesigned from the
     /// envelopes there first (as a clip's chain redesigns its filters every 32 samples).
-    fn run_bus_chain(&self, k: usize, chain: &mut [crate::fx::Stage], left: &mut [f32], right: &mut [f32], at: u64) {
+    fn run_bus_chain(&self, k: usize, chain: &mut [crate::fx::Stage], left: &mut [f32], right: &mut [f32], at: u64, key_sig: &[[Vec<f32>; 2]]) {
         let autos = self.bus_fx_auto.get(k).map_or(&[][..], |v| &v[..]);
+        let keys = self.bus_keys.get(k).map_or(&[][..], |v| &v[..]);
         if autos.is_empty() {
-            for s in chain.iter_mut() {
-                s.process_block(left, right);
-            }
+            run_stages(chain, keys, key_sig, left, right, 0);
             return;
         }
         let specs = self.bus_fx_spec.get(k).map_or(&[][..], |v| &v[..]);
@@ -1125,9 +1216,7 @@ impl Player {
                     f.retune(&next);
                 }
             }
-            for s in chain.iter_mut() {
-                s.process_block(&mut left[i..i + m], &mut right[i..i + m]);
-            }
+            run_stages(chain, keys, key_sig, &mut left[i..i + m], &mut right[i..i + m], i);
             i += m;
         }
     }
@@ -1137,6 +1226,9 @@ impl Player {
     /// delays has heard what it reads past (the span starting before 0 hears silence there). Returns whether the clip
     /// chains that delay should still prime themselves this block (nothing ran before it).
     fn prime(&mut self, from: u64, lm: usize) -> bool {
+        if self.keys_dirty {
+            self.order_buses();
+        }
         if self.primed {
             return false;
         }
@@ -1205,6 +1297,7 @@ impl Player {
             }
         }
         let run = std::mem::take(&mut self.bus_run);
+        let mut key_sig = std::mem::take(&mut self.key_sig);
         for &k in &run {
             let bus = self.buses[k];
             scratch_left[..n].fill(0.0);
@@ -1223,7 +1316,18 @@ impl Player {
                 }
             }
             if let Some(chain) = bus_fx.get_mut(k) {
-                self.run_bus_chain(k, chain, &mut scratch_left[..n], &mut scratch_right[..n], (from + ahead).max(0) as u64);
+                self.run_bus_chain(k, chain, &mut scratch_left[..n], &mut scratch_right[..n], (from + ahead).max(0) as u64, &key_sig);
+            }
+            // a sidechain's key: this bus after its chain, before its gain and pan, for the buses listening to it
+            if self.bus_keys.iter().flatten().any(|&(_, j)| j == Some(k)) {
+                if key_sig.len() <= k {
+                    key_sig.resize_with(k + 1, || [Vec::new(), Vec::new()]);
+                }
+                let [kl, kr] = &mut key_sig[k];
+                kl.clear();
+                kl.extend_from_slice(&scratch_left[..n]);
+                kr.clear();
+                kr.extend_from_slice(&scratch_right[..n]);
             }
             let (pan_left, pan_right) = pan_gains(bus.pan);
             let gain_left = bus.gain * pan_left;
@@ -1260,6 +1364,7 @@ impl Player {
             }
         }
         self.bus_run = run;
+        self.key_sig = key_sig;
         self.bus_in = bus_in;
         self.bus_fx = bus_fx;
         self.bus_peaks = bus_peaks;

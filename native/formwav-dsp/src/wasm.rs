@@ -143,6 +143,12 @@ pub unsafe extern "C" fn fw_set_bus_out(player: *mut Player, id: u32, out: u32) 
     (*player).set_bus_out(id, out);
 }
 
+/// A sidechain: stage `stage` of bus `id`'s chain listens to bus `key` (0 for silence).
+#[no_mangle]
+pub unsafe extern "C" fn fw_set_stage_key(player: *mut Player, id: u32, stage: u32, key: u32) {
+    (*player).set_stage_key(id, stage as usize, key);
+}
+
 /// # Safety
 /// `player` must come from `fw_player_new` and not have been freed.
 #[no_mangle]
