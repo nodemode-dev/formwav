@@ -1,5 +1,6 @@
 //! S14: note-track instruments beside the built-in synth. A subtractive synth (two oscillators, a resonant low-pass
-//! with its own envelope, glide, sixteen voices) and a drum synth on the General MIDI drum map (twenty-four voices).
+//! with its own envelope, glide, sixteen voices) and a drum synth on the General MIDI drum map (twenty-four voices);
+//! v2.38.0 adds a two-operator FM synth and a wavetable synth (sixteen voices each).
 //! One engine per instrument takes note-on and note-off as they come and adds its voices to a buffer; a note clip is
 //! rendered by feeding that same engine the clip's notes, so a clip sounds exactly as the notes played live.
 
@@ -9,6 +10,10 @@ use crate::synth::{oscillator, Note, Wave};
 pub enum Kind {
     Subtractive,
     Drums,
+    /// v2.38.0: two-operator FM, a modulator (its own envelope and feedback) driving a carrier's phase
+    Fm,
+    /// v2.38.0: band-limited wavetables (crate::wavetable) with a moving position, a resonant low-pass after
+    Wavetable,
 }
 
 pub struct Param {
@@ -60,11 +65,55 @@ pub const DRUMS: &[Param] = &[
     p("cymbalDecay", "Cymbal decay", 0.2, 6.0, 1.6, "s"),
 ];
 
+/// The FM synth: the modulator's frequency ratio, the carrier's, how far the modulator moves the carrier's phase (the
+/// index, in radians at full envelope), the modulator's feedback onto itself, the modulator's envelope (which shapes
+/// the brightness over a note), the amplitude envelope, how much velocity adds to the index, and the velocity and level.
+/// The amplitude envelope's release is at the same place (11) as the subtractive synth's.
+pub const FM: &[Param] = &[
+    p("ratio", "Modulator ratio", 0.25, 16.0, 2.0, "x"),
+    p("carrierRatio", "Carrier ratio", 0.5, 8.0, 1.0, "x"),
+    p("index", "Index", 0.0, 20.0, 3.0, ""),
+    p("feedback", "Feedback", 0.0, 1.0, 0.0, ""),
+    p("modAttack", "Modulator attack", 0.0, 10.0, 0.001, "s"),
+    p("modDecay", "Modulator decay", 0.0, 10.0, 0.4, "s"),
+    p("modSustain", "Modulator sustain", 0.0, 1.0, 0.3, ""),
+    p("modRelease", "Modulator release", 0.0, 10.0, 0.3, "s"),
+    p("attack", "Attack", 0.0, 10.0, 0.005, "s"),
+    p("decay", "Decay", 0.0, 10.0, 0.4, "s"),
+    p("sustain", "Sustain", 0.0, 1.0, 0.6, ""),
+    p("release", "Release", 0.0, 10.0, 0.3, "s"),
+    p("velocityIndex", "Velocity to index", 0.0, 1.0, 0.5, ""),
+    p("velocity", "Velocity sensitivity", 0.0, 1.0, 0.7, ""),
+    p("level", "Level", 0.0, 1.0, 0.5, ""),
+];
+
+/// The wavetable synth: the table (crate::wavetable::NAMES), its position, how far a note's position envelope moves
+/// it (falling to the set position over the envelope's decay), an LFO on the position, a low-pass, the amplitude
+/// envelope (its release at 11, as the others'), and the velocity and level.
+pub const WAVETABLE: &[Param] = &[
+    p("table", "Table", 0.0, 3.0, 0.0, "table"),
+    p("position", "Position", 0.0, 1.0, 0.0, ""),
+    p("posEnv", "Position envelope", -1.0, 1.0, 0.5, ""),
+    p("posDecay", "Position decay", 0.01, 10.0, 0.6, "s"),
+    p("lfoRate", "Position LFO rate", 0.0, 20.0, 0.5, "Hz"),
+    p("lfoDepth", "Position LFO depth", 0.0, 1.0, 0.0, ""),
+    p("cutoff", "Cutoff", 20.0, 20000.0, 12000.0, "Hz"),
+    p("resonance", "Resonance", 0.0, 1.0, 0.1, ""),
+    p("attack", "Attack", 0.0, 10.0, 0.005, "s"),
+    p("decay", "Decay", 0.0, 10.0, 0.3, "s"),
+    p("sustain", "Sustain", 0.0, 1.0, 0.8, ""),
+    p("release", "Release", 0.0, 10.0, 0.3, "s"),
+    p("velocity", "Velocity sensitivity", 0.0, 1.0, 0.7, ""),
+    p("level", "Level", 0.0, 1.0, 0.5, ""),
+];
+
 impl Kind {
     pub fn parse(name: &str) -> Option<Kind> {
         match name {
             "subtractive" => Some(Kind::Subtractive),
             "drums" => Some(Kind::Drums),
+            "fm" => Some(Kind::Fm),
+            "wavetable" => Some(Kind::Wavetable),
             _ => None,
         }
     }
@@ -73,6 +122,8 @@ impl Kind {
         match code {
             1 => Some(Kind::Subtractive),
             2 => Some(Kind::Drums),
+            3 => Some(Kind::Fm),
+            4 => Some(Kind::Wavetable),
             _ => None,
         }
     }
@@ -81,13 +132,15 @@ impl Kind {
         match self {
             Kind::Subtractive => SUBTRACTIVE,
             Kind::Drums => DRUMS,
+            Kind::Fm => FM,
+            Kind::Wavetable => WAVETABLE,
         }
     }
 
     fn voices(self) -> usize {
         match self {
-            Kind::Subtractive => 16,
             Kind::Drums => 24,
+            _ => 16,
         }
     }
 }
@@ -100,7 +153,7 @@ pub fn clean(kind: Kind, values: &[f32]) -> Vec<f32> {
         .enumerate()
         .map(|(i, p)| {
             let v = values.get(i).copied().filter(|v| v.is_finite()).unwrap_or(p.default).clamp(p.min, p.max);
-            if p.unit == "wave" {
+            if p.unit == "wave" || p.unit == "table" {
                 v.round()
             } else {
                 v
@@ -263,7 +316,16 @@ pub struct Instrument {
 
 impl Instrument {
     pub fn new(kind: Kind, values: &[f32], rate: u32) -> Instrument {
-        Instrument { kind, v: clean(kind, values), rate: rate.max(1) as f64, voices: Vec::new(), last: None, hits: 0, bend: 0.0, modulation: 0.0, expression: None, clock: 0, shift: 0.0 }
+        let inst = Instrument { kind, v: clean(kind, values), rate: rate.max(1) as f64, voices: Vec::new(), last: None, hits: 0, bend: 0.0, modulation: 0.0, expression: None, clock: 0, shift: 0.0 };
+        inst.prepare();
+        inst
+    }
+
+    /// The wavetable synth's table made now, when the instrument is set, rather than at its first note.
+    fn prepare(&self) {
+        if self.kind == Kind::Wavetable {
+            crate::wavetable::table(self.v[0] as usize);
+        }
     }
 
     /// P1: the pitch bend in semitones for the subtractive synth's voices from the next frame (the drums ignore it).
@@ -283,6 +345,7 @@ impl Instrument {
     /// New values for the notes to come; the sounding ones keep theirs where they were fixed at their start.
     pub fn set_values(&mut self, values: &[f32]) {
         self.v = clean(self.kind, values);
+        self.prepare();
     }
 
     pub fn note_on(&mut self, pitch: u8, velocity: u8) {
@@ -305,6 +368,17 @@ impl Instrument {
                     }
                 }
                 self.last = Some(pitch as f64);
+            }
+            Kind::Fm | Kind::Wavetable => {
+                let v = &self.v;
+                let (sens, level) = if self.kind == Kind::Fm { (v[13], v[14]) } else { (v[12], v[13]) };
+                let sens = sens as f64;
+                voice.amp = level as f64 * 0.5 * ((1.0 - sens) + sens * vel);
+                // the velocity, kept for the FM index
+                voice.tone = vel;
+                if self.kind == Kind::Wavetable {
+                    voice.filter = Svf::default();
+                }
             }
             Kind::Drums => {
                 let Some((part, tone)) = part(pitch) else { return };
@@ -376,7 +450,7 @@ impl Instrument {
 
     fn done(&self, v: &Voice) -> bool {
         match self.kind {
-            Kind::Subtractive => v.held.is_some_and(|h| v.t >= h.saturating_add(self.release())),
+            Kind::Subtractive | Kind::Fm | Kind::Wavetable => v.held.is_some_and(|h| v.t >= h.saturating_add(self.release())),
             Kind::Drums => v.t >= v.length || v.choke.is_some_and(|c| v.t >= c + (0.005 * self.rate) as u64),
         }
     }
@@ -396,6 +470,8 @@ impl Instrument {
                     sum += match self.kind {
                         Kind::Subtractive => self.sub_sample(v),
                         Kind::Drums => self.drum_sample(v),
+                        Kind::Fm => self.fm_sample(v),
+                        Kind::Wavetable => self.table_sample(v),
                     };
                 }
                 v.t += 1;
@@ -424,6 +500,47 @@ impl Instrument {
         let cutoff = p[5] as f64 * 2f64.powf(p[7] as f64 * fenv * 6.0);
         v.filter.tune(cutoff, 2.0 - 1.96 * p[6] as f64, rate);
         let (low, _, _) = v.filter.run((1.0 - mix) * o1 + mix * o2);
+        v.amp * amp * low
+    }
+
+    /// The FM voice: the modulator (phase[1]) with feedback from its last output (phase[2]) moves the carrier's phase
+    /// (phase[0]) by the index times the modulator's envelope, more with velocity; the bend and mod wheel shift both.
+    fn fm_sample(&self, v: &mut Voice) -> f64 {
+        let p = &self.v;
+        let rate = self.rate;
+        let tau = std::f64::consts::TAU;
+        let f = 440.0 * 2f64.powf((v.pitch as f64 + self.shift - 69.0) / 12.0);
+        let (dc, dm) = (f * p[1] as f64 / rate, f * p[0] as f64 / rate);
+        let held = v.held.unwrap_or(u64::MAX);
+        let menv = adsr(p[4], p[5], p[6], rate, v.t, held, (p[7].max(0.0) as f64 * rate).ceil() as u64 + 1);
+        let amp = adsr(p[8], p[9], p[10], rate, v.t, held, self.release());
+        let vi = p[12] as f64;
+        let index = p[2] as f64 * menv * ((1.0 - vi) + vi * v.tone);
+        let m = (tau * v.phase[1] + p[3] as f64 * std::f64::consts::PI * v.phase[2]).sin();
+        v.phase[2] = m;
+        let out = if dc < 0.5 { (tau * v.phase[0] + index * m).sin() } else { 0.0 };
+        v.phase[0] = (v.phase[0] + dc).fract();
+        v.phase[1] = (v.phase[1] + dm).fract();
+        v.amp * amp * out
+    }
+
+    /// The wavetable voice: the table at the band limit its pitch allows, its position the set one plus the note's
+    /// position envelope (falling from posEnv to 0 over posDecay) and the LFO, then the low-pass and the envelope.
+    fn table_sample(&self, v: &mut Voice) -> f64 {
+        let p = &self.v;
+        let rate = self.rate;
+        let dt = 440.0 * 2f64.powf((v.pitch as f64 + self.shift - 69.0) / 12.0) / rate;
+        let Some(level) = crate::wavetable::Table::level_for(dt) else { return 0.0 };
+        let ts = v.t as f64 / rate;
+        let env = p[2] as f64 * (-ts / (p[3].max(0.01) as f64)).exp();
+        let lfo = p[5] as f64 * 0.5 * (std::f64::consts::TAU * p[4] as f64 * ts).sin();
+        let position = p[1] as f64 + env + lfo;
+        let s = crate::wavetable::table(p[0] as usize).sample(v.phase[0], position, level);
+        v.phase[0] = (v.phase[0] + dt).fract();
+        let held = v.held.unwrap_or(u64::MAX);
+        let amp = adsr(p[8], p[9], p[10], rate, v.t, held, self.release());
+        v.filter.tune(p[6] as f64, 2.0 - 1.96 * p[7] as f64, rate);
+        let (low, _, _) = v.filter.run(s);
         v.amp * amp * low
     }
 

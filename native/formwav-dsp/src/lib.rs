@@ -4,6 +4,8 @@ pub mod instruments;
 pub mod layout;
 pub mod pan;
 pub mod loudness;
+pub mod multisample;
+pub mod wavetable;
 pub mod onsets;
 pub mod peaks;
 #[cfg(feature = "python")]

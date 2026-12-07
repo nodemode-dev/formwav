@@ -50,6 +50,7 @@ native/
 
 ## Table of contents
 
+- [FM and wavetable synths, and a sampler of many zones (v2.38.0)](#synths-zones)
 - [Plug-in instruments: LV2 synths played, and a CLAP instrument's saved sound (v2.37.0)](#instrument-hosts)
 - [Sidechains: a compressor or gate listening to another bus (v2.37.0)](#sidechain)
 - [MIDI output with a sending thread, and the clock let in (v2.36.0)](#midi-out)
@@ -78,6 +79,20 @@ native/
 - [Plug-in host and helper fixes (v2.26.2)](#host-fixes-2-26-2)
 
 ---
+
+## FM and wavetable synths, and a sampler of many zones (v2.38.0) {#synths-zones}
+
+- refers-to: formwav-dsp/src/wavetable.rs :: `SIZE`, `FRAMES`, `LEVELS`, `MAX_HARMONICS`, `NAMES`, `spectrum`, `build`, `table`, `Table::level_for`, `Table::sample`; src/multisample.rs :: `Zone`, `render`; src/instruments.rs :: `Kind::Fm`, `Kind::Wavetable`, `FM`, `WAVETABLE`, `fm_sample`, `table_sample`, `prepare`, `voices`, `clean`; src/python.rs :: `render_multisampled`; src/lib.rs
+- kind: feature
+- logged: v2.38.0 · 2026-12-06 · issue #34
+
+- Two more built-in synths, codes 3 (fm) and 4 (wavetable), beside subtractive (1) and drums (2). Each is a parameter table like the others, so the page, the engine and the live instrument all read the same list. Release sits at index 11 in both tables.
+- FM is two operators: a modulator at `ratio` times the note's frequency, with its own ADSR and feedback, phase-modulating a carrier at `carrierRatio`. `index` is the modulation depth in radians; `velocityIndex` lets a harder note make it brighter. Measured: index 0.5, 2 and 6 move the spectral centroid of a C4 from 262 to 699 to 2217 Hz; a ratio of 1.41 gives the expected inharmonic partials.
+- The wavetable synth reads one of four tables (Basic, Pulse, Bright, Vocal), each 16 frames of 2048 samples built from up to 128 harmonics. `position` moves through the frames, with its own envelope (`posEnv`, `posDecay`) and an LFO; the low-pass and ADSR are the subtractive synth's. Each table is built once, lazily, in 8 band-limited levels, one octave apart; a note reads the fullest level whose top harmonic stays under 0.45 of the rate, so nothing folds back. Measured: over 99% of the energy is harmonic even at notes 96 and 105.
+- Frames are normalised to the peak of their fullest level, so moving the position or changing octave does not change the loudness.
+- `prepare()` builds the chosen table when an instrument is made or its values change, never on the audio thread.
+- The sampler of many zones (`multisample::render`): every zone whose key range and velocity range hold a note plays it, so layers stack. Each zone has its own root, tune in cents, gain, and loop. A loop of mode 1 runs for the whole note; mode 3 runs while the key is down, then plays on to the sample's end. Linear attack and release; the note's bend is followed.
+- `render_multisampled(notes, rate, zones, attack, release, bend, modulation)` is the Python entry; each zone is (bytes of mono f32, sample rate, root, tune, lo, hi, vel_lo, vel_hi, loop_start, loop_end, loop_mode, gain).
 
 ## Plug-in instruments: LV2 synths played, and a CLAP instrument's saved sound (v2.37.0) {#instrument-hosts}
 
