@@ -1,0 +1,7 @@
+{
+"no effects": "ei efektejä",
+"{0} effect": "{0} efekti",
+"{0} effects": {"one": "{0} efekti", "other": "{0} efektiä"},
+"{0} notes": {"one": "{0} nuotti", "other": "{0} nuottia"},
+"{0} clips": {"one": "{0} leike", "other": "{0} leikettä"}
+}

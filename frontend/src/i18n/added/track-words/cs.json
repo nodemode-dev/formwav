@@ -1,0 +1,7 @@
+{
+"no effects": "bez efektů",
+"{0} effect": "{0} efekt",
+"{0} effects": {"one": "{0} efekt", "few": "{0} efekty", "many": "{0} efektu", "other": "{0} efektů"},
+"{0} notes": {"one": "{0} nota", "few": "{0} noty", "many": "{0} noty", "other": "{0} not"},
+"{0} clips": {"one": "{0} klip", "few": "{0} klipy", "many": "{0} klipu", "other": "{0} klipů"}
+}
