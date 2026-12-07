@@ -66,6 +66,7 @@ backend/
 
 ## Table of contents
 
+- [Note renders follow pitch bend and the mod wheel (v2.35.0)](#render-expression)
 - [ComfyUI through the FormBridge pack, for the session's picture (v2.33.0)](#formbridge)
 - [THIRD-PARTY-NOTICES.txt: the full licence texts of what ships](#third-party-notices)
 - [The shared finder 1.1.0](#agent-lookup-1-1-0)
@@ -142,6 +143,16 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## routers/midi.py, tests/test_midi_editing.py · note renders follow pitch bend and the mod wheel (v2.35.0) {#render-expression}
+
+- refers-to: routers/midi.py :: `RenderRequest` (`bend`, `modulation`), `_changes`, `_render`, `render_notes`; tests/test_midi_editing.py :: `test_the_duration_and_delay_effects_change_what_sounds_and_the_cleaning_holds_their_ranges`
+- kind: feature
+- logged: v2.35.0 · 2026-12-07 · issue #34
+
+- `POST /api/midi/render` takes `bend` (semitones) and `modulation` (0 to 1) as lists of `[seconds, value]` changes, at most 200000 each. `_changes` turns them into frames at the render's rate, holds them to -48 to 48 and 0 to 1, and drops non-finite pairs. A non-number is refused with 422 by the model. Empty lists are not passed, so the core's calls are those of before. The built-in synth, the subtractive and drum synths (the drums ignore it) and the sampler follow them; a plug-in instrument is given its notes only (Phase 5). The page sends them from a note clip's controllers (frontend #midi-expression).
+- The test that holds the MIDI effects' cleaning used `{"kind": "arpeggio"}` as an unknown kind to be dropped. Arpeggio is now a real effect, so the test uses `{"kind": "strum"}`, keeping what it checks.
+- Measured through the route (FastAPI's test client): a sine A4 plain 440.0 Hz, bent +2 493.3 Hz, bent -12 from 0.3 s on 322.7 Hz over 0.125 to 0.5 s (the two pitches in their proportions).
 
 ## services/formbridge.py, routers/formbridge.py, main.py · ComfyUI through the FormBridge pack, for the session's picture (v2.33.0) {#formbridge}
 
