@@ -66,6 +66,7 @@ backend/
 
 ## Table of contents
 
+- [MIDI outputs through the engine (v2.36.0)](#midi-out-route)
 - [Note renders follow pitch bend and the mod wheel (v2.35.0)](#render-expression)
 - [ComfyUI through the FormBridge pack, for the session's picture (v2.33.0)](#formbridge)
 - [THIRD-PARTY-NOTICES.txt: the full licence texts of what ships](#third-party-notices)
@@ -143,6 +144,16 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## services/midi_live.py, routers/midi.py · MIDI outputs through the engine (v2.36.0) {#midi-out-route}
+
+- refers-to: services/midi_live.py :: `TEST_OUTPUT`, `outputs`, `send`, `test_sent`, `_writers`; routers/midi.py :: `midi_outputs`, `MidiOut`, `midi_out`, `midi_test_out`
+- kind: feature
+- logged: v2.36.0 · 2026-12-07 · issue #34
+
+- For the desktop app, whose WebView has no Web MIDI. `GET /api/midi/outputs` answers the outputs, and the reason when there are none, as `/devices` does for inputs. `POST /api/midi/out` takes `{device, messages: [[delay ms, bytes]], clear}`, at most 20000 messages, each held to three bytes and a delay of 0 to 10 s. It opens the device once and keeps it (`_writers`), clears first when asked, then hands the messages to the core's sender, which sends each when due (native #midi-out). It answers 404 for a device not found and 503 when MIDI fails.
+- With `FORMWAV_MIDI_TEST=1`, an output named "formwav test output" records what it is sent with the monotonic second each is due, and `GET /api/midi/test/out` answers the record. The app never sets it.
+- Measured with it: two messages sent with delays of 0 and 250 ms were due 250 ms apart.
 
 ## routers/midi.py, tests/test_midi_editing.py · note renders follow pitch bend and the mod wheel (v2.35.0) {#render-expression}
 
