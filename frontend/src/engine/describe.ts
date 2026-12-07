@@ -60,6 +60,7 @@ const WORDS: Record<Command["type"], Words> = {
   "set-note-lyrics": ["Edited lyrics on {t}", "Edited lyrics"],
   "shift-lyrics": ["Moved lyrics on {t}", "Moved lyrics"],
   "set-sing-syllable": ["Changed the sung syllable", "Changed the sung syllable"],
+  "set-midi-map": ["Changed the MIDI mappings", "Changed the MIDI mappings"],
   "set-note-phonemes": ["Changed a note's pronunciation on {t}", "Changed a note's pronunciation"],
   "place-sung": ["Sang a note clip", "Sang a note clip"],
   "set-singer": ["Changed the singer", "Changed the singer"],

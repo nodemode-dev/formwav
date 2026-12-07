@@ -57,6 +57,28 @@
     "the question is answered from knowledge without calling any formwav tool",
     "it may mention that formwav renders both (formwav_render_session with what adm or surround51) without starting a workflow"
    ]
+  },
+  {
+   "id": 6,
+   "name": "arpeggio-on-a-note-track",
+   "prompt": "Arpeggiate the chords on my Keys track in sixteenths, going up and down over two octaves.",
+   "files": [],
+   "expected_behavior": [
+    "the session is read first to find the Keys track's id and its current MIDI effects",
+    "set-track-midi-fx is sent with the existing effects kept in order plus {kind arpeggio, mode updown, beats 0.25, octaves 2, gate}",
+    "the clip's notes are left as they are, and the answer says the effect changes what renders rather than the notes"
+   ]
+  },
+  {
+   "id": 7,
+   "name": "learned-controller-without-losing-others",
+   "prompt": "Make controller 74 on channel 1 move the cutoff of the subtractive synth on my Lead track.",
+   "files": [],
+   "expected_behavior": [
+    "the session state is read for the Lead track's id and the existing midi_map",
+    "set-midi-map is sent with every existing mapping kept and one added: channel 0, controller 74, target {kind instrument, trackId, param cutoff}",
+    "no mapping is sent for a track that is not a subtractive or drum synth without saying so"
+   ]
   }
  ],
  "trigger_evals": [

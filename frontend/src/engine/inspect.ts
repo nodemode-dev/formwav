@@ -3,7 +3,8 @@ import { DEFAULT_SYLLABLE, singingOrder } from "./lyrics";
 
 /** S12: the whole open session as an agent reads it, times in seconds and levels in dB: tracks with their routing,
  *  sends, groups, effects and clips, the buses (and where each plays), VCAs, groups, markers, regions, the loop, the
- *  tempo, meter and key maps, and what the caller adds (the playhead, the undo and redo steps, unsaved changes). */
+ *  tempo, meter and key maps, and what the caller adds (the playhead, the undo and redo steps, unsaved changes). P2: a
+ *  note track's instrument and MIDI effects, and the learned MIDI controllers, when there are any. */
 export function inspectSession(doc: SessionDoc, more: Record<string, unknown> = {}): Record<string, unknown> {
   const s = (n: number) => Math.round((n / doc.sampleRate) * 1e6) / 1e6;
   const lanes = (a: Record<string, readonly unknown[] | undefined> | undefined) =>
@@ -24,6 +25,8 @@ export function inspectSession(doc: SessionDoc, more: Record<string, unknown> = 
       ...(t.vcaId ? { vca: t.vcaId } : {}),
       sends: (t.sends ?? []).map((x) => ({ bus: x.busId, gain_db: x.gainDb, ...(x.pre ? { pre: true } : {}), ...(x.mute ? { mute: true } : {}), ...(x.pan !== undefined ? { pan: x.pan } : {}) })),
       effects: (t.fx ?? []).map((f) => f.kind),
+      ...(t.instrument ? { instrument: t.instrument } : {}),
+      ...(t.midiFx?.length ? { midi_effects: t.midiFx } : {}),
       automation_points: lanes(t.automation as Record<string, readonly unknown[] | undefined> | undefined),
       clips: t.clips.map((c) => ({
         id: c.id,
@@ -47,6 +50,7 @@ export function inspectSession(doc: SessionDoc, more: Record<string, unknown> = 
     loop: doc.loop ? { start_s: s(doc.loop.start), end_s: s(doc.loop.end), enabled: doc.loop.enabled } : null,
     tempo: { bpm: doc.tempo?.bpm ?? 120, meter: `${doc.tempo?.beatsPerBar ?? 4}/${doc.tempo?.beatUnit ?? 4}`, changes: doc.tempoChanges ?? [], meter_changes: doc.meterChanges ?? [] },
     key: { start: doc.key?.name ?? null, changes: doc.keyChanges ?? [] },
+    ...(doc.midiMap?.length ? { midi_map: doc.midiMap } : {}),
     ...more,
   };
 }

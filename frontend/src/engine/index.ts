@@ -120,7 +120,30 @@ export class Engine {
     return this.dispatchLocal(command);
   }
 
+  /** P2: a command from a stream of the same gesture (a MIDI controller moving a fader): while `key` is the last one
+   *  dispatched and less than 1.5 s has passed, it changes the document without a new undo step, so the whole movement
+   *  undoes at once. Any other dispatch ends the gesture. */
+  private gesture: { key: string; at: number } | null = null;
+
+  dispatchMerged(command: Command, key: string): boolean {
+    const now = performance.now();
+    const same = this.gesture && this.gesture.key === key && now - this.gesture.at < 1500 && !this.shareHooks && this.done.length > 0 && this.past.state().redoDepth === 0;
+    if (!same) {
+      const done = this.dispatch(command);
+      this.gesture = done ? { key, at: now } : this.gesture;
+      return done;
+    }
+    const current = this.state.document;
+    const next = followClips(current, applyCommand(current, command, () => crypto.randomUUID()));
+    if (next === current) return false;
+    this.gesture = { key, at: now };
+    this.undone = [];
+    this.commit(next);
+    return true;
+  }
+
   dispatchLocal(command: Command): boolean {
+    this.gesture = null;
     const current = this.state.document;
     const next = followClips(current, applyCommand(current, command, () => crypto.randomUUID()));
     if (next === current) return false;

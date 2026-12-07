@@ -1,0 +1,7 @@
+{
+"no effects": "keine Effekte",
+"{0} effect": "{0} Effekt",
+"{0} effects": {"one": "{0} Effekt", "other": "{0} Effekte"},
+"{0} notes": {"one": "{0} Note", "other": "{0} Noten"},
+"{0} clips": {"one": "{0} Clip", "other": "{0} Clips"}
+}

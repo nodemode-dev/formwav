@@ -174,6 +174,46 @@ def midi_test(payload: dict) -> dict:
     return {"queued": True}
 
 
+@router.get("/outputs")
+def midi_outputs() -> dict:
+    """P2: the MIDI outputs the engine can write (for the desktop app, whose WebView has no Web MIDI), and the reason
+    when there are none."""
+    from ..services import midi_live
+
+    return midi_live.outputs()
+
+
+class MidiOut(BaseModel):
+    device: str = Field(min_length=1, max_length=300)
+    # each [delay in ms from now, [status, data1?, data2?]]
+    messages: list[tuple[float, list[int]]] = Field(default_factory=list, max_length=20000)
+    clear: bool = False
+
+
+@router.post("/out")
+def midi_out(body: MidiOut) -> dict:
+    """P2: messages for a MIDI output, each sent by the core when its delay has passed (the page schedules a little
+    ahead); `clear` drops what still waits first, as a stop or a seek needs."""
+    from ..services import midi_live
+
+    try:
+        return {"queued": midi_live.send(body.device, body.messages, body.clear)}
+    except LookupError as err:
+        raise HTTPException(404, str(err)) from err
+    except RuntimeError as err:
+        raise HTTPException(503, f"MIDI: {err}") from err
+
+
+@router.get("/test/out")
+def midi_test_out() -> list:
+    """P2 tests only: what was sent to the test output, present when the engine runs with FORMWAV_MIDI_TEST=1."""
+    from ..services import midi_live
+
+    if not midi_live.testing():
+        raise HTTPException(404, "not found")
+    return midi_live.test_sent()
+
+
 @router.get("/instruments")
 def list_instruments() -> list[dict]:
     """PT-15, S17: the CLAP and VST3 instruments in the plugin folder, for a note track's Instrument choice."""

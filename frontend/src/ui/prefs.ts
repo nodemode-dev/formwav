@@ -166,7 +166,8 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       group("Agents") +
       row("Agents", "Connect an AI agent to formwav's MCP server", btn("agents", "Agents…")) +
       group("Devices") +
-      row("Devices on this network", "Pair a phone or tablet as a microphone; off until you turn it on", btn("devices", "Devices…")),
+      row("Devices on this network", "Pair a phone or tablet as a microphone; off until you turn it on", btn("devices", "Devices…")) +
+      row("MIDI", "Clock to and from other devices, and controllers learned to move faders and synth values", btn("midi", "MIDI…")),
     about: aboutMarkup(row, group),
   };
   dialog.innerHTML = `<div class="fw-prefs-head"><span class="fw-prefs-headicon">${fvIcon("settings", 16)}</span><h2 class="fw-prefs-title">Preferences</h2><button type="button" class="fw-prefs-x" data-prefs-act="done" aria-label="Close" title="Close">${fvIcon("close", 16)}</button></div>
@@ -565,7 +566,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       dialog.close();
       if (act === "shortcuts") host.dispatchEvent(new CustomEvent("fw-shortcuts"));
       else if (act === "palette") host.dispatchEvent(new CustomEvent("fw-palette"));
-      else if (act === "agents" || act === "devices") host.querySelector<HTMLElement>(`.fw-settings-pop [data-action="${act}"]`)?.click();
+      else if (act === "agents" || act === "devices" || act === "midi") host.querySelector<HTMLElement>(`.fw-settings-pop [data-action="${act}"]`)?.click();
     }
   });
   document.addEventListener("nm:ui-settings-changed", () => dialog.open && sync());

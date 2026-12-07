@@ -4,8 +4,12 @@ import type { Engine } from "../engine";
 import { cleanSynth, DEFAULT_SYNTH, type ControlEvent, type MediaRef, type MidiFx, type NoteEvent, type SessionDoc } from "../engine/document";
 import { parseGrid } from "../engine/grid";
 import { applySustain, arpCycle, arpPick, BEND_RANGE, expressionOf, quantizeNotes, type QuantizeOptions } from "../engine/midi";
+import { PPQ, tempoMap, tickToSample } from "../engine/tempo";
 import { frameRate } from "../engine/timebase";
 import { armedTrack } from "./arm";
+import { takeController } from "./midi-learn";
+import { clockSettings } from "./midi-out";
+import { sendMidi } from "./midi-ports";
 
 /** S7: the input quantize this browser keeps (the note editor's Quantize dialog sets it), or null when takes are kept
  *  as played. */
@@ -89,6 +93,47 @@ export function mountMidiInput(engine: Engine, player: Player, notice?: (text: s
   const armedFx = () => engine.get("document").tracks.find((t) => t.id === armedTrack());
   const arpFx = () => armedFx()?.midiFx?.find((f): f is Extract<MidiFx, { kind: "arpeggio" }> => f.kind === "arpeggio");
   const liveFx = () => armedFx()?.midiFx?.filter((f) => f.kind === "transpose" || f.kind === "velocity");
+  // P2: what is played goes to the armed track's External MIDI device on its channel, else to the live instrument
+  const external = () => {
+    const i = armedFx()?.instrument;
+    return i?.kind === "external" ? i : null;
+  };
+  const sound = (pitch: number, velocity: number) => {
+    const ext = external();
+    if (ext) sendMidi(ext.device, [(velocity > 0 ? 0x90 : 0x80) | (ext.channel & 15), pitch & 127, velocity & 127]);
+    else void player.liveNote(pitch, velocity);
+  };
+  const thru = (data: Uint8Array): boolean => {
+    const ext = external();
+    if (ext) sendMidi(ext.device, [(data[0] & 0xf0) | (ext.channel & 15), ...[...data.slice(1, 3)].map((b) => b & 127)]);
+    return ext !== null;
+  };
+  // P2: the transport follows the clock, start, continue, stop and song position of the device Settings > MIDI names
+  const clockTicks: number[] = [];
+  const follow = (data: Uint8Array, source: string) => {
+    const s = clockSettings();
+    if (!s.follow || source !== s.follow || s.follow === s.out) return;
+    const b = data[0];
+    if (b === 0xf8) {
+      clockTicks.push(performance.now());
+      if (clockTicks.length > 49) clockTicks.shift();
+      if (clockTicks.length >= 25 && clockTicks.length % 12 === 1) {
+        const bpm = 60000 / (((clockTicks[clockTicks.length - 1] - clockTicks[0]) / (clockTicks.length - 1)) * 24);
+        document.dispatchEvent(new CustomEvent("fw-midi-clock-tempo", { detail: { bpm: Math.round(bpm * 10) / 10 } }));
+      }
+    } else if (b === 0xfa) {
+      clockTicks.length = 0;
+      player.seek(0);
+      if (!engine.get("transport").playing) void player.play();
+    } else if (b === 0xfb) {
+      if (!engine.get("transport").playing) void player.play();
+    } else if (b === 0xfc) {
+      if (engine.get("transport").playing) player.stop();
+    } else if (b === 0xf2 && data.length >= 3) {
+      const sixteenths = (data[1] & 127) | ((data[2] & 127) << 7);
+      player.seek(Math.round(tickToSample(tempoMap(engine.get("document")), sixteenths * (PPQ / 4))));
+    }
+  };
   const record = (c: Omit<ControlEvent, "at">) => {
     if (take) take.controllers.push({ ...c, at: now() - take.start });
   };
@@ -97,7 +142,7 @@ export function mountMidiInput(engine: Engine, player: Player, notice?: (text: s
     window.clearTimeout(arp.offTimer);
     arp.timer = 0;
     arp.step = 0;
-    if (arp.sounding !== null) void player.liveNote(arp.sounding, 0);
+    if (arp.sounding !== null) sound(arp.sounding, 0);
     arp.sounding = null;
   };
   const arpTick = () => {
@@ -112,14 +157,14 @@ export function mountMidiInput(engine: Engine, player: Player, notice?: (text: s
     const heard = key ? applyMidiFx([{ at: 0, length: 1, pitch: key.pitch, velocity: key.velocity }], liveFx(), doc.sampleRate)[0] : undefined;
     if (heard) {
       window.clearTimeout(arp.offTimer);
-      if (arp.sounding !== null) void player.liveNote(arp.sounding, 0);
+      if (arp.sounding !== null) sound(arp.sounding, 0);
       arp.sounding = heard.pitch;
       player.useLiveInstrument(armedFx()?.instrument);
-      void player.liveNote(heard.pitch, heard.velocity);
+      sound(heard.pitch, heard.velocity);
       const p = heard.pitch;
       arp.offTimer = window.setTimeout(() => {
         if (arp.sounding === p) {
-          void player.liveNote(p, 0);
+          sound(p, 0);
           arp.sounding = null;
         }
       }, (stepMs * f.gate) / 100);
@@ -132,7 +177,11 @@ export function mountMidiInput(engine: Engine, player: Player, notice?: (text: s
     if (!arp.held.length) arpStop();
   };
 
-  const onMessage = (data: Uint8Array) => {
+  const onMessage = (data: Uint8Array, source = "") => {
+    if (data.length >= 1 && data[0] >= 0xf0) {
+      follow(data, source);
+      return;
+    }
     if (data.length < 2) return;
     const status = data[0] & 0xf0;
     const pitch = data[1] & 0x7f;
@@ -144,7 +193,7 @@ export function mountMidiInput(engine: Engine, player: Player, notice?: (text: s
       // P1: a key played again while the pedal holds it starts afresh
       const kept = pedalKept.get(pitch);
       pedalKept.delete(pitch);
-      if (kept !== undefined) void player.liveNote(kept, 0);
+      if (kept !== undefined) sound(kept, 0);
       if (arpFx()) {
         // P1: the arpeggiator plays the held keys in turn, starting at once when the first goes down
         if (!arp.held.some((k) => k.pitch === pitch)) arp.held.push({ pitch, velocity });
@@ -161,7 +210,7 @@ export function mountMidiInput(engine: Engine, player: Player, notice?: (text: s
       if (heard) {
         sounding.set(pitch, heard.pitch);
         player.useLiveInstrument(armedFx()?.instrument);
-        void player.liveNote(heard.pitch, heard.velocity);
+        sound(heard.pitch, heard.velocity);
       }
     } else if (status === 0x80 || (status === 0x90 && velocity === 0)) {
       down.delete(pitch);
@@ -178,32 +227,40 @@ export function mountMidiInput(engine: Engine, player: Player, notice?: (text: s
       sounding.delete(pitch);
       if (was === undefined) return;
       if (pedal) pedalKept.set(pitch, was);
-      else void player.liveNote(was, 0);
+      else sound(was, 0);
     } else if (status === 0xb0 && (data[1] === 123 || data[1] === 120)) {
       arp.held = [];
       arpStop();
       pedalKept.clear();
+      thru(data);
       player.liveAllOff();
+    } else if (status === 0xb0 && takeController(engine, data[0] & 15, data[1] & 127, velocity)) {
+      // P2: a controller being learned, or a learned one moving its target
+      return;
     } else if (status === 0xb0 && data[1] === 64) {
       // P1: the sustain pedal, down at 64 and over
       record({ kind: "cc", number: 64, value: velocity });
+      if (thru(data)) return;
       const now64 = velocity >= 64;
       if (now64 === pedal) return;
       pedal = now64;
       if (!pedal) {
-        for (const [key, was] of pedalKept) if (!down.has(key)) void player.liveNote(was, 0);
+        for (const [key, was] of pedalKept) if (!down.has(key)) sound(was, 0);
         pedalKept.clear();
         for (const k of [...arp.held]) if (!down.has(k.pitch)) arpRelease(k.pitch);
       }
     } else if (status === 0xb0 && data[1] === 1) {
       // P1: the mod wheel, heard as vibrato
       record({ kind: "cc", number: 1, value: velocity });
-      player.liveModulation(velocity / 127);
+      if (!thru(data)) player.liveModulation(velocity / 127);
     } else if (status === 0xe0 && data.length >= 3) {
       // P1: the bend wheel, 14 bits from its two bytes, 8192 at rest, BEND_RANGE semitones at either end
       const bend = ((data[2] & 0x7f) << 7) + (data[1] & 0x7f) - 8192;
       record({ kind: "bend", number: 0, value: bend });
-      player.liveBend((bend / 8192) * BEND_RANGE);
+      if (!thru(data)) player.liveBend((bend / 8192) * BEND_RANGE);
+    } else if (status === 0xb0 || status === 0xc0 || status === 0xd0) {
+      // P2: any other controller, a program change or channel pressure goes through to an External MIDI device
+      thru(data);
     }
   };
 
@@ -218,7 +275,7 @@ export function mountMidiInput(engine: Engine, player: Player, notice?: (text: s
     .then((midi) => {
       const hook = (input: MIDIInput) => {
         input.onmidimessage = (e) => {
-          if (e.data) onMessage(e.data);
+          if (e.data) onMessage(e.data, input.name ?? "");
         };
       };
       midi.inputs.forEach(hook);
@@ -236,7 +293,7 @@ export function mountMidiInput(engine: Engine, player: Player, notice?: (text: s
  *  devices it can read (CoreMIDI on macOS) and streams each one's messages as server-sent events, every message going
  *  to the same handler Web MIDI feeds. Devices are looked for again every 5 s, so a keyboard plugged in later is heard
  *  and one unplugged is let go. */
-function listenThroughEngine(onMessage: (data: Uint8Array) => void, notice?: (text: string) => void): void {
+function listenThroughEngine(onMessage: (data: Uint8Array, source: string) => void, notice?: (text: string) => void): void {
   const open = new Map<string, EventSource>();
   let told = false; // the engine's reason for having no MIDI, told once rather than not at all
   const look = async () => {
@@ -254,7 +311,7 @@ function listenThroughEngine(onMessage: (data: Uint8Array) => void, notice?: (te
         source.onmessage = (e) => {
           try {
             const m = JSON.parse(e.data) as { data: number[] };
-            if (Array.isArray(m.data) && m.data.length) onMessage(new Uint8Array(m.data));
+            if (Array.isArray(m.data) && m.data.length) onMessage(new Uint8Array(m.data), name);
           } catch {
             // not a message
           }
