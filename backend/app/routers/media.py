@@ -682,6 +682,29 @@ def list_plugins(refresh: bool = False) -> dict:
     return {"plugins": plugins.scan(refresh)}
 
 
+@router.get("/plugins/folders")
+def plugin_folders() -> dict:
+    """The plug-in folders added in Settings, and those FORMWAV_PLUGIN_PATH named at start (shown, not editable)."""
+    from ..services import plugins
+
+    return {"folders": plugins.folders(), "environment": plugins.environment_folders()}
+
+
+@router.put("/plugins/folders")
+def plugin_folders_save(request: Request, payload: dict = Body(...)) -> dict:
+    """Keep the plug-in folders given ({"folders": [full paths]}) and scan again; answers with them and the count found.
+    Only the desktop window: a folder's plug-ins are loaded to be scanned."""
+    from ..services import plugins
+
+    if request.scope.get("formwav.remote"):
+        raise HTTPException(status_code=403, detail="only the desktop can change the plug-in folders")
+    try:
+        kept = plugins.set_folders(payload.get("folders"))
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+    return {"folders": kept, "environment": plugins.environment_folders(), "found": len(plugins.scan())}
+
+
 @router.get("/plugins/params")
 def plugin_params(name: str) -> dict:
     """A scanned plugin's parameters as effect controls (services/plugins.py), for its generated controls."""

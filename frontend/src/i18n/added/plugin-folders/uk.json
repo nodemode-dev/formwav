@@ -1,0 +1,15 @@
+{
+"Plug-ins are found in the system's plug-in folders, in the folders added here and in those FORMWAV_PLUGIN_PATH names": "Плагіни шукаються в системних папках плагінів, у папках, доданих тут, і в тих, що вказані у FORMWAV_PLUGIN_PATH",
+"Plug-in folders added here": "Папки плагінів, додані тут",
+"No folders added yet": "Папки ще не додано",
+"Full path of a plug-in folder": "Повний шлях до папки плагінів",
+"Add folder": "Додати папку",
+"From FORMWAV_PLUGIN_PATH": "З FORMWAV_PLUGIN_PATH",
+"Scanning the plug-in folders...": "Сканування папок плагінів...",
+"That is not a folder on this computer": "Це не папка на цьому комп'ютері",
+"The plug-in folders could not be changed": "Не вдалося змінити папки плагінів",
+"Type the full path of a folder first": "Спочатку введіть повний шлях до папки",
+"That folder is already in the list": "Ця папка вже є у списку",
+"Added the folder and scanned again": "Папку додано, сканування повторено",
+"Removed the folder and scanned again": "Папку вилучено, сканування повторено"
+}

@@ -1,0 +1,15 @@
+{
+"Plug-ins are found in the system's plug-in folders, in the folders added here and in those FORMWAV_PLUGIN_PATH names": "Zásuvné moduly se hledají v systémových složkách modulů, ve složkách přidaných zde a ve složkách, které uvádí FORMWAV_PLUGIN_PATH",
+"Plug-in folders added here": "Složky modulů přidané zde",
+"No folders added yet": "Zatím nejsou přidány žádné složky",
+"Full path of a plug-in folder": "Úplná cesta ke složce modulů",
+"Add folder": "Přidat složku",
+"From FORMWAV_PLUGIN_PATH": "Z FORMWAV_PLUGIN_PATH",
+"Scanning the plug-in folders...": "Prohledávání složek modulů...",
+"That is not a folder on this computer": "To není složka v tomto počítači",
+"The plug-in folders could not be changed": "Složky modulů nebylo možné změnit",
+"Type the full path of a folder first": "Nejprve zadejte úplnou cestu ke složce",
+"That folder is already in the list": "Tato složka už je v seznamu",
+"Added the folder and scanned again": "Složka přidána a znovu prohledána",
+"Removed the folder and scanned again": "Složka odebrána a znovu prohledána"
+}

@@ -1,0 +1,15 @@
+{
+"Plug-ins are found in the system's plug-in folders, in the folders added here and in those FORMWAV_PLUGIN_PATH names": "プラグインは、システムのプラグインフォルダー、ここで追加したフォルダー、FORMWAV_PLUGIN_PATH が指定するフォルダーから検索されます",
+"Plug-in folders added here": "ここで追加したプラグインフォルダー",
+"No folders added yet": "追加したフォルダーはまだありません",
+"Full path of a plug-in folder": "プラグインフォルダーのフルパス",
+"Add folder": "フォルダーを追加",
+"From FORMWAV_PLUGIN_PATH": "FORMWAV_PLUGIN_PATH から",
+"Scanning the plug-in folders...": "プラグインフォルダーをスキャン中...",
+"That is not a folder on this computer": "このコンピュータ上のフォルダーではありません",
+"The plug-in folders could not be changed": "プラグインフォルダーを変更できませんでした",
+"Type the full path of a folder first": "先にフォルダーのフルパスを入力してください",
+"That folder is already in the list": "このフォルダーはすでにリストにあります",
+"Added the folder and scanned again": "フォルダーを追加して再スキャンしました",
+"Removed the folder and scanned again": "フォルダーを削除して再スキャンしました"
+}

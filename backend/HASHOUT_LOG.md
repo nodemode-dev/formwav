@@ -66,6 +66,7 @@ backend/
 
 ## Table of contents
 
+- [Plug-in folders added in Settings (v2.40.0)](#plugin-folders)
 - [VST3, AU and LV2 inserts live, and plug-in instruments played from a keyboard (v2.39.0)](#live-plugins)
 - [SoundFont envelopes, filters, velocity modulators and stereo pairs; more SFZ opcodes (v2.39.0)](#soundfont-more)
 - [SoundFonts, SFZ, a sampler of many zones, FM and wavetable (v2.38.0)](#soundfont-zones)
@@ -149,6 +150,16 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## services/plugins.py, routers/media.py, main.py · Plug-in folders added in Settings (v2.40.0) {#plugin-folders}
+
+- refers-to: services/plugins.py :: `folders`, `set_folders`, `apply_folders`, `environment_folders`, `_refresh_base`, `_lv2_defaults`; routers/media.py :: `plugin_folders`, `plugin_folders_save`
+- kind: feature
+- logged: v2.40.0 · 2026-12-07 · issue #44
+- `GET /api/plugins/folders` answers `{folders, environment}`; `PUT /api/plugins/folders` with `{folders: [full paths]}` keeps them under `pluginFolders` in settings.json (at most 32, each a full path to a folder that exists, duplicates dropped), scans again and answers with the count found. 422 with the reason for a path that is not a folder here; 403 for a request through the paired-devices listener, as a folder's plug-ins are loaded to be scanned.
+- The folders reach every helper through the environment they inherit, not only the scan: FORMWAV_PLUGIN_PATH (fwhost) and LV2_PATH (fwlv2 finds a bundle by its URI when it loads it). LV2_PATH replaces lilv's own places when set, so those are listed first (`_lv2_defaults`) when the environment did not set it. Applied when main.py starts the app and before the first scan.
+- The environment's own value is the base: whatever another party set since the folders were last joined (a launcher, a test's monkeypatch) is taken as the new base rather than overwritten (`_refresh_base`); the first version restored the value seen at import and broke test_plugin_stateless.
+- Checked: tests -k plugin pass; through the window, a path that is not a folder is refused with its message and a real folder is kept, listed and scanned.
 
 ## services/plugins.py, routers/native_audio.py · VST3, AU and LV2 inserts live, and plug-in instruments played from a keyboard (v2.39.0) {#live-plugins}
 

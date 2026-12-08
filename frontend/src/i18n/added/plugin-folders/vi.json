@@ -1,0 +1,15 @@
+{
+"Plug-ins are found in the system's plug-in folders, in the folders added here and in those FORMWAV_PLUGIN_PATH names": "Plug-in được tìm trong các thư mục plug-in của hệ thống, trong các thư mục thêm ở đây và trong các thư mục mà FORMWAV_PLUGIN_PATH chỉ ra",
+"Plug-in folders added here": "Thư mục plug-in thêm ở đây",
+"No folders added yet": "Chưa thêm thư mục nào",
+"Full path of a plug-in folder": "Đường dẫn đầy đủ của thư mục plug-in",
+"Add folder": "Thêm thư mục",
+"From FORMWAV_PLUGIN_PATH": "Từ FORMWAV_PLUGIN_PATH",
+"Scanning the plug-in folders...": "Đang quét các thư mục plug-in...",
+"That is not a folder on this computer": "Đó không phải là thư mục trên máy tính này",
+"The plug-in folders could not be changed": "Không thể thay đổi các thư mục plug-in",
+"Type the full path of a folder first": "Hãy nhập đường dẫn đầy đủ của một thư mục trước",
+"That folder is already in the list": "Thư mục đó đã có trong danh sách",
+"Added the folder and scanned again": "Đã thêm thư mục và quét lại",
+"Removed the folder and scanned again": "Đã gỡ thư mục và quét lại"
+}

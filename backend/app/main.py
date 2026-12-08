@@ -11,11 +11,13 @@ from .core.security import LocalOnly
 from .core.version import VERSION
 from .core.window_key import WindowKeyGuard
 from .routers import agent, agents, claude, cloud, extensions, formbridge, health, remote, room, share, media, midi, models, native_audio, presets, projects, providers, render, terminal
+from .services import plugins as plugin_service
 
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/javascript", ".mjs")
 mimetypes.add_type("text/css", ".css")
 ffmpeg_fetch.start()
+plugin_service.apply_folders()  # the plug-in folders added in Settings, before anything loads a plug-in
 
 trust.install()
 app = FastAPI(title="formwav engine", version=VERSION)

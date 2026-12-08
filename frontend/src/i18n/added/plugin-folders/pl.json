@@ -1,0 +1,15 @@
+{
+"Plug-ins are found in the system's plug-in folders, in the folders added here and in those FORMWAV_PLUGIN_PATH names": "Wtyczki są wyszukiwane w systemowych folderach wtyczek, w folderach dodanych tutaj i w tych, które wskazuje FORMWAV_PLUGIN_PATH",
+"Plug-in folders added here": "Foldery wtyczek dodane tutaj",
+"No folders added yet": "Nie dodano jeszcze folderów",
+"Full path of a plug-in folder": "Pełna ścieżka folderu wtyczek",
+"Add folder": "Dodaj folder",
+"From FORMWAV_PLUGIN_PATH": "Z FORMWAV_PLUGIN_PATH",
+"Scanning the plug-in folders...": "Przeszukiwanie folderów wtyczek...",
+"That is not a folder on this computer": "To nie jest folder na tym komputerze",
+"The plug-in folders could not be changed": "Nie udało się zmienić folderów wtyczek",
+"Type the full path of a folder first": "Najpierw wpisz pełną ścieżkę folderu",
+"That folder is already in the list": "Ten folder jest już na liście",
+"Added the folder and scanned again": "Dodano folder i przeszukano ponownie",
+"Removed the folder and scanned again": "Usunięto folder i przeszukano ponownie"
+}

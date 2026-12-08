@@ -95,6 +95,17 @@ dialog.fw-prefs::backdrop { background: var(--fw-scrim); backdrop-filter: none; 
 .fw-prefs-zooms input { inline-size: 100%; min-inline-size: 0; block-size: 30px; padding: 0 2px; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface-field); color: var(--text-primary); font: inherit; font-size: var(--fs-11); font-variant-numeric: tabular-nums; text-align: center; -moz-appearance: textfield; appearance: textfield; }
 .fw-prefs-zooms input::-webkit-inner-spin-button { appearance: none; margin: 0; }
 .fw-prefs-zooms input:focus { border-color: var(--accent-color); outline: none; }
+/* the plug-in folders added in Settings: a list, then a path field and Add; the note line keeps its height */
+.fw-prefs-folders { display: grid; gap: var(--space-2); padding-block: 2px 6px; }
+.fw-prefs-folder-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.fw-prefs-folder { display: flex; align-items: center; gap: var(--space-2); min-block-size: 34px; padding: 2px 4px 2px 10px; border: 1px solid var(--line-1); border-radius: var(--radius); background: var(--surface-1); }
+.fw-prefs-folder-path { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--fs-11); color: var(--text-secondary); }
+.fw-prefs-folder-env { flex: none; padding-inline-end: 8px; font-size: var(--fs-11); color: var(--text-muted); }
+.fw-prefs-folder-empty { padding: 6px 2px; font-size: var(--fs-11); color: var(--text-muted); }
+.fw-prefs-folder-add { display: flex; gap: var(--space-2); }
+.fw-prefs-folder-add input { flex: 1 1 auto; min-inline-size: 0; block-size: 30px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--bg-input); color: var(--text-primary); font-family: var(--font-mono); font-size: var(--fs-12); }
+.fw-prefs-folder-add input:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -1px; }
+.fw-prefs-folder-note { min-block-size: 1lh; margin: 0; font-size: var(--fs-11); color: var(--text-muted); }
 .fw-prefs-state { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-11); color: var(--text-muted); }
 /* the switch of FormVis's toggleRow, drawn on the native checkbox (still the same input, keyboard and all) */
 .fw-prefs-check input[type="checkbox"] { appearance: none; -webkit-appearance: none; position: relative; flex: none; inline-size: 36px; block-size: 20px; margin: 0; border-radius: var(--radius-pill); background: var(--border-light); cursor: pointer; transition: background 140ms ease; }

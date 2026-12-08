@@ -1,0 +1,15 @@
+{
+"Plug-ins are found in the system's plug-in folders, in the folders added here and in those FORMWAV_PLUGIN_PATH names": "ระบบค้นหาปลั๊กอินในโฟลเดอร์ปลั๊กอินของระบบ ในโฟลเดอร์ที่เพิ่มที่นี่ และในโฟลเดอร์ที่ FORMWAV_PLUGIN_PATH ระบุ",
+"Plug-in folders added here": "โฟลเดอร์ปลั๊กอินที่เพิ่มที่นี่",
+"No folders added yet": "ยังไม่ได้เพิ่มโฟลเดอร์",
+"Full path of a plug-in folder": "พาธเต็มของโฟลเดอร์ปลั๊กอิน",
+"Add folder": "เพิ่มโฟลเดอร์",
+"From FORMWAV_PLUGIN_PATH": "จาก FORMWAV_PLUGIN_PATH",
+"Scanning the plug-in folders...": "กำลังสแกนโฟลเดอร์ปลั๊กอิน...",
+"That is not a folder on this computer": "นั่นไม่ใช่โฟลเดอร์ในคอมพิวเตอร์เครื่องนี้",
+"The plug-in folders could not be changed": "เปลี่ยนโฟลเดอร์ปลั๊กอินไม่ได้",
+"Type the full path of a folder first": "พิมพ์พาธเต็มของโฟลเดอร์ก่อน",
+"That folder is already in the list": "โฟลเดอร์นี้อยู่ในรายการแล้ว",
+"Added the folder and scanned again": "เพิ่มโฟลเดอร์และสแกนใหม่แล้ว",
+"Removed the folder and scanned again": "ลบโฟลเดอร์และสแกนใหม่แล้ว"
+}
