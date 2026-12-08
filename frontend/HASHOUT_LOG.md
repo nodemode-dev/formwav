@@ -98,6 +98,8 @@ frontend/
 
 ## Table of contents
 
+- [Note clips played as MIDI through the core, and the bounce that keeps their audio for exports (v2.41.0)](#notes-midi)
+- [The Devices panel: a track's instrument, MIDI effects and audio effects, added, tweaked, moved and opened (v2.41.0)](#devices)
 - [The note editor's keyboard, grid and notes redrawn, Note names, and resizing from either edge (v2.40.0)](#piano-look)
 - [Plug-in folders added in Settings (v2.40.0)](#plugin-folders)
 - [Layouts: the launch grid, the pattern lanes and the loop cells beside the arrange view, and a layout editor (v2.40.0)](#layouts)
@@ -207,6 +209,33 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## audio/player.ts, audio/player-worklet.ts, audio/notes.ts, engine/document.ts, engine/index.ts, ui/piano-roll.ts, ui/export.ts, ui/editing.ts · Note clips played as MIDI through the core, and the bounce that keeps their audio for exports (v2.41.0) {#notes-midi}
+
+- refers-to: audio/player.ts :: `syncNoteSources`, `planClips`; audio/notes.ts :: `playsAsMidi`, `renderNotes`, `scheduleBounce`, `bounceNow`; engine/document.ts :: Clip `stale`, `set-clip-notes`; engine/index.ts :: `dispatchQuiet`
+- kind: feature
+- logged: v2.41.0 · 2026-12-08 · issue #44 item 3
+- Before: every note edit rendered the clip to a WAV in the engine, and the clip played that WAV; an edit was heard only after the render came back ("Rendering...").
+- Now a note clip on a track whose instrument is the built-in synth or one of the four built-in instruments plays as notes. `syncNoteSources` sends the core one note source per clip (`note-source`: the frames, the instrument's code and values, the heard notes flat as on, off, pitch, velocity, with sustain and the track's MIDI effects applied first), and `note-source-off` for clips that are gone; a signature per clip sends only what changed. `planClips` reads `note:<clip id>` first, so the mix treats the clip as any other source: clip and track effects, buses, 5.1 and meters all apply.
+- Sampler, plug-in and external instruments keep the render-to-media path (`playsAsMidi` is false for them).
+- `set-clip-notes` without media sets the notes at once, grows the clip to the last note plus half a second, and marks it stale; with media it clears stale. The bounce (`scheduleBounce`, 1500 ms after the last edit; `bounceNow`) renders each stale clip's media and applies it through `dispatchQuiet`, with no undo step, only if the clip still holds the same notes. Export, Consolidate and Commit await `bounceNow` first, so what they mix is what plays.
+- `dispatchQuiet` applies a command without a history entry (through the share hooks in a shared session). Re-marking a clip whose notes did not change (an instrument knob) is quiet, so one undo reverts the knob; the interface test that waited for an "Edited notes" step after a knob now waits for the instrument step.
+- Checked in Chromium: four notes added on a new note track with no "Rendering", the lane meter peaked at 0.785 while playing before the bounce (its media was silence then, so the sound came from the note source); tsc, the window smoke tests (2), the interface tests (40) and the engine tests (706) pass. Not checked: the native output at run time (no audio device here), and exports that the agent or the MCP server send straight to the engine, which mix the last bounced media and so can miss an edit made less than 1.5 s before.
+
+## ui/editor-tabs.ts, ui/editor-layout.ts, ui/toolbar.ts, styles/canvas.css, styles/editor-family.css, i18n/added/devices (25 files) · The Devices panel (v2.41.0) {#devices}
+
+- refers-to: ui/editor-tabs.ts :: the Devices section (`MIDI_KINDS`, `instrumentKind`, `knobHtml`, `shell`, `card`, `midiCard`, `instCard`, `fillAdd`, `render`, `setFx`, `setMidi`, `setInstrument`, `openEditor`, `commitSynth`)
+- kind: feature
+- logged: v2.41.0 · 2026-12-08 · issue #44 item 4
+- The panel that showed a track's effect chain (`.fw-chain`, toggled by `[data-chain]`, in the dock and the side column) is the Devices panel. Its head: a track picker (pinned once chosen, otherwise following the selected clip's track and `fw-track` events), the title ("{track}: N devices"), the hint, and an Add menu grouped as MIDI effects (note tracks only), Audio effects, Studio processors and Plug-in effects (from `/api/plugins`, instruments left out).
+- Cards in chain order: the instrument (note tracks) with a picker of the built-in synth, the four built-in instruments, Sampler or External MIDI when the track already uses one, and plug-in instruments from `/api/midi/instruments`; built-in instruments get knobs, the synth points to the Synth tab, plug-ins get Edit. Then MIDI effect cards with knobs (the arpeggio's mode and octaves stepped), then audio effect cards (plug-ins with Edit).
+- Edit posts to `/api/plugins/edit`; the card shows the plug-in open until Done or the window closes (`/edit/close`), and the state the window kept is stored on the track.
+- A card is moved by dragging its top (`application/x-formwav-device`), within its own group; the instrument card does not move. Knobs apply on release, as before.
+- `render` rebuilds the row only when the shape (track, kinds, order, open editors) changes; otherwise it repaints the knobs in place.
+- `commitSynth` sends the live patch, applies set-synth, then re-marks every built-in synth note clip quietly and schedules the bounce, in place of rendering each clip.
+- Racks are not built: the document has no rack type, so a chain is one list per group.
+- i18n: the 24 new strings were added to the existing devices tables beside the three audio-device strings they already held; composite labels ("Arpeggio · Mode", "Remove: Delay") resolve through the separator split. Checked in German: no device panel string is left in English.
+- Checked in Chromium: the cards read instrument FM synth, MIDI effect Arpeggio, audio effect Reverb, the title "Notes: 3 devices", no console errors. Not checked with the CPU throttled.
 
 ## ui/piano-roll.ts, styles/form-family.css, i18n/added/piano-look (25 files) · The note editor's keyboard, grid and notes redrawn, Note names, and resizing from either edge (v2.40.0) {#piano-look}
 

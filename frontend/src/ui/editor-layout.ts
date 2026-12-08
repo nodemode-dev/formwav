@@ -220,7 +220,7 @@ export function mountEditorLayout(host: HTMLElement, engine: Engine): void {
   tabs.className = "fw-side-tabs";
   tabs.setAttribute("role", "tablist");
   tabs.setAttribute("aria-label", "Inspector");
-  const LABELS: Array<[Side, string]> = [["clip", "Clip"], ["effects", "Effects"], ["repair", "Repair"], ["channel", "Channel"], ["agent", "Agent"]];
+  const LABELS: Array<[Side, string]> = [["clip", "Clip"], ["effects", "Devices"], ["repair", "Repair"], ["channel", "Channel"], ["agent", "Agent"]];
   for (const [id, label] of LABELS) {
     const b = document.createElement("button");
     b.type = "button";

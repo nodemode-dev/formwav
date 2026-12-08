@@ -8,10 +8,11 @@
  * panel: its toggle flips its hidden flag, so the dock's tabs and its one-at-a-time rule treat it like the others.
  */
 import type { Engine } from "../engine";
-import { cleanSynth, DEFAULT_SYNTH, type SynthPatch, type TrackFx } from "../engine/document";
-import { PROCESSOR_BY_ID, processorValues } from "../engine/processors";
+import { cleanSynth, DEFAULT_SYNTH, type Instrument, type MidiFx, type SynthPatch, type Track, type TrackFx } from "../engine/document";
+import { PROCESSOR_BY_ID, PROCESSORS, processorValues } from "../engine/processors";
+import { INSTRUMENT_NAMES, INSTRUMENT_PARAMS, instrumentValues, isInstrumentKind, type InstrumentKind } from "../engine/instruments";
 import type { Player } from "../audio/player";
-import { renderNoteMedia } from "../audio/notes";
+import { renderNotes, scheduleBounce } from "../audio/notes";
 import { setText } from "../vendor/nodemode/dom-stable";
 
 type Param = [key: string, label: string, min: number, max: number, unit: string, log?: boolean, steps?: string[]];
@@ -63,8 +64,40 @@ export function processorKind(id: string): Kind | undefined {
   return k;
 }
 
-const kindOf = (f: TrackFx): Kind | undefined => (f.kind === "processor" ? processorKind(f.id) : KINDS[f.kind]);
+const kindOf = (f: TrackFx): Kind | undefined => (f.kind === "processor" ? processorKind(f.id) : f.kind === "plugin" ? { label: f.label || f.name, sub: "Plug-in", params: [], init: {} } : KINDS[f.kind]);
 const valuesOf = (f: TrackFx): Record<string, number> => (f.kind === "processor" ? f.values : (f as unknown as Record<string, number>));
+
+// the device panel's MIDI effects: each one's knobs (the arpeggio's mode stepped through its names), as the catalogue ranges them
+const ARP_MODES = ["up", "down", "updown", "order", "random"] as const;
+export const MIDI_KINDS: Record<MidiFx["kind"], Kind> = {
+  transpose: { label: "Transpose", sub: "MIDI effect", params: [["semitones", "Semitones", -48, 48, "st"]], init: { semitones: 0 } },
+  velocity: { label: "Velocity", sub: "MIDI effect", params: [["scale", "Scale", 0, 4, ""], ["offset", "Offset", -127, 127, ""]], init: { scale: 1, offset: 0 } },
+  quantize: { label: "Quantize", sub: "MIDI effect", params: [["beats", "Grid beats", 0.0625, 4, "", true], ["strength", "Strength", 0, 1, ""]], init: { beats: 0.25, strength: 1 } },
+  duration: { label: "Duration", sub: "MIDI effect", params: [["percent", "Percent", 10, 400, "%"]], init: { percent: 100 } },
+  delay: { label: "Delay", sub: "MIDI effect", params: [["ms", "Milliseconds", -1000, 1000, "ms"]], init: { ms: 0 } },
+  arpeggio: { label: "Arpeggio", sub: "MIDI effect", params: [["mode", "Mode", 0, 4, "", false, ["Up", "Down", "Up and down", "As played", "Random"]], ["beats", "Step beats", 0.015625, 4, "", true], ["octaves", "Octaves", 1, 4, "", false, ["1", "2", "3", "4"]], ["gate", "Gate percent", 10, 100, "%"]], init: { mode: 0, beats: 0.25, octaves: 1, gate: 80 } },
+};
+const MIDI_INT = new Set(["semitones", "offset", "percent", "ms", "gate"]);
+const midiValues = (f: MidiFx): Record<string, number> => (f.kind === "arpeggio" ? { mode: Math.max(0, ARP_MODES.indexOf(f.mode)), beats: f.beats, octaves: f.octaves - 1, gate: f.gate } : (f as unknown as Record<string, number>));
+const midiWith = (f: MidiFx, key: string, value: number): MidiFx => {
+  if (f.kind === "arpeggio") return key === "mode" ? { ...f, mode: ARP_MODES[Math.round(value)] ?? "up" } : key === "octaves" ? { ...f, octaves: Math.round(value) + 1 } : { ...f, [key]: MIDI_INT.has(key) ? Math.round(value) : value };
+  return { ...f, [key]: MIDI_INT.has(key) ? Math.round(value) : value } as MidiFx;
+};
+const MIDI_DEFAULT: Record<MidiFx["kind"], MidiFx> = {
+  transpose: { kind: "transpose", semitones: 0 },
+  velocity: { kind: "velocity", scale: 1, offset: 0 },
+  quantize: { kind: "quantize", beats: 0.25, strength: 1 },
+  duration: { kind: "duration", percent: 100 },
+  delay: { kind: "delay", ms: 0 },
+  arpeggio: { kind: "arpeggio", mode: "up", beats: 0.25, octaves: 1, gate: 80 },
+};
+// a built-in instrument's knobs from the core's table (engine/instruments.ts), a wave or a choice stepped by its index
+const instrumentKind = (kind: InstrumentKind): Kind => ({
+  label: INSTRUMENT_NAMES[kind],
+  sub: "Instrument",
+  params: INSTRUMENT_PARAMS[kind].map((q): Param => [q.id, q.name, q.min, q.max, ["Hz", "ms", "s", "dB", "st", "ct"].includes(q.unit) ? q.unit : "", q.unit === "Hz" && q.min > 0, q.unit === "wave" ? ["Sine", "Triangle", "Saw", "Square"] : q.unit === "table" ? ["1", "2", "3", "4"] : undefined]),
+  init: Object.fromEntries(INSTRUMENT_PARAMS[kind].map((q) => [q.id, q.default])),
+});
 
 const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const noteName = (p: number) => `${NAMES[p % 12]}${Math.floor(p / 12) - 1}`;
@@ -139,8 +172,8 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
   const view = host.querySelector<HTMLElement>('.fw-tool-tray [data-group="view"]');
   if (!anchor || !view) return;
 
-  const chain = panel("fw-chain", "Effects");
-  chain.innerHTML = `<div class="fw-chain-head"><span class="fw-chain-title"></span><span class="fw-chain-hint">Drag a knob up or down, or use the arrow keys; it applies when you let go.</span></div><div class="fw-chain-row"></div>`;
+  const chain = panel("fw-chain", "Devices");
+  chain.innerHTML = `<div class="fw-chain-head"><select class="fw-dev-track" aria-label="Track whose devices are shown" translate="no"></select><span class="fw-chain-title"></span><span class="fw-chain-hint">Drag a knob up or down, or use the arrow keys; it applies when you let go. Drag a device by its name to move it.</span><select class="fw-dev-add" aria-label="Add a device"></select></div><div class="fw-chain-row"></div>`;
   const synth = panel("fw-synth", "Synth");
   const keys: string[] = [];
   const blacks: string[] = [];
@@ -174,55 +207,140 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
     view.append(t);
   }
 
-  // Effects: the selected clip's track (its lane's place among the lanes, which follow the session's track order)
+  // Devices: the track picked here, or the one last clicked in the lanes, or the selected clip's track (its lane's
+  // place among the lanes, which follow the session's track order). Its instrument (a note track's), its MIDI effects
+  // and its audio effects, in the order its notes and sound pass through them, each a card with knobs
   const row = chain.querySelector<HTMLElement>(".fw-chain-row") as HTMLElement;
   const title = chain.querySelector<HTMLElement>(".fw-chain-title");
-  const target = () => {
+  const trackPick = chain.querySelector<HTMLSelectElement>(".fw-dev-track") as HTMLSelectElement;
+  const addPick = chain.querySelector<HTMLSelectElement>(".fw-dev-add") as HTMLSelectElement;
+  const notice = host.querySelector<HTMLElement>(".fw-notice");
+  let pinned = "";
+  const target = (): Track | null => {
     const doc = engine.get("document");
+    const own = pinned ? doc.tracks.find((t) => t.id === pinned) : undefined;
+    if (own) return own;
     const lanes = [...host.querySelectorAll<HTMLElement>(".fw-lane")];
     const lane = host.querySelector(".fw-clip[aria-selected='true']")?.closest<HTMLElement>(".fw-lane");
     const i = lane ? lanes.indexOf(lane) : -1;
     return doc.tracks[i >= 0 ? i : 0] ?? null;
   };
+  const isNoteTrack = (t: Track) => !!t.instrument || !!t.midiFx?.length || t.clips.some((c) => c.notes !== undefined);
+  const knobHtml = (g: string, i: number, k: Kind, p: Param, value: number) =>
+    `<div class="fw-knob" data-g="${g}" data-i="${i}" data-key="${p[0]}" tabindex="0" role="slider" aria-label="${k.label} · ${p[1]}" aria-valuemin="${p[2]}" aria-valuemax="${p[3]}" aria-valuenow="${value}"><svg viewBox="0 0 48 48" aria-hidden="true"><path class="fw-knob-track" d="${TRACK_ARC}"></path><path class="fw-knob-arc" d="${arc(toT(value, p))}"></path><circle cx="24" cy="24" r="11"></circle></svg><span class="fw-knob-value">${shown(value, p)}</span><span class="fw-knob-label">${p[1]}</span></div>`;
+  const shell = (g: string, i: number, k: Kind, body: string, extra: string, tools: string) =>
+    `<div class="fw-fx-card fw-dev-${g}${k.params.length > 3 ? " fw-fx-card-wide" : ""}" data-g="${g}" data-i="${i}"><div class="fw-fx-top" draggable="${g === "inst" ? "false" : "true"}" title="${g === "inst" ? "" : "Drag to move it in the chain"}"><span class="fw-fx-names"><span class="fw-fx-name"${g === "fx" && k.sub === "Plug-in" ? ' translate="no"' : ""}>${k.label.replace(/</g, "&lt;")}</span><span class="fw-fx-sub">${k.sub}</span></span>${extra}${tools}</div><div class="fw-fx-knobs">${body}</div></div><span class="fw-fx-link" aria-hidden="true">${ARROW}</span>`;
+  const editButton = (g: string, i: number, open: boolean) => `<button type="button" class="fw-ibtn fw-dev-edit" data-g="${g}" data-i="${i}" title="Open its own window; what you set there is kept when you close it">${open ? "Done" : "Edit"}</button>`;
+  // plug-in windows open now, by the plug-in's id, so their buttons read Done
+  const editing = new Set<string>();
   const card = (f: TrackFx, i: number) => {
     const k = kindOf(f);
     if (!k) return "";
     const v = valuesOf(f);
-    const knobs = k.params
-      .map((p) => {
-        const value = Number(v[p[0]] ?? k.init[p[0]] ?? p[2]);
-        return `<div class="fw-knob" data-i="${i}" data-key="${p[0]}" tabindex="0" role="slider" aria-label="${k.label} · ${p[1]}" aria-valuemin="${p[2]}" aria-valuemax="${p[3]}" aria-valuenow="${value}"><svg viewBox="0 0 48 48" aria-hidden="true"><path class="fw-knob-track" d="${TRACK_ARC}"></path><path class="fw-knob-arc" d="${arc(toT(value, p))}"></path><circle cx="24" cy="24" r="11"></circle></svg><span class="fw-knob-value">${shown(value, p)}</span><span class="fw-knob-label">${p[1]}</span></div>`;
-      })
-      .join("");
+    const knobs = k.params.map((p) => knobHtml("fx", i, k, p, Number(v[p[0]] ?? k.init[p[0]] ?? p[2]))).join("");
     const gr = f.kind === "processor" && PROCESSOR_BY_ID.get(f.id)?.category === "Dynamics" ? `<span class="fw-fx-gr" data-i="${i}" title="Gain reduction as it plays">GR 0.0 dB</span>` : "";
-    return `<div class="fw-fx-card${k.params.length > 3 ? " fw-fx-card-wide" : ""}" data-i="${i}"><div class="fw-fx-top"><span class="fw-fx-names"><span class="fw-fx-name">${k.label}</span><span class="fw-fx-sub">${k.sub}</span></span>${gr}<button type="button" class="fw-fx-bypass" data-i="${i}" aria-pressed="${!f.bypass}" aria-label="${k.label} · On" title="On or bypassed">${POWER}</button><button type="button" class="fw-fx-remove" data-i="${i}" aria-label="Remove: ${k.label}" title="Remove">${CROSS}</button></div><div class="fw-fx-knobs">${knobs}</div></div><span class="fw-fx-link" aria-hidden="true">${ARROW}</span>`;
+    const edit = f.kind === "plugin" && plugins.get(f.name)?.editor ? editButton("fx", i, editing.has(f.name)) : "";
+    return shell("fx", i, k, knobs, gr, `${edit}<button type="button" class="fw-fx-bypass" data-g="fx" data-i="${i}" aria-pressed="${!f.bypass}" aria-label="${k.label} · On" title="On or bypassed">${POWER}</button><button type="button" class="fw-fx-remove" data-g="fx" data-i="${i}" aria-label="Remove: ${k.label}" title="Remove">${CROSS}</button>`);
   };
-  const addCard = `<button type="button" class="fw-fx-add fw-fx-add-btn" title="Pick an effect in the browser's Effects tab; it joins this track's chain">${PLUS}<span>Add an effect</span></button>`;
+  const midiCard = (f: MidiFx, i: number) => {
+    const k = MIDI_KINDS[f.kind];
+    const v = midiValues(f);
+    return shell("mfx", i, k, k.params.map((p) => knobHtml("mfx", i, k, p, Number(v[p[0]] ?? k.init[p[0]]))).join(""), "", `<button type="button" class="fw-fx-remove" data-g="mfx" data-i="${i}" aria-label="Remove: ${k.label}" title="Remove">${CROSS}</button>`);
+  };
+  // the instrument: a built-in kind's knobs, a plug-in's Edit, or the session synth (its sound set in the Synth tab)
+  const instCard = (t: Track) => {
+    const inst = t.instrument;
+    const options = [`<option value="synth">Built-in synth</option>`, ...(["subtractive", "drums", "fm", "wavetable"] as InstrumentKind[]).map((kind) => `<option value="${kind}">${INSTRUMENT_NAMES[kind]}</option>`), ...(inst?.kind === "sampler" ? [`<option value="sampler">Sampler</option>`] : []), ...(inst?.kind === "external" ? [`<option value="external">External MIDI</option>`] : []), ...[...instrumentList].map(([id, p]) => `<option value="${id.replace(/"/g, "&quot;")}" translate="no">${p.name.replace(/</g, "&lt;")} (${p.format.toUpperCase()})</option>`)];
+    const value = !inst ? "synth" : inst.kind === "plugin" ? inst.id : inst.kind;
+    const pick = `<select class="fw-dev-inst-pick" aria-label="Instrument">${options.join("")}</select>`;
+    if (inst && isInstrumentKind(inst.kind)) {
+      const k = instrumentKind(inst.kind);
+      const vals = instrumentValues(inst.kind, (inst as { values?: Record<string, number> }).values);
+      return { html: shell("inst", 0, { ...k, label: k.label, sub: "Instrument" }, pick + k.params.map((p, j) => knobHtml("inst", 0, k, p, vals[j])).join(""), "", ""), value };
+    }
+    const label = !inst ? "Built-in synth" : inst.kind === "plugin" ? inst.name : inst.kind === "sampler" ? inst.name || "Sampler" : "External MIDI";
+    const note = !inst ? `<span class="fw-dev-note">Its sound is set in the Synth tab</span>` : "";
+    const edit = inst?.kind === "plugin" && instrumentList.get(inst.id)?.editor ? editButton("inst", 0, editing.has(inst.id)) : "";
+    return { html: shell("inst", 0, { label, sub: "Instrument", params: [], init: {} }, pick + note, "", edit), value };
+  };
+  // the add menu: the audio effects, the studio processors, the plug-in effects installed, and for a note track the MIDI effects
+  const plugins = new Map<string, { name: string; format: string; editor: boolean }>();
+  const instrumentList = new Map<string, { name: string; format: string; editor: boolean }>();
+  let addSig = "";
+  const fillAdd = (noteTrack: boolean) => {
+    const sig = `${noteTrack}|${plugins.size}`;
+    if (sig === addSig) return;
+    addSig = sig;
+    const group = (label: string, items: string) => (items ? `<optgroup label="${label}">${items}</optgroup>` : "");
+    addPick.innerHTML =
+      `<option value="">Add a device...</option>` +
+      (noteTrack ? group("MIDI effects", (Object.keys(MIDI_KINDS) as MidiFx["kind"][]).map((kind) => `<option value="mfx:${kind}">${MIDI_KINDS[kind].label}</option>`).join("")) : "") +
+      group("Audio effects", Object.entries(KINDS).map(([kind, k]) => `<option value="fx:${kind}">${k.label}</option>`).join("")) +
+      group("Studio processors", PROCESSORS.map((p) => `<option value="proc:${p.id}">${p.name}</option>`).join("")) +
+      group("Plug-in effects", [...plugins].map(([id, p]) => `<option value="plug:${id.replace(/"/g, "&quot;")}" translate="no">${p.name.replace(/</g, "&lt;")} (${p.format.toUpperCase()})</option>`).join(""));
+  };
+  void fetch("/api/plugins")
+    .then((r) => (r.ok ? r.json() : { plugins: [] }))
+    .then((got: { plugins?: { format: string; path: string; name: string; instrument?: boolean; editor?: boolean; error?: string }[] }) => {
+      for (const p of got.plugins ?? []) if (!p.error && !p.instrument) plugins.set(`plugin:${p.format}:${p.path}`, { name: p.name, format: p.format, editor: p.format === "clap" || p.format === "vst3" || !!p.editor });
+      addSig = "";
+      render();
+    })
+    .catch(() => undefined);
+  void fetch("/api/midi/instruments")
+    .then((r) => (r.ok ? r.json() : []))
+    .then((list: { id: string; name: string; format?: string; editor?: boolean }[]) => {
+      for (const p of list) instrumentList.set(p.id, { name: p.name, format: p.format ?? p.id.split(":")[1] ?? "clap", editor: !!p.editor });
+      shape = "";
+      render();
+    })
+    .catch(() => undefined);
   let shape = "";
   const render = () => {
+    const doc = engine.get("document");
     const track = target();
     const fx = track?.fx ?? [];
-    setText(title, track ? `${track.name}: ${fx.length === 0 ? "no effects yet" : fx.length === 1 ? "one effect, live" : `${fx.length} effects, live`}` : "Import a recording to give it effects");
-    const next = `${track?.id ?? ""}|${fx.map((f) => (f.kind === "processor" ? f.id : f.kind)).join(",")}`;
+    const notes = !!track && isNoteTrack(track);
+    const midi = notes ? track?.midiFx ?? [] : [];
+    const count = fx.length + midi.length + (notes ? 1 : 0);
+    setText(title, track ? (count === 0 ? `${track.name}: no devices yet` : count === 1 ? `${track.name}: one device` : `${track.name}: ${count} devices`) : "Import a recording to give it effects");
+    // the track picker: every track, by name
+    const tracksSig = doc.tracks.map((t) => `${t.id}:${t.name}`).join("|");
+    if (trackPick.dataset.sig !== tracksSig) {
+      trackPick.dataset.sig = tracksSig;
+      trackPick.innerHTML = doc.tracks.map((t) => `<option value="${t.id}">${t.name.replace(/</g, "&lt;")}</option>`).join("");
+    }
+    if (track && trackPick.value !== track.id && document.activeElement !== trackPick) trackPick.value = track.id;
+    fillAdd(notes);
+    const inst = notes && track ? instCard(track) : null;
+    const next = `${track?.id ?? ""}|${inst?.value ?? ""}:${track?.instrument?.kind ?? ""}|${midi.map((f) => f.kind).join(",")}|${fx.map((f) => (f.kind === "processor" ? f.id : f.kind === "plugin" ? f.name : f.kind)).join(",")}|${[...editing].join(",")}`;
     if (next !== shape) {
       shape = next;
-      row.innerHTML = track ? fx.map(card).join("") + addCard : "";
+      row.innerHTML = track ? (inst?.html ?? "") + midi.map(midiCard).join("") + fx.map(card).join("") : "";
+      const sel = row.querySelector<HTMLSelectElement>(".fw-dev-inst-pick");
+      if (sel && inst) sel.value = inst.value;
       return;
     }
-    fx.forEach((f, i) => {
-      const k = kindOf(f);
-      if (!k) return;
-      const v = valuesOf(f);
-      row.querySelector(`.fw-fx-bypass[data-i="${i}"]`)?.setAttribute("aria-pressed", String(!f.bypass));
-      for (const p of k.params) {
-        const knob = row.querySelector<HTMLElement>(`.fw-knob[data-i="${i}"][data-key="${p[0]}"]`);
-        if (!knob || knob.dataset.dragging) continue;
-        const value = Number(v[p[0]] ?? k.init[p[0]] ?? p[2]);
+    const paint = (g: string, i: number, k: Kind, v: Record<string, number> | number[]) =>
+      k.params.forEach((p, j) => {
+        const knob = row.querySelector<HTMLElement>(`.fw-knob[data-g="${g}"][data-i="${i}"][data-key="${p[0]}"]`);
+        if (!knob || knob.dataset.dragging) return;
+        const value = Array.isArray(v) ? v[j] : Number(v[p[0]] ?? k.init[p[0]] ?? p[2]);
+        if (knob.getAttribute("aria-valuenow") === String(value)) return;
         knob.querySelector(".fw-knob-arc")?.setAttribute("d", arc(toT(value, p)));
         setText(knob.querySelector(".fw-knob-value"), shown(value, p));
         knob.setAttribute("aria-valuenow", String(value));
-      }
+      });
+    fx.forEach((f, i) => {
+      const k = kindOf(f);
+      if (!k) return;
+      const b = row.querySelector(`.fw-fx-bypass[data-g="fx"][data-i="${i}"]`);
+      if (b && b.getAttribute("aria-pressed") !== String(!f.bypass)) b.setAttribute("aria-pressed", String(!f.bypass));
+      paint("fx", i, k, valuesOf(f));
     });
+    midi.forEach((f, i) => paint("mfx", i, MIDI_KINDS[f.kind], midiValues(f)));
+    const ti = track?.instrument;
+    if (ti && isInstrumentKind(ti.kind)) paint("inst", 0, instrumentKind(ti.kind), instrumentValues(ti.kind, (ti as { values?: Record<string, number> }).values));
   };
   player.onReductions((byInsert) => {
     if (chain.hidden || !row.querySelector(".fw-fx-gr")) return;
@@ -236,28 +354,173 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
     const track = target();
     if (track) engine.dispatch({ type: "set-track-fx", trackId: track.id, fx: fn([...(track.fx ?? [])]) });
   };
+  // a note track's sound changes with its instrument and its MIDI effects: its note clips are played again
+  const replay = (trackId: string, done: string) => {
+    const clips = (engine.get("document").tracks.find((t) => t.id === trackId)?.clips ?? []).filter((c) => c.notes?.length);
+    if (!clips.length) return;
+    void (async () => {
+      for (const c of clips) await renderNotes(engine, trackId, c.id, c.notes ?? []).catch((err) => console.warn("formwav devices:", err instanceof Error ? err.message : String(err)));
+      setText(notice, done);
+    })();
+  };
+  const setMidi = (fn: (list: MidiFx[]) => MidiFx[]) => {
+    const track = target();
+    if (!track) return;
+    engine.dispatch({ type: "set-track-midi-fx", trackId: track.id, midiFx: fn([...(track.midiFx ?? [])]) });
+    replay(track.id, "MIDI effects applied to the track's notes");
+  };
+  const setInstrument = (instrument: Instrument | null) => {
+    const track = target();
+    if (!track) return;
+    engine.dispatch({ type: "set-track-instrument", trackId: track.id, instrument });
+    replay(track.id, "The track's notes play through its instrument");
+  };
   const paramOf = (knob: HTMLElement): Param | undefined => {
-    const f = target()?.fx?.[Number(knob.dataset.i)];
-    return f ? kindOf(f)?.params.find((p) => p[0] === knob.dataset.key) : undefined;
+    const t = target();
+    const i = Number(knob.dataset.i);
+    const g = knob.dataset.g;
+    const k = g === "mfx" ? (t?.midiFx?.[i] ? MIDI_KINDS[t.midiFx[i].kind] : undefined) : g === "inst" ? (t?.instrument && isInstrumentKind(t.instrument.kind) ? instrumentKind(t.instrument.kind) : undefined) : t?.fx?.[i] ? kindOf(t.fx[i]) : undefined;
+    return k?.params.find((p) => p[0] === knob.dataset.key);
   };
   const commit = (knob: HTMLElement, value: number) => {
     const i = Number(knob.dataset.i);
     const key = knob.dataset.key ?? "";
+    const g = knob.dataset.g;
+    if (g === "mfx") return setMidi((list) => list.map((f, j) => (j === i ? midiWith(f, key, value) : f)));
+    if (g === "inst") {
+      const inst = target()?.instrument;
+      if (inst && isInstrumentKind(inst.kind)) setInstrument({ kind: inst.kind, values: { ...(inst as { values?: Record<string, number> }).values, [key]: value } });
+      return;
+    }
     setFx((list) => list.map((f, j) => (j !== i ? f : f.kind === "processor" ? { ...f, values: { ...f.values, [key]: value } } : ({ ...f, [key]: value } as TrackFx))));
+  };
+  // a plug-in's own window, opened by the engine; Done (or closing the window) keeps what was set as its state
+  const openEditor = (id: string, state: string | undefined, keep: (state: string) => void) => {
+    if (editing.has(id)) {
+      void fetch(`/api/plugins/edit/close?name=${encodeURIComponent(id)}`, { method: "POST" });
+      return;
+    }
+    editing.add(id);
+    render();
+    setText(notice, "The plug-in is open in its own window: press Done or close the window to keep what you set");
+    void fetch("/api/plugins/edit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: id, ...(state ? { state } : {}) }) })
+      .then(async (r) => {
+        const got = (await r.json().catch(() => ({}))) as { state?: string; detail?: unknown };
+        if (!r.ok || typeof got.state !== "string") throw new Error(typeof got.detail === "string" ? got.detail : `the engine answered ${r.status}`);
+        keep(got.state);
+        setText(notice, "The plug-in keeps what was set in its window");
+      })
+      .catch((err) => {
+        console.warn("formwav plug-in editor:", err instanceof Error ? err.message : String(err));
+        setText(notice, "The plug-in's editor could not open here");
+      })
+      .finally(() => {
+        editing.delete(id);
+        render();
+      });
   };
   row.addEventListener("click", (e) => {
     const el = e.target as HTMLElement;
     const bypass = el.closest<HTMLElement>(".fw-fx-bypass");
     if (bypass) return setFx((list) => list.map((f, j) => (j === Number(bypass.dataset.i) ? { ...f, bypass: !f.bypass } : f)));
     const remove = el.closest<HTMLElement>(".fw-fx-remove");
-    if (remove) return setFx((list) => list.filter((_, j) => j !== Number(remove.dataset.i)));
-    if (el.closest(".fw-fx-add-btn")) {
-      const browserToggle = host.querySelector<HTMLButtonElement>('.fw-panel-toggle[data-pane="media"]');
-      if (browserToggle?.getAttribute("aria-pressed") === "false") browserToggle.click();
-      host.querySelector<HTMLButtonElement>('.fw-pane-media .fw-pane-tab[data-tab="effects"]')?.click();
-      host.querySelector<HTMLInputElement>("[data-browse-search]")?.focus();
+    if (remove) return remove.dataset.g === "mfx" ? setMidi((list) => list.filter((_, j) => j !== Number(remove.dataset.i))) : setFx((list) => list.filter((_, j) => j !== Number(remove.dataset.i)));
+    const edit = el.closest<HTMLElement>(".fw-dev-edit");
+    const track = target();
+    if (edit && track) {
+      edit.blur();
+      const trackId = track.id;
+      if (edit.dataset.g === "inst" && track.instrument?.kind === "plugin") {
+        const inst = track.instrument;
+        return openEditor(inst.id, inst.state, (state) => {
+          const now = engine.get("document").tracks.find((t) => t.id === trackId)?.instrument;
+          if (now?.kind !== "plugin" || now.id !== inst.id || now.state === state) return;
+          engine.dispatch({ type: "set-track-instrument", trackId, instrument: { ...now, state } });
+          replay(trackId, "The track's notes play through its instrument");
+        });
+      }
+      const f = track.fx?.[Number(edit.dataset.i)];
+      if (f?.kind === "plugin") {
+        const name = f.name;
+        return openEditor(name, f.state, (state) => {
+          const now = engine.get("document").tracks.find((t) => t.id === trackId);
+          if (now) engine.dispatch({ type: "set-track-fx", trackId, fx: (now.fx ?? []).map((x) => (x.kind === "plugin" && x.name === name ? { ...x, state } : x)) });
+        });
+      }
     }
   });
+  row.addEventListener("change", (e) => {
+    const sel = (e.target as HTMLElement).closest<HTMLSelectElement>(".fw-dev-inst-pick");
+    const track = target();
+    if (!sel || !track) return;
+    const v = sel.value;
+    const had = track.instrument;
+    const plugin = instrumentList.get(v);
+    if (v === "synth") setInstrument(null);
+    else if (isInstrumentKind(v)) setInstrument({ kind: v, values: had?.kind === v ? (had as { values: Record<string, number> }).values : {} });
+    else if (plugin) setInstrument({ kind: "plugin", id: v, name: plugin.name, ...(had?.kind === "plugin" && had.id === v && had.state ? { state: had.state } : {}) });
+  });
+  addPick.addEventListener("change", () => {
+    const v = addPick.value;
+    addPick.value = "";
+    if (!v || !target()) return;
+    const [group, ...rest] = v.split(":");
+    const id = rest.join(":");
+    if (group === "mfx" && id in MIDI_DEFAULT) setMidi((list) => [...list, { ...MIDI_DEFAULT[id as MidiFx["kind"]] }]);
+    else if (group === "fx" && KINDS[id]) setFx((list) => [...list, { kind: id, ...KINDS[id].init } as unknown as TrackFx]);
+    else if (group === "proc") {
+      const info = PROCESSOR_BY_ID.get(id);
+      if (info) setFx((list) => [...list, { kind: "processor", id: info.id, values: processorValues(info, undefined) }]);
+    } else if (group === "plug" && plugins.has(id)) {
+      const p = plugins.get(id);
+      setFx((list) => [...list, { kind: "plugin", name: id, label: p ? `${p.name} (${p.format.toUpperCase()})` : id }]);
+    }
+  });
+  trackPick.addEventListener("change", () => {
+    pinned = trackPick.value;
+    render();
+  });
+  host.addEventListener("fw-track", (e) => {
+    const id = (e as CustomEvent<string>).detail;
+    if (typeof id === "string" && id && id !== pinned) {
+      pinned = id;
+      render();
+    }
+  });
+  // a device dragged by its name onto another of its kind takes that place in the chain, one undo step
+  let dragFrom: { g: string; i: number } | null = null;
+  row.addEventListener("dragstart", (e) => {
+    const top = (e.target as HTMLElement).closest<HTMLElement>(".fw-fx-top");
+    const cardEl = top?.closest<HTMLElement>(".fw-fx-card");
+    if (!top || !cardEl || cardEl.dataset.g === "inst") return;
+    dragFrom = { g: cardEl.dataset.g ?? "", i: Number(cardEl.dataset.i) };
+    e.dataTransfer?.setData("application/x-formwav-device", `${dragFrom.g}:${dragFrom.i}`);
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+  });
+  row.addEventListener("dragover", (e) => {
+    const over = (e.target as HTMLElement).closest<HTMLElement>(".fw-fx-card");
+    if (!dragFrom || !over || over.dataset.g !== dragFrom.g) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+  });
+  row.addEventListener("drop", (e) => {
+    const over = (e.target as HTMLElement).closest<HTMLElement>(".fw-fx-card");
+    const from = dragFrom;
+    dragFrom = null;
+    if (!from || !over || over.dataset.g !== from.g) return;
+    e.preventDefault();
+    const to = Number(over.dataset.i);
+    if (to === from.i) return;
+    const move = <T,>(list: T[]) => {
+      const next = [...list];
+      const [item] = next.splice(from.i, 1);
+      next.splice(to, 0, item);
+      return next;
+    };
+    if (from.g === "mfx") setMidi(move);
+    else setFx(move);
+  });
+  row.addEventListener("dragend", () => (dragFrom = null));
   row.addEventListener("pointerdown", (e) => {
     const knob = (e.target as HTMLElement).closest<HTMLElement>(".fw-knob");
     const p = knob ? paramOf(knob) : undefined;
@@ -326,7 +589,6 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
   // Synth: the session's built-in synth (the live instrument and every note track without an instrument of its own).
   // A drag is heard at once through the live instrument; letting go commits the patch with the note clips it renders,
   // one undo step
-  const notice = host.querySelector<HTMLElement>(".fw-notice");
   const presetPick = synth.querySelector<HTMLSelectElement>(".fw-synth-preset") as HTMLSelectElement;
   const currentSynth = () => cleanSynth(engine.get("document").synth ?? DEFAULT_SYNTH);
   const paintSynth = (p: SynthPatch) => {
@@ -346,29 +608,17 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
       knob.setAttribute("aria-valuetext", synthFmt(sp, v));
     }
   };
-  let commitSeq = 0;
+  // v2.41.0: the built-in synth's tracks play as MIDI, so the new sound is heard at once in their clips, one undo
+  // step; each clip is marked stale and its bounce follows
   const commitSynth = async (change: Partial<SynthPatch>) => {
     const next = cleanSynth({ ...currentSynth(), ...change });
-    const seq = ++commitSeq;
     const doc = engine.get("document");
     const clips = doc.tracks.filter((t) => !t.instrument).flatMap((t) => t.clips.filter((c) => c.notes?.length).map((c) => ({ t, c })));
-    if (!clips.length) {
-      engine.dispatch({ type: "set-synth", patch: next });
-      return;
-    }
     void player.setLivePatch(next);
-    setText(notice, `Rendering ${clips.length} note clip${clips.length === 1 ? "" : "s"} with ${next.name}`);
-    try {
-      const media = await Promise.all(clips.map(({ t, c }) => renderNoteMedia(engine, t.id, c.id, c.notes ?? [], next)));
-      if (seq !== commitSeq) return;
-      engine.dispatch({ type: "batch", commands: [{ type: "set-synth", patch: next }, ...clips.map(({ t, c }, i) => ({ type: "set-clip-notes" as const, trackId: t.id, clipId: c.id, notes: c.notes ?? [], media: media[i] }))] });
-      setText(notice, `${next.name}: ${clips.length} note clip${clips.length === 1 ? "" : "s"} rendered with it`);
-    } catch (err) {
-      if (seq !== commitSeq) return;
-      setText(notice, `Could not render the notes with the new sound: ${err instanceof Error ? err.message : String(err)}`);
-      paintSynth(currentSynth());
-      void player.setLivePatch(currentSynth());
-    }
+    engine.dispatch({ type: "set-synth", patch: next });
+    if (!clips.length) return;
+    for (const { t, c } of clips) engine.dispatchQuiet({ type: "set-clip-notes", trackId: t.id, clipId: c.id, notes: c.notes ?? [] });
+    scheduleBounce(engine);
   };
   presetPick.addEventListener("change", () => {
     const preset = SYNTH_PRESETS.find((p) => p.name === presetPick.value);

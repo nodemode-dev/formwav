@@ -249,7 +249,7 @@ export function mountToolbar(host: HTMLElement, engine: Engine): void {
   fill(".fw-view-pop", [
     "sep",
     { label: "Clip", target: () => view?.querySelector("[data-cliptab]") ?? null, check: true },
-    { label: "Effects", target: () => view?.querySelector("[data-chain]") ?? null, check: true },
+    { label: "Devices", target: () => view?.querySelector("[data-chain]") ?? null, check: true },
     { label: "Mixer", key: "X", target: () => byLabel(view, "Mixer"), check: true },
     { label: "Synth", target: () => view?.querySelector("[data-synth]") ?? null, check: true },
     { label: "Pads", target: () => view?.querySelector("[data-pads]") ?? null, check: true },
