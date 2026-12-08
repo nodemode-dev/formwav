@@ -22,6 +22,7 @@ import "./styles/extensions.css";
 import "./styles/form-family.css";
 import "./styles/editor-family.css";
 import "./styles/mixer.css";
+import "./styles/layouts.css";
 import { createEngine } from "./engine";
 import { activateAll } from "./extensions/registry";
 import "./extensions/engine-link";
@@ -76,6 +77,7 @@ import { mountToolbar } from "./ui/toolbar";
 import { mountEditing } from "./ui/editing";
 import { mountDock } from "./ui/dock";
 import { mountEditorLayout } from "./ui/editor-layout";
+import { mountLayouts } from "./ui/layouts";
 import { mountToasts } from "./ui/toast";
 import { mountExtensions } from "./ui/extensions";
 import { mountOutputSelect, outputDeviceNames } from "./ui/output-select";
@@ -225,12 +227,14 @@ if (host) {
   mountMusical(host, engine);
   mountToolbar(host, engine);
   mountEditing(host, engine, player);
+  const layouts = mountLayouts(host, engine, player); // the four layouts and the layout editor, in View
   mountPalette(host, engine); // PLAN_v14 W2: the command registry's palette, Cmd or Ctrl K
   commands.gather(host);
   mountNativeMenu(host); // macOS: the menus in the system menu bar, built from the pops gathered above
   mountShortcutsPanel(host); // PLAN_v13 S13: View > Keyboard shortcuts, or ?
   mountAutosave(host, engine); // PLAN_v14 W4: unsaved work kept every 30 s and offered back on the next start
   mountEditorLayout(host, engine); // the approved editor: last, after every module has bound the controls it moves
+  layouts.start(); // then the kept layout, over the approved places
   mountToasts(host); // the status notice's messages, shown at the bottom centre as toasts
 }
 if (import.meta.env.DEV) Object.assign(window, { __formwav: { engine, player, renderNotes } });

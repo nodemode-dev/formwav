@@ -65,6 +65,8 @@ export function mountTransport(host: HTMLElement, engine: Engine, player: Player
   let lastTransform = "";
   const followStage = host.querySelector<HTMLElement>(".fw-stage");
   let headWidth = 0;
+  // a layout can widen or narrow the track heads (layouts.ts): measured again on the next page
+  host.addEventListener("fw-layout", () => (headWidth = 0));
   const placePlayhead = () => {
     const doc = engine.get("document");
     const px = engine.get("transport").positionSamples / samplesPerPixel(doc);

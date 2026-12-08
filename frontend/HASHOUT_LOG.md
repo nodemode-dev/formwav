@@ -98,6 +98,7 @@ frontend/
 
 ## Table of contents
 
+- [Layouts: the launch grid, the pattern lanes and the loop cells beside the arrange view, and a layout editor (v2.40.0)](#layouts)
 - [A plug-in instrument played live from a keyboard (v2.39.0)](#plugin-live)
 - [The sampler played live, and the effects' labels in every language (v2.39.0)](#sampler-live-i18n)
 - [A sampler of many zones from SF2, SFZ or files, FM and wavetable synths (v2.38.0)](#sampler-zones)
@@ -204,6 +205,22 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## ui/layouts.ts, ui/launch-grid.ts, ui/strips.ts (new), styles/layouts.css (new), ui/launcher.ts, ui/editor-layout.ts, ui/workspace-layout.ts, ui/transport.ts, main.ts, i18n/added/layouts (25 files) · Layouts: the launch grid, the pattern lanes and the loop cells beside the arrange view, and a layout editor (v2.40.0) {#layouts}
+
+- refers-to: ui/layouts.ts :: `PRESETS`, `cleanView`, `layoutView`, `applyLayoutView`, `mountLayouts`; ui/launch-grid.ts :: `mountLaunchGrid`, `fillFromLanes`; ui/strips.ts :: `createStrips`; ui/launcher.ts :: `launchLanding`, `QUANTIZE`
+- kind: feature
+- logged: v2.40.0 · 2026-12-07 · issue #43
+
+- Four layouts, chosen from View > Layouts or the palette (`view.layout-arrange`, `-launch`, `-pattern`, `-cells`), each a `LayoutView`: which panes show, which side the browser takes, what fills the centre, the look of heads, clips, lanes and strips, and whether the editor opens. Applying one only sets data attributes on `.fw-workspace` and moves existing nodes; nothing is rebuilt, and the lanes stay mounted under the launch grid.
+  - Arrange: the window as it was.
+  - Launch grid: a column of slots for each track, the buses and the master standing apart at the right edge; scene buttons in the master's column; empty slots drawn down to the stop row (`.fw-lg-filler`, one column element per track drawing slot wells); channel strips under their columns.
+  - Pattern lanes: compact heads in a solid block of the track's colour, clips as blocks with a solid title bar, every channel strip in a slim, tinted row along the bottom (resizable from its top edge, 180 to 520 px). An optional step rack (`rack`, off by default) moves the Media pane's step sequencer node above the lanes and back, its pattern kept.
+  - Loop cells: the side column at the left on its Channel tab (the current track's strip beside the master, and its inserts), each track's slots as solid cells beside its head, the lanes after them.
+- Customize layout... opens the layout editor: every option, the strips row's height, saved layouts (Use, Update, Rename, Delete; kept with the pane sizes under `formwav.layouts`, so the earlier saved layouts gain a view), Export and Import as `{formwavLayout:1, view}`, and Reset to the starting layout. The view is kept in `formwav.layoutView`.
+- The launch grid dispatches the launcher's commands (`set-launcher-slot`, `set-launcher`, `launch-clip`, `stop-launched`); Fill from the lanes (`launcher.fill-from-lanes`) is one `batch`, one undo step. Strips dispatch on `change` only, one undo step per gesture. Media names in the cells and their pickers are `translate="no"`.
+- No product other than formwav is named in the code, the strings or this log; each layout is described by what it shows.
+- Checked in Chromium at 1600x960, unthrottled: all four layouts, a scene launched and playing with meters moving, the editor and the step rack; no console error. Not checked with the CPU throttled. Every string the layouts put on screen has an entry in all 25 languages (`__fwI18n.missing()` lists none of them).
 
 ## audio/player.ts, ui/midi-input.ts · A plug-in instrument played live from a keyboard (v2.39.0) {#plugin-live}
 
