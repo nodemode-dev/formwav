@@ -224,7 +224,9 @@ input[type="range"], input[type="checkbox"], input[type="radio"] { accent-color:
 /* File > Open: a session on disk, under the saved ones */
 .fw-popover-file { inline-size: 100%; margin-block-start: var(--space-2); justify-content: center; }
 /* L1: a note's lyric typed in place, over the note, out of the panel's flow so nothing moves */
-.fw-piano { position: relative; }
+.fw-piano { position: relative; --fw-piano-white: color-mix(in srgb, var(--text-primary) 80%, var(--surface-0)); --fw-piano-black: color-mix(in srgb, var(--bg-primary) 80%, var(--surface-0)); --fw-piano-ink: var(--surface-0); }
+body.theme-light .fw-piano { --fw-piano-white: var(--surface-raised, #fff); --fw-piano-black: color-mix(in srgb, var(--text-primary) 82%, var(--surface-0)); --fw-piano-ink: var(--text-secondary); }
+.fw-piano-probe { display: none; }
 .fw-piano-lyric { position: absolute; box-sizing: border-box; margin: 0; padding: 0 var(--space-1); border: 1px solid var(--accent-color); border-radius: var(--radius-xs); background: var(--surface-0); color: var(--text-primary); font: inherit; font-size: var(--fs-12); }
 .fw-piano-lyric[hidden] { display: none; }
 .fw-piano-lyric[aria-invalid="true"] { border-color: var(--danger, var(--accent-color)); }

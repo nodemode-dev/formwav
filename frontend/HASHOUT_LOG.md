@@ -98,6 +98,8 @@ frontend/
 
 ## Table of contents
 
+- [The note editor's keyboard, grid and notes redrawn, Note names, and resizing from either edge (v2.40.0)](#piano-look)
+- [Plug-in folders added in Settings (v2.40.0)](#plugin-folders)
 - [Layouts: the launch grid, the pattern lanes and the loop cells beside the arrange view, and a layout editor (v2.40.0)](#layouts)
 - [A plug-in instrument played live from a keyboard (v2.39.0)](#plugin-live)
 - [The sampler played live, and the effects' labels in every language (v2.39.0)](#sampler-live-i18n)
@@ -205,6 +207,26 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## ui/piano-roll.ts, styles/form-family.css, i18n/added/piano-look (25 files) · The note editor's keyboard, grid and notes redrawn, Note names, and resizing from either edge (v2.40.0) {#piano-look}
+
+- refers-to: ui/piano-roll.ts :: `hit`, `tone`, `draw`, the canvas's pointermove and pointerleave listeners, `names`, `hoverPitch`
+- kind: feature and fix
+- logged: v2.40.0 · 2026-12-07 · issue #44
+- Fix: nothing set the canvas's cursor, so a note's edge looked like the rest of the grid. A pointermove listener (not while a gesture runs) shows ew-resize over either edge of a note with the Select or Draw tool, and the default crosshair elsewhere.
+- Either edge resizes: `hit` answers `edge: "start" | "end" | null`, the zone EDGE_PX wide or a third of a short note, the end first where they meet. A start drag keeps the note's end and moves its start, snapped, no earlier than 0 and no later than its end less a grid step. The Draw tool's press on a note takes the same path, so it resizes both ways too.
+- The look: the keyboard is drawn as keys (white keys across the strip, black keys over 62 % of it, a seam under B and E), C keys and the key under the pointer named, the pitch under the pointer lit on the keys and faintly across the grid; the snap grid's lines between the beats where they stand 6 px apart; bar lines stronger with each bar's number at the top; the grid past the end of the clips being edited darkened; notes as rounded blocks with an edge; the velocity lane as stems with heads and a 127, 64, 1 scale in the keyboard's column. The geometry (KEY_W, rows, the canvas's data attributes) is unchanged, so hit tests, the lyric field and the interface tests hold.
+- Note names (the tools row, kept in `formwav.pianoView` with the tool, Fold and Ghosts): every key named, sharps included, and each note's name written on it in place of its syllable; the lyric lane below still shows what it sings.
+- The keyboard's colours are mixes of theme tokens (`--fw-piano-white`, `--fw-piano-black`, `--fw-piano-ink`, with a light theme pair), read as plain colours through a hidden probe element (`tone`) so the canvas never parses color-mix.
+- Checked in Chromium: 5 notes added, a start edge dragged earlier (the cursor ew-resize over it), Note names on with rows zoomed; the interface tests (40) pass. Not checked with the CPU throttled.
+
+## ui/prefs.ts, styles/prefs.css, i18n/added/plugin-folders (25 files) · Plug-in folders added in Settings (v2.40.0) {#plugin-folders}
+
+- refers-to: ui/prefs.ts :: `drawFolders`, `loadFolders`, `saveFolders`, `addFolder`
+- kind: feature
+- logged: v2.40.0 · 2026-12-07 · issue #44
+- Settings > Plugins and Extensions: under Plug-in folders, the folders added here (each with Remove) and those FORMWAV_PLUGIN_PATH names (marked, not removable), then a path field and Add folder (Enter adds too). Each change is one PUT /api/plugins/folders, which scans again; the count beside Scan again follows. The list is patched by key (`patchList`), its note line keeps its height.
+- Paths are `translate="no"`; a refused path says "That is not a folder on this computer" whatever the engine's reason, so the line is in the person's language.
 
 ## ui/layouts.ts, ui/launch-grid.ts, ui/strips.ts (new), styles/layouts.css (new), ui/launcher.ts, ui/editor-layout.ts, ui/workspace-layout.ts, ui/transport.ts, main.ts, i18n/added/layouts (25 files) · Layouts: the launch grid, the pattern lanes and the loop cells beside the arrange view, and a layout editor (v2.40.0) {#layouts}
 
