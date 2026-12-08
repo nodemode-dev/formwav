@@ -9,7 +9,7 @@ import { durationSplit, lyricWords, notePhonemes, parsePhonemes, type Piece } fr
 
 /** L2: what the editor knows of each note's pronunciation, by its index in the editor. */
 export type Sung = { phonemes: (string[] | null)[]; edited: boolean[]; guessed: boolean[]; pieces: Piece[][] };
-import { midiFile, renderNoteMedia } from "../audio/notes";
+import { midiFile, playsAsMidi, renderNoteMedia, scheduleBounce } from "../audio/notes";
 import { setText } from "../vendor/nodemode/dom-stable";
 import { fpsOf } from "./midi-input";
 
@@ -694,7 +694,7 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
   const commit = async (label = "Edited notes", extra: readonly Command[] = []) => {
     if (!target) return false;
     const seq = ++commitSeq;
-    setText(state, "Rendering…");
+    if (targets.some((tg) => !playsAsMidi(engine.get("document").tracks.find((x) => x.id === tg.trackId)?.instrument))) setText(state, "Rendering…");
     // a snapshot first: the document can change while the renders run
     const edited = notes.map((n) => ({ ...n }));
     const owners = [...owner];
@@ -707,6 +707,12 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
         const doc = engine.get("document");
         const clip = doc.tracks.find((x) => x.id === tg.trackId)?.clips.find((c) => c.id === tg.clipId);
         if (!clip || JSON.stringify(clip.notes) === JSON.stringify(mine)) continue;
+        // v2.41.0: a track the core plays as MIDI takes the notes at once, its bounce following
+        const track = doc.tracks.find((x) => x.id === tg.trackId);
+        if (playsAsMidi(track?.instrument)) {
+          commands.push({ type: "set-clip-notes", trackId: tg.trackId, clipId: tg.clipId, notes: mine });
+          continue;
+        }
         const media = await renderNoteMedia(engine, tg.trackId, tg.clipId, mine);
         commands.push({ type: "set-clip-notes", trackId: tg.trackId, clipId: tg.clipId, notes: mine, media });
       }
@@ -716,6 +722,7 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
       }
       commands.push(...extra);
       if (commands.length) engine.dispatch(commands.length === 1 && label === "Edited notes" ? commands[0] : { type: "batch", commands, label });
+      if (commands.some((c) => c.type === "set-clip-notes" && !c.media)) scheduleBounce(engine);
       else {
         load();
         draw();

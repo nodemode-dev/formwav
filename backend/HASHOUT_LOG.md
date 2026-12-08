@@ -66,6 +66,7 @@ backend/
 
 ## Table of contents
 
+- [Note sources on the native output (v2.41.0)](#native-notes)
 - [Plug-in folders added in Settings (v2.40.0)](#plugin-folders)
 - [VST3, AU and LV2 inserts live, and plug-in instruments played from a keyboard (v2.39.0)](#live-plugins)
 - [SoundFont envelopes, filters, velocity modulators and stereo pairs; more SFZ opcodes (v2.39.0)](#soundfont-more)
@@ -150,6 +151,15 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## routers/native_audio.py, tests/e2e/test_interface.py · Note sources on the native output (v2.41.0) {#native-notes}
+
+- refers-to: routers/native_audio.py :: the websocket loop's `note-source` and `note-source-off` messages
+- kind: feature
+- logged: v2.41.0 · 2026-12-08 · issue #44 item 3
+- The native output takes the same note-source messages as the browser worklet: `note-source` carries the clip id, the frames, the instrument's kind and values, and the notes flat (on, off, pitch, velocity), parsed into tuples for `NativeOutput.note_source`; `note-source-off` drops one.
+- test_interface.py :: the drum and subtractive test waits for "Changed the instrument on Beat" after the kick decay knob, since a knob on a MIDI note track no longer adds an "Edited notes" step (frontend log, #notes-midi).
+- Checked: the wheel rebuilt and installed in the venv, `NativeOutput.note_source` present; the engine tests (706) and the interface tests (40) pass. Not checked at run time: no audio device in this environment.
 
 ## services/plugins.py, routers/media.py, main.py · Plug-in folders added in Settings (v2.40.0) {#plugin-folders}
 

@@ -51,6 +51,9 @@ interface CoreExports {
   fw_live_bend(player: number, semitones: number): void;
   fw_live_modulation(player: number, depth: number): void;
   fw_live_instrument(player: number, kind: number, values: number, count: number): void;
+  fw_note_source(player: number, id: number, frames: number, kind: number, values: number, count: number): number;
+  fw_note_add(player: number, id: number, on: number, off: number, pitch: number, velocity: number): void;
+  fw_note_source_remove(player: number, id: number): void;
   fw_live_sampler_source(player: number, source: number, values: number, count: number): number;
   fw_live_sampler(player: number, attack: number, release: number): void;
   fw_live_sounding(player: number): number;
@@ -123,6 +126,11 @@ export type WorkletMessage =
   | { type: "live-modulation"; depth: number }
   | { type: "live-instrument"; kind: number; values: number[] }
   | { type: "live-sampler"; zones: { source: number; values: number[] }[]; attack: number; release: number }
+  /** v2.41.0: a note clip played as MIDI: source `id` holds its notes ([on, off, pitch, velocity] in source frames),
+   *  played by kind 0 (the built-in synth, values wave, attack, decay, sustain, release, gain, cutoff, resonance) or
+   *  a built-in instrument (1 to 4, its values in the core's order) */
+  | { type: "note-source"; id: number; frames: number; kind: number; values: number[]; notes: number[] }
+  | { type: "note-source-off"; id: number }
   | { type: "loop"; start: number; end: number };
 
 export type WorkletReply =
@@ -371,6 +379,19 @@ class PlayerProcessor extends AudioWorkletProcessor {
         break;
       case "live-modulation":
         core.fw_live_modulation(this.player, msg.depth);
+        break;
+      case "note-source": {
+        // v2.41.0: a note clip as MIDI, its instrument then its notes
+        const bytes = Math.max(4, msg.values.length * 4);
+        const at = core.fw_alloc(bytes);
+        new Float32Array(core.memory.buffer, at, msg.values.length).set(msg.values);
+        const made = core.fw_note_source(this.player, msg.id, msg.frames, msg.kind, at, msg.values.length);
+        core.fw_free(at, bytes);
+        if (made) for (let i = 0; i + 3 < msg.notes.length; i += 4) core.fw_note_add(this.player, msg.id, msg.notes[i], msg.notes[i + 1], msg.notes[i + 2], msg.notes[i + 3]);
+        break;
+      }
+      case "note-source-off":
+        core.fw_note_source_remove(this.player, msg.id);
         break;
       case "live-instrument": {
         // S14: the live instrument as a note track's subtractive or drum synth

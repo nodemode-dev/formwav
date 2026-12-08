@@ -6,6 +6,8 @@ import type { WorkletBus, WorkletClip, WorkletMessage, WorkletReply } from "./pl
 import workletUrl from "./player-worklet.ts?worker&url";
 import { NativeNode, nativeChoice } from "./native-node";
 import { LAYOUT_IDS, placeRecord } from "./surround";
+import { applyMidiFx, playsAsMidi } from "./notes";
+import { applySustain } from "../engine/midi";
 
 const CORE_URL = "/core/formwav_dsp.wasm";
 
@@ -403,9 +405,11 @@ export function planClips(doc: SessionDoc, sources: Map<string, number>): ClipPl
       // A pitched clip plays its derived render (non-destructive pitch; same length as the original).
       const playId = clip.pitchMediaId && doc.media[clip.pitchMediaId] ? clip.pitchMediaId : clip.mediaId;
       const media = doc.media[playId];
-      const source = sources.get(playId);
-      if (!media || source === undefined) continue;
-      if (media.sampleRate !== doc.sampleRate) {
+      // v2.41.0: a note clip played as MIDI reads its own note source (its notes and its track's instrument in the core)
+      const noteSource = sources.get(`note:${clip.id}`);
+      const source = noteSource ?? sources.get(playId);
+      if (source === undefined || (noteSource === undefined && !media)) continue;
+      if (noteSource === undefined && media && media.sampleRate !== doc.sampleRate) {
         skipped++;
         continue;
       }
@@ -936,7 +940,46 @@ export class Player {
       .catch(() => undefined);
   }
 
+  // v2.41.0: note clips played as MIDI: each one's notes (after its sustain and its track's MIDI effects) and its
+  // track's instrument given to the core as a note source of its own, sent again only when they change
+  private noteSources = new Map<string, { id: number; sig: string }>();
+  private syncNoteSources(node: AudioWorkletNode, doc: SessionDoc): void {
+    const keep = new Set<string>();
+    const bpm = doc.tempo?.bpm ?? 120;
+    const own = cleanSynth(doc.synth ?? DEFAULT_SYNTH);
+    const synth = [["sine", "triangle", "saw", "square"].indexOf(own.wave), own.attack, own.decay, own.sustain, own.release, 0.25, own.cutoff, own.resonance];
+    for (const t of doc.tracks) {
+      if (!playsAsMidi(t.instrument)) continue;
+      for (const c of t.clips) {
+        if (!c.notes) continue;
+        const rate = doc.media[c.mediaId]?.sampleRate ?? doc.sampleRate;
+        if (rate !== doc.sampleRate) continue;
+        const heard = applyMidiFx(applySustain(c.notes, c.controllers), t.midiFx, rate, bpm);
+        const frames = Math.max(1, c.sourceIn + c.length);
+        const inst = t.instrument;
+        const kind = inst && isInstrumentKind(inst.kind) ? INSTRUMENT_CODES[inst.kind] : 0;
+        const values = inst && isInstrumentKind(inst.kind) ? instrumentValues(inst.kind, (inst as { values?: Record<string, number> }).values) : synth;
+        const notes = heard.flatMap((n) => [n.at, n.at + n.length, n.pitch, n.velocity]);
+        const sig = JSON.stringify([frames, kind, values, notes]);
+        keep.add(c.id);
+        const had = this.noteSources.get(c.id);
+        const id = had?.id ?? this.nextId();
+        this.sources.set(`note:${c.id}`, id);
+        if (had?.sig === sig) continue;
+        this.noteSources.set(c.id, { id, sig });
+        send(node, { type: "note-source", id, frames, kind, values, notes });
+      }
+    }
+    for (const [clipId, ns] of this.noteSources) {
+      if (keep.has(clipId)) continue;
+      send(node, { type: "note-source-off", id: ns.id });
+      this.noteSources.delete(clipId);
+      this.sources.delete(`note:${clipId}`);
+    }
+  }
+
   private sendPlan(node: AudioWorkletNode, doc: SessionDoc): void {
+    this.syncNoteSources(node, doc);
     this.lastPlan = planClips(doc, this.sources);
     const loop = doc.loop?.enabled && doc.loop.end > doc.loop.start ? doc.loop : null;
     const processors = [...this.lastPlan.processors];
@@ -1085,6 +1128,7 @@ export class Player {
     this.ctx = null;
     this.node = null;
     this.sources.clear();
+    this.noteSources.clear();
     this.pending.clear();
   }
 
@@ -1107,6 +1151,7 @@ export class Player {
       this.ctx = null;
       this.node = null;
       this.sources.clear();
+      this.noteSources.clear();
       this.pending.clear();
     }
     // AU-22: the output device and its rate as chosen on this machine (the session's rate unless one is chosen)

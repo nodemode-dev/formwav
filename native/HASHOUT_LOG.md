@@ -50,6 +50,7 @@ native/
 
 ## Table of contents
 
+- [Note sources: a note clip played by a live instrument inside the mix (v2.41.0)](#note-sources)
 - [Plug-in editors on macOS and Windows, VST3 editors, and LV2 editors with their state (v2.39.0)](#editors-all)
 - [Plug-ins live in helper processes: VST3, AU and LV2 inserts, and plug-in instruments from a keyboard (v2.39.0)](#live-helper)
 - [The sampler played live, with each zone's envelope, low-pass, layers and chokes (v2.39.0)](#sampler-live)
@@ -82,6 +83,17 @@ native/
 - [Plug-in host and helper fixes (v2.26.2)](#host-fixes-2-26-2)
 
 ---
+
+## formwav-dsp/src/render.rs, wasm.rs, native.rs, python.rs · Note sources: a note clip played by a live instrument inside the mix (v2.41.0) {#note-sources}
+
+- refers-to: render.rs :: `NoteInstrument`, `NoteSource`, `NoteSource::advance`, `NOTE_WINDOW`, `NOTE_AHEAD`, `Player::set_note_source`, `add_note`, `remove_note_source`, `fill_notes`; wasm.rs :: `fw_note_source`, `fw_note_add`, `fw_note_source_remove`; native.rs :: `note_source`, `note_source_off`; python.rs :: `NativeOutput.note_source`, `note_source_off`
+- kind: feature
+- logged: v2.41.0 · 2026-12-08 · issue #44 item 3
+- A note source is a windowed mono source (NOTE_WINDOW 65536 frames) that the player fills each block, 8192 frames ahead of the read (`fill_notes(from, span + lm)` in `render` and `render_surround`), so the mix reads it as any windowed source and every insert, bus and meter applies.
+- `NoteInstrument::from_code`: kind 0 is the synth patch (wave, attack, decay, sustain, release, level, cutoff, resonance), kinds 1 to 4 the built-in instruments with their values. A `Live` instrument renders sample-accurately between note events from the sorted notes.
+- A fresh start (a seek, a loop wrap past the window, the first fill) remakes the instrument and starts the notes already sounding at that frame; `run_from` keeps the window's valid range from reaching back before it (`lo = max(rendered_to - window, run_from)`), which was the fix for stale audio after a jump.
+- A clip shorter than the window gets a whole buffer with a SourceWindow entry. `NoteSource` has a manual Debug impl since `Live` has none and the Player derives Debug.
+- Checked: `cargo test --release` passes in every suite; `cargo build --features native` builds; the wasm built into the frontend and heard in Chromium (frontend log, #notes-midi). Not checked: the native output at run time.
 
 ## Plug-in editors on macOS and Windows, VST3 editors, and LV2 editors with their state (v2.39.0) {#editors-all}
 

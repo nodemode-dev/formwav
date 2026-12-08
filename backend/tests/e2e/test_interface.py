@@ -1588,7 +1588,7 @@ def test_a_note_track_plays_the_drum_and_subtractive_synths_and_a_tracks_effects
     page.fill('[data-inst-params="drums"] [data-inst-param="kickDecay"]', "0.9")
     page.press('[data-inst-params="drums"] [data-inst-param="kickDecay"]', "Tab")
     _agent_tab(page, "history")
-    _step(page, "Edited notes on Beat")
+    _step(page, "Changed the instrument on Beat")
     page.click('.fw-side-tab[data-side="repair"]')  # the right column shows one tab at a time: back to the Inspector
     page.select_option("[data-instrument]", "subtractive")
     page.wait_for_function("document.querySelector('.fw-notice').textContent === 'Instrument set: 1 note clip re-rendered'")

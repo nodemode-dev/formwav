@@ -22,6 +22,138 @@ pub struct PlayClip {
     pub pan_env: u32,
 }
 
+/// v2.41.0: what plays a note clip's notes in the core: the built-in synth's patch, or one of the built-in instruments
+/// with its values in the core's order (a sampler, a plug-in or an external device is still rendered to media).
+#[derive(Debug, Clone)]
+pub enum NoteInstrument {
+    Synth(crate::synth::Patch),
+    Other(crate::instruments::Kind, Vec<f32>),
+}
+
+impl NoteInstrument {
+    /// Kind 0 the built-in synth, `values` wave (0 sine, 1 triangle, 2 saw, 3 square), attack, decay, sustain, release,
+    /// gain, cutoff, resonance; kinds 1 to 4 the built-in instruments with their values in the core's order.
+    pub fn from_code(kind: u32, values: &[f32]) -> Option<NoteInstrument> {
+        if kind == 0 {
+            let at = |i: usize, d: f32| values.get(i).copied().filter(|x| x.is_finite()).unwrap_or(d);
+            let wave = match at(0, 1.0) as u32 {
+                0 => crate::synth::Wave::Sine,
+                2 => crate::synth::Wave::Saw,
+                3 => crate::synth::Wave::Square,
+                _ => crate::synth::Wave::Triangle,
+            };
+            return Some(NoteInstrument::Synth(crate::synth::Patch { wave, attack: at(1, 0.01), decay: at(2, 0.1), sustain: at(3, 0.8), release: at(4, 0.2), gain: at(5, 0.25), cutoff: at(6, 0.0), resonance: at(7, 0.707) }));
+        }
+        crate::instruments::Kind::from_code(kind).map(|k| NoteInstrument::Other(k, values.to_vec()))
+    }
+
+    fn make(&self, rate: u32) -> crate::instruments::Live {
+        match self {
+            NoteInstrument::Synth(patch) => crate::instruments::Live::Synth(crate::synth::Synth::new(*patch, rate)),
+            NoteInstrument::Other(kind, values) => crate::instruments::Live::Other(crate::instruments::Instrument::new(*kind, values, rate)),
+        }
+    }
+}
+
+/// v2.41.0: a note clip as MIDI: its notes (source frames, sorted by their start) played by its instrument as the
+/// clips reading it play, into a windowed source of one channel that the mix reads like any other. A read that does not
+/// carry on from what was played (a seek, a loop's wrap past what the window holds, the first block) starts the
+/// instrument afresh there, the notes already held at that frame begun anew.
+pub struct NoteSource {
+    instrument: NoteInstrument,
+    live: Option<crate::instruments::Live>,
+    notes: Vec<(u64, u64, u8, u8)>,
+    sorted: bool,
+    /// The source frame played up to, the next note to start, and the notes held with the frame each ends at
+    rendered_to: u64,
+    next: usize,
+    held: Vec<(u64, u8)>,
+    /// The frames the window holds, and where the run of frames played without a break began: a read before either
+    /// starts again
+    window: u64,
+    run_from: u64,
+}
+
+impl std::fmt::Debug for NoteSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NoteSource").field("instrument", &self.instrument).field("notes", &self.notes.len()).field("rendered_to", &self.rendered_to).finish()
+    }
+}
+
+/// v2.41.0: how many frames a note source's window holds, and how far past a block's end it is played (the clip
+/// chains' and the buses' read-ahead stays within it).
+pub const NOTE_WINDOW: usize = 1 << 16;
+const NOTE_AHEAD: u64 = 8192;
+
+impl NoteSource {
+    /// The frames from `a` to `b` played, or None when they are already in the window: (where they start, the samples).
+    fn advance(&mut self, a: u64, b: u64, rate: u32) -> Option<(u64, Vec<f32>)> {
+        if !self.sorted {
+            self.notes.sort_by_key(|n| (n.0, n.1));
+            self.sorted = true;
+            self.live = None;
+        }
+        let lo = self.rendered_to.saturating_sub(self.window).max(self.run_from);
+        let fresh = self.live.is_none() || a > self.rendered_to || a < lo;
+        if !fresh && b <= self.rendered_to {
+            return None;
+        }
+        if fresh {
+            let mut live = self.instrument.make(rate);
+            self.next = self.notes.partition_point(|n| n.0 < a);
+            self.held.clear();
+            for &(on, off, pitch, velocity) in &self.notes[..self.next] {
+                if on < a && off > a {
+                    live.note_on(pitch, velocity.max(1));
+                    self.held.push((off, pitch));
+                }
+            }
+            self.live = Some(live);
+            self.rendered_to = a;
+            self.run_from = a;
+        }
+        let start = self.rendered_to;
+        let mut out = vec![0.0f32; (b - start) as usize];
+        let Some(live) = self.live.as_mut() else { return None };
+        let mut t = start;
+        loop {
+            self.held.retain(|&(off, pitch)| {
+                if off <= t {
+                    live.note_on(pitch, 0);
+                    false
+                } else {
+                    true
+                }
+            });
+            while let Some(&(on, off, pitch, velocity)) = self.notes.get(self.next) {
+                if on > t {
+                    break;
+                }
+                if off > t {
+                    live.note_on(pitch, velocity.max(1));
+                    self.held.push((off, pitch));
+                }
+                self.next += 1;
+            }
+            if t >= b {
+                break;
+            }
+            let mut e = b;
+            if let Some(&(on, ..)) = self.notes.get(self.next) {
+                e = e.min(on);
+            }
+            for &(off, _) in &self.held {
+                e = e.min(off);
+            }
+            let e = e.max(t + 1).min(b);
+            live.render(&mut out[(t - start) as usize..(e - start) as usize]);
+            t = e;
+        }
+        self.rendered_to = b;
+        Some((start, out))
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Bus {
     pub id: u32,
@@ -253,6 +385,8 @@ pub struct Player {
     /// P1: the live pitch bend (semitones) and mod wheel (0 to 1), kept across a change of live instrument.
     live_bend: f32,
     live_modulation: f32,
+    /// v2.41.0: note clips played as MIDI, by the source id their clips read
+    note_sources: HashMap<u32, NoteSource>,
     /// PT-42: the bus's format: SURROUND_51, or SURROUND_FOA (first-order ambisonics in the first four slots, AmbiX:
     /// W Y Z X in ACN order with SN3D gains; no LFE low-pass, unplaced clips encoded at the front, folded for
     /// listening through two virtual cardioids facing left and right).
@@ -645,6 +779,7 @@ impl Player {
             // S17: delay compensation everywhere: the master chain's latency reads the whole mix that far ahead, and
             // each bus reads its clips ahead by its own chain's and every chain's after it on the way to the master
             let lm = chain_latency(&self.master_fx);
+            self.fill_notes(from, span + lm as u64);
             let prime = self.prime(from, lm);
             let mut fx = std::mem::take(&mut self.clip_fx);
             self.mix(&mut fx, &mut left[done..done + len], &mut right[done..done + len], from + lm as u64, |c| c.bus == 0, prime);
@@ -787,6 +922,7 @@ impl Player {
             let len = span as usize;
             // S17: read ahead by the master chain's latency, as the stereo render does
             let lm = chain_latency(&self.master_fx);
+            self.fill_notes(from, span + lm as u64);
             let prime = self.prime(from, lm);
             let (at, to) = (from + lm as u64, from + lm as u64 + span);
             let mut fx = std::mem::take(&mut self.clip_fx);
@@ -903,6 +1039,75 @@ impl Player {
     /// Whether the fold mode is on (the 5.1 meters are read only then).
     pub fn is_fold_51(&self) -> bool {
         self.fold_51
+    }
+
+    /// v2.41.0: source `id` as a note clip played by `instrument`, `frames` long at the player's rate, its notes added
+    /// with `add_note`; a source already held under the id (its notes, or a file) is replaced.
+    pub fn set_note_source(&mut self, id: u32, frames: usize, instrument: NoteInstrument) {
+        let rate = self.rate.max(1.0) as u32;
+        let window = NOTE_WINDOW.min(frames.max(1));
+        self.alloc_source_window(id, rate, 1, frames.max(1), if window >= frames { 0 } else { window });
+        // a whole source (a short clip) is held as a window as long as itself, so the ring's range rules still apply
+        if !self.windows.contains_key(&id) {
+            let len = frames.max(1);
+            self.sources.insert(id, AudioBuffer { sample_rate: rate, channels: vec![vec![0.0; len]] });
+            self.windows.insert(id, SourceWindow { total: len, len, lo: 0, hi: 0 });
+        }
+        self.note_sources.insert(id, NoteSource { instrument, live: None, notes: Vec::new(), sorted: true, rendered_to: 0, next: 0, held: Vec::new(), window: window as u64, run_from: 0 });
+    }
+
+    /// v2.41.0: a note of note source `id`, from source frame `on` to `off`.
+    pub fn add_note(&mut self, id: u32, on: u64, off: u64, pitch: u8, velocity: u8) {
+        if let Some(ns) = self.note_sources.get_mut(&id) {
+            if off > on && pitch < 128 {
+                ns.notes.push((on, off, pitch, velocity.min(127)));
+                ns.sorted = false;
+            }
+        }
+    }
+
+    /// v2.41.0: the note source `id` (and its source) dropped.
+    pub fn remove_note_source(&mut self, id: u32) {
+        if self.note_sources.remove(&id).is_some() {
+            self.sources.remove(&id);
+            self.windows.remove(&id);
+        }
+    }
+
+    /// v2.41.0: every note source read by a clip between `from` and `n` frames on (and the read-ahead past them) played
+    /// that far into its window.
+    fn fill_notes(&mut self, from: u64, n: u64) {
+        if self.note_sources.is_empty() {
+            return;
+        }
+        let to = from + n + NOTE_AHEAD;
+        let mut want: Vec<(u32, u64, u64)> = Vec::new();
+        for clip in &self.clips {
+            if !self.note_sources.contains_key(&clip.source) || clip.start >= to || clip.start + clip.length <= from {
+                continue;
+            }
+            let a = from.max(clip.start) - clip.start + clip.source_in;
+            let b = to.min(clip.start + clip.length) - clip.start + clip.source_in;
+            match want.iter_mut().find(|w| w.0 == clip.source) {
+                Some(w) => {
+                    w.1 = w.1.min(a);
+                    w.2 = w.2.max(b);
+                }
+                None => want.push((clip.source, a, b)),
+            }
+        }
+        let rate = self.rate.max(1.0) as u32;
+        for (id, a, b) in want {
+            let total = self.windows.get(&id).map_or(0, |w| w.total) as u64;
+            let b = b.min(total);
+            if b <= a {
+                continue;
+            }
+            let played = self.note_sources.get_mut(&id).and_then(|ns| ns.advance(a, b, rate));
+            if let Some((offset, samples)) = played {
+                self.write_source(id, offset as usize, &samples);
+            }
+        }
     }
 
     /// AU-37: a note on the live instrument (velocity 0 ends it, as MIDI's does); the instrument is made with the
