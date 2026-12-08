@@ -1,0 +1,15 @@
+{
+"Plug-ins are found in the system's plug-in folders, in the folders added here and in those FORMWAV_PLUGIN_PATH names": "Плагины ищутся в системных папках плагинов, в папках, добавленных здесь, и в тех, что указаны в FORMWAV_PLUGIN_PATH",
+"Plug-in folders added here": "Папки плагинов, добавленные здесь",
+"No folders added yet": "Папки пока не добавлены",
+"Full path of a plug-in folder": "Полный путь к папке плагинов",
+"Add folder": "Добавить папку",
+"From FORMWAV_PLUGIN_PATH": "Из FORMWAV_PLUGIN_PATH",
+"Scanning the plug-in folders...": "Сканирование папок плагинов...",
+"That is not a folder on this computer": "Это не папка на этом компьютере",
+"The plug-in folders could not be changed": "Не удалось изменить папки плагинов",
+"Type the full path of a folder first": "Сначала введите полный путь к папке",
+"That folder is already in the list": "Эта папка уже есть в списке",
+"Added the folder and scanned again": "Папка добавлена, сканирование повторено",
+"Removed the folder and scanned again": "Папка удалена, сканирование повторено"
+}

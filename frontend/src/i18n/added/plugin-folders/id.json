@@ -1,0 +1,15 @@
+{
+"Plug-ins are found in the system's plug-in folders, in the folders added here and in those FORMWAV_PLUGIN_PATH names": "Plug-in dicari di folder plug-in sistem, di folder yang ditambahkan di sini, dan di folder yang disebut FORMWAV_PLUGIN_PATH",
+"Plug-in folders added here": "Folder plug-in yang ditambahkan di sini",
+"No folders added yet": "Belum ada folder yang ditambahkan",
+"Full path of a plug-in folder": "Jalur lengkap folder plug-in",
+"Add folder": "Tambah folder",
+"From FORMWAV_PLUGIN_PATH": "Dari FORMWAV_PLUGIN_PATH",
+"Scanning the plug-in folders...": "Memindai folder plug-in...",
+"That is not a folder on this computer": "Itu bukan folder di komputer ini",
+"The plug-in folders could not be changed": "Folder plug-in tidak dapat diubah",
+"Type the full path of a folder first": "Ketik jalur lengkap folder terlebih dahulu",
+"That folder is already in the list": "Folder itu sudah ada di daftar",
+"Added the folder and scanned again": "Folder ditambahkan dan dipindai ulang",
+"Removed the folder and scanned again": "Folder dihapus dan dipindai ulang"
+}

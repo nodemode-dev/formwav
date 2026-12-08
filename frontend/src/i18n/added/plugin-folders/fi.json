@@ -1,0 +1,15 @@
+{
+"Plug-ins are found in the system's plug-in folders, in the folders added here and in those FORMWAV_PLUGIN_PATH names": "Liitännäisiä haetaan järjestelmän liitännäiskansioista, tähän lisätyistä kansioista ja FORMWAV_PLUGIN_PATH-muuttujan nimeämistä kansioista",
+"Plug-in folders added here": "Tähän lisätyt liitännäiskansiot",
+"No folders added yet": "Kansioita ei ole vielä lisätty",
+"Full path of a plug-in folder": "Liitännäiskansion koko polku",
+"Add folder": "Lisää kansio",
+"From FORMWAV_PLUGIN_PATH": "FORMWAV_PLUGIN_PATH-muuttujasta",
+"Scanning the plug-in folders...": "Liitännäiskansioita tutkitaan...",
+"That is not a folder on this computer": "Se ei ole kansio tällä tietokoneella",
+"The plug-in folders could not be changed": "Liitännäiskansioita ei voitu muuttaa",
+"Type the full path of a folder first": "Kirjoita ensin kansion koko polku",
+"That folder is already in the list": "Kansio on jo luettelossa",
+"Added the folder and scanned again": "Kansio lisättiin ja tutkittiin uudelleen",
+"Removed the folder and scanned again": "Kansio poistettiin ja tutkittiin uudelleen"
+}

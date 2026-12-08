@@ -1,0 +1,15 @@
+{
+"Plug-ins are found in the system's plug-in folders, in the folders added here and in those FORMWAV_PLUGIN_PATH names": "I plug-in vengono cercati nelle cartelle dei plug-in del sistema, nelle cartelle aggiunte qui e in quelle indicate da FORMWAV_PLUGIN_PATH",
+"Plug-in folders added here": "Cartelle di plug-in aggiunte qui",
+"No folders added yet": "Nessuna cartella aggiunta",
+"Full path of a plug-in folder": "Percorso completo di una cartella di plug-in",
+"Add folder": "Aggiungi cartella",
+"From FORMWAV_PLUGIN_PATH": "Da FORMWAV_PLUGIN_PATH",
+"Scanning the plug-in folders...": "Analisi delle cartelle dei plug-in...",
+"That is not a folder on this computer": "Non è una cartella di questo computer",
+"The plug-in folders could not be changed": "Impossibile modificare le cartelle dei plug-in",
+"Type the full path of a folder first": "Prima scrivi il percorso completo di una cartella",
+"That folder is already in the list": "Questa cartella è già nell'elenco",
+"Added the folder and scanned again": "Cartella aggiunta e nuova analisi eseguita",
+"Removed the folder and scanned again": "Cartella rimossa e nuova analisi eseguita"
+}

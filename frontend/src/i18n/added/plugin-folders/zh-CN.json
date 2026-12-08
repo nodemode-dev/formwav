@@ -1,0 +1,15 @@
+{
+"Plug-ins are found in the system's plug-in folders, in the folders added here and in those FORMWAV_PLUGIN_PATH names": "插件会在系统插件文件夹、此处添加的文件夹以及 FORMWAV_PLUGIN_PATH 指定的文件夹中查找",
+"Plug-in folders added here": "此处添加的插件文件夹",
+"No folders added yet": "尚未添加文件夹",
+"Full path of a plug-in folder": "插件文件夹的完整路径",
+"Add folder": "添加文件夹",
+"From FORMWAV_PLUGIN_PATH": "来自 FORMWAV_PLUGIN_PATH",
+"Scanning the plug-in folders...": "正在扫描插件文件夹...",
+"That is not a folder on this computer": "这不是这台电脑上的文件夹",
+"The plug-in folders could not be changed": "无法更改插件文件夹",
+"Type the full path of a folder first": "请先输入文件夹的完整路径",
+"That folder is already in the list": "该文件夹已在列表中",
+"Added the folder and scanned again": "已添加文件夹并重新扫描",
+"Removed the folder and scanned again": "已移除文件夹并重新扫描"
+}

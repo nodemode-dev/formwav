@@ -9,6 +9,7 @@ const MIN_TIMELINE = 360;
 const STEP = 16;
 
 import { applyDockFloating, dockFloating, type FloatState } from "./dock";
+import { applyLayoutView, layoutView, type LayoutView } from "./layouts";
 
 interface Layout {
   media: number;
@@ -17,6 +18,8 @@ interface Layout {
   showInspector: boolean;
   /** AU-09: the panels a saved layout floats, and where. */
   floating?: FloatState[];
+  /** The layouts' view (layouts.ts) a saved layout carries: where each panel goes and how the lanes look. */
+  view?: LayoutView;
 }
 type Side = "media" | "inspector";
 
@@ -105,7 +108,8 @@ export function mountWorkspaceLayout(host: HTMLElement): void {
   });
   ws.addEventListener("pointermove", (e) => {
     if (!drag) return;
-    const delta = e.clientX - drag.x0;
+    // a layout with the sides swapped (layouts.ts) has the browser at the right, so its divider grows it leftward
+    const delta = (e.clientX - drag.x0) * (ws.dataset.sides === "swapped" ? -1 : 1);
     layout = { ...layout, [drag.side]: drag.w0 + (drag.side === "media" ? delta : -delta) };
     apply();
   });
@@ -121,7 +125,7 @@ export function mountWorkspaceLayout(host: HTMLElement): void {
     const side = (e.target as HTMLElement).closest<HTMLElement>(".fw-pane-divider")?.dataset.side as Side | undefined;
     if (!side || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
     e.preventDefault();
-    const grow = (e.key === "ArrowRight") === (side === "media");
+    const grow = (e.key === "ArrowRight") === (side === "media") !== (ws.dataset.sides === "swapped");
     layout = { ...layout, [side]: layout[side] + (grow ? STEP : -STEP) };
     apply();
     save();
@@ -156,7 +160,7 @@ export function mountWorkspaceLayout(host: HTMLElement): void {
     const saved = readSaved();
     if (!active || !saved[active]) return;
     try {
-      localStorage.setItem(SAVED, JSON.stringify({ ...saved, [active]: { ...layout, floating: dockFloating() } }));
+      localStorage.setItem(SAVED, JSON.stringify({ ...saved, [active]: { ...layout, floating: dockFloating(), view: layoutView() } }));
     } catch {
       /* storage refused */
     }
@@ -188,7 +192,7 @@ export function mountWorkspaceLayout(host: HTMLElement): void {
       const label = window.prompt("Name this layout")?.trim();
       if (label) {
         try {
-          localStorage.setItem(SAVED, JSON.stringify({ ...readSaved(), [label]: { ...layout, floating: dockFloating() } }));
+          localStorage.setItem(SAVED, JSON.stringify({ ...readSaved(), [label]: { ...layout, floating: dockFloating(), view: layoutView() } }));
           active = label;
           keep(ACTIVE, label);
         } catch {
@@ -204,11 +208,12 @@ export function mountWorkspaceLayout(host: HTMLElement): void {
       if (chosen) {
         active = name;
         keep(ACTIVE, name);
-        const { floating, ...panes } = chosen;
+        const { floating, view, ...panes } = chosen;
         layout = { ...DEFAULTS, ...panes };
         apply();
         save();
         applyDockFloating(floating ?? []);
+        if (view) applyLayoutView(view);
       }
     }
     fill();
@@ -217,6 +222,11 @@ export function mountWorkspaceLayout(host: HTMLElement): void {
     fill();
     tray.append(menu);
   }
+  // the layout editor (layouts.ts) saves, renames and deletes in the same store, and may make one active
+  host.addEventListener("fw-layouts-changed", () => {
+    active = stored(ACTIVE);
+    fill();
+  });
 
   window.addEventListener("resize", apply);
   if (agent) new MutationObserver(apply).observe(agent, { attributes: true, attributeFilter: ["hidden"] });

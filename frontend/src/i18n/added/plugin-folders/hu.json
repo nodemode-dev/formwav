@@ -1,0 +1,15 @@
+{
+"Plug-ins are found in the system's plug-in folders, in the folders added here and in those FORMWAV_PLUGIN_PATH names": "A bővítmények keresése a rendszer bővítménymappáiban, az itt hozzáadott mappákban és a FORMWAV_PLUGIN_PATH által megadott mappákban történik",
+"Plug-in folders added here": "Az itt hozzáadott bővítménymappák",
+"No folders added yet": "Még nincs hozzáadott mappa",
+"Full path of a plug-in folder": "Egy bővítménymappa teljes elérési útja",
+"Add folder": "Mappa hozzáadása",
+"From FORMWAV_PLUGIN_PATH": "A FORMWAV_PLUGIN_PATH alapján",
+"Scanning the plug-in folders...": "A bővítménymappák átvizsgálása...",
+"That is not a folder on this computer": "Ez nem mappa ezen a számítógépen",
+"The plug-in folders could not be changed": "A bővítménymappákat nem sikerült módosítani",
+"Type the full path of a folder first": "Előbb írja be egy mappa teljes elérési útját",
+"That folder is already in the list": "Ez a mappa már szerepel a listában",
+"Added the folder and scanned again": "A mappa hozzáadva, az átvizsgálás megismételve",
+"Removed the folder and scanned again": "A mappa eltávolítva, az átvizsgálás megismételve"
+}

@@ -1,0 +1,15 @@
+{
+"Plug-ins are found in the system's plug-in folders, in the folders added here and in those FORMWAV_PLUGIN_PATH names": "Plug-ins findes i systemets plug-in-mapper, i de mapper, der er tilføjet her, og i dem, FORMWAV_PLUGIN_PATH angiver",
+"Plug-in folders added here": "Plug-in-mapper tilføjet her",
+"No folders added yet": "Ingen mapper tilføjet endnu",
+"Full path of a plug-in folder": "Fuld sti til en plug-in-mappe",
+"Add folder": "Tilføj mappe",
+"From FORMWAV_PLUGIN_PATH": "Fra FORMWAV_PLUGIN_PATH",
+"Scanning the plug-in folders...": "Gennemsøger plug-in-mapperne...",
+"That is not a folder on this computer": "Det er ikke en mappe på denne computer",
+"The plug-in folders could not be changed": "Plug-in-mapperne kunne ikke ændres",
+"Type the full path of a folder first": "Skriv først den fulde sti til en mappe",
+"That folder is already in the list": "Mappen er allerede på listen",
+"Added the folder and scanned again": "Mappen blev tilføjet og gennemsøgt igen",
+"Removed the folder and scanned again": "Mappen blev fjernet og gennemsøgt igen"
+}

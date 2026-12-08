@@ -9,7 +9,18 @@ import type { Engine } from "../engine";
 import type { LauncherState } from "../engine/document";
 import { setText } from "../vendor/nodemode/dom-stable";
 
-const QUANTIZE: [LauncherState["quantize"], string][] = [["none", "Now"], ["beat", "Next beat"], ["bar", "Next bar"], ["2bars", "Next 2 bars"], ["4bars", "Next 4 bars"]];
+/** Where a launch or stop lands now, by the session's quantize choice: the sample and the words for the notice line. */
+export function launchLanding(engine: Engine): { at: number; label: string } {
+  const doc = engine.get("document");
+  const beat = (doc.sampleRate * 60) / (doc.tempo?.bpm ?? 120);
+  const bar = beat * (doc.tempo?.beatsPerBar ?? 4);
+  const grid = { none: 0, beat, bar, "2bars": 2 * bar, "4bars": 4 * bar }[doc.launcher?.quantize ?? "bar"];
+  const pos = engine.get("transport").positionSamples;
+  const at = grid ? Math.ceil(pos / grid - 1e-9) * grid : pos;
+  return { at: Math.round(at), label: grid ? `bar ${(Math.round(at) / bar + 1).toFixed(2).replace(/\.00$/, "")}` : "now" };
+}
+
+export const QUANTIZE: [LauncherState["quantize"], string][] =[["none", "Now"], ["beat", "Next beat"], ["bar", "Next bar"], ["2bars", "Next 2 bars"], ["4bars", "Next 4 bars"]];
 
 export function mountLauncher(host: HTMLElement, engine: Engine, notice: HTMLElement | null, player?: { play(open?: boolean): Promise<void> }): void {
   const section = document.createElement("section");
@@ -93,14 +104,7 @@ export function mountLauncher(host: HTMLElement, engine: Engine, notice: HTMLEle
     }
   };
 
-  const landing = () => {
-    const doc = engine.get("document");
-    const beat = (doc.sampleRate * 60) / (doc.tempo?.bpm ?? 120);
-    const grid = { none: 0, beat, bar: beat * (doc.tempo?.beatsPerBar ?? 4), "2bars": 2 * beat * (doc.tempo?.beatsPerBar ?? 4), "4bars": 4 * beat * (doc.tempo?.beatsPerBar ?? 4) }[state().quantize];
-    const pos = engine.get("transport").positionSamples;
-    const at = grid ? Math.ceil(pos / grid - 1e-9) * grid : pos;
-    return { at: Math.round(at), label: grid ? `bar ${(Math.round(at) / (beat * (doc.tempo?.beatsPerBar ?? 4)) + 1).toFixed(2).replace(/\.00$/, "")}` : "now" };
-  };
+  const landing = () => launchLanding(engine);
   const loops = () => Math.min(64, Math.max(1, Math.round(Number(section.querySelector<HTMLInputElement>("[data-launch-loops]")?.value) || 1)));
   const slotMedia = (trackId: string, scene: number) => state().slots[trackId]?.[scene] ?? "";
   const go = () => {

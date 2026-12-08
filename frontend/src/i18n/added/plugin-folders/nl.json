@@ -1,0 +1,15 @@
+{
+"Plug-ins are found in the system's plug-in folders, in the folders added here and in those FORMWAV_PLUGIN_PATH names": "Plug-ins worden gezocht in de plug-inmappen van het systeem, in de hier toegevoegde mappen en in de mappen die FORMWAV_PLUGIN_PATH noemt",
+"Plug-in folders added here": "Hier toegevoegde plug-inmappen",
+"No folders added yet": "Nog geen mappen toegevoegd",
+"Full path of a plug-in folder": "Volledig pad van een plug-inmap",
+"Add folder": "Map toevoegen",
+"From FORMWAV_PLUGIN_PATH": "Uit FORMWAV_PLUGIN_PATH",
+"Scanning the plug-in folders...": "De plug-inmappen worden doorzocht...",
+"That is not a folder on this computer": "Dat is geen map op deze computer",
+"The plug-in folders could not be changed": "De plug-inmappen konden niet worden gewijzigd",
+"Type the full path of a folder first": "Typ eerst het volledige pad van een map",
+"That folder is already in the list": "Die map staat al in de lijst",
+"Added the folder and scanned again": "Map toegevoegd en opnieuw doorzocht",
+"Removed the folder and scanned again": "Map verwijderd en opnieuw doorzocht"
+}

@@ -17,7 +17,7 @@ import { fpsOf } from "./midi-input";
  * The note editor (PT-17): the selected note clip's notes on a canvas, a keyboard column at the left, a pitch-by-time
  * grid with beat lines, the notes (opacity by velocity, the selected in the accent), and a velocity lane beneath.
  * Click empty grid to add a note, drag across it to select the notes in a band (Shift adds to the selection); drag a
- * note to move it, its right edge to resize it; drag a velocity bar; Delete removes the selection, Cmd or Ctrl A
+ * note to move it, either edge to resize it from its start or its end; drag a velocity bar; Delete removes the selection, Cmd or Ctrl A
  * selects every note, the arrow keys move it (a semitone up or down, an octave with Shift; a grid step either way).
  * A drag only redraws; letting go commits the gesture through the core's rendering (set-clip-notes), so each gesture
  * is one re-render and one undo step, and a run of arrow keys commits once they stop. S7: the grid, its lines and new
@@ -48,7 +48,7 @@ const TOOLS: [PianoTool, string, string][] = [
   ["split", "Split", '<path d="M12 3v18 M5 8h4v8H5z M15 8h4v8h-4z" fill="none" stroke="currentColor" stroke-width="1.8"/>'],
 ];
 const TOOL_TITLE: Record<PianoTool, string> = {
-  select: "Select: click empty grid to add a note, drag across to select, drag a note to move it or its right edge to resize it",
+  select: "Select: click empty grid to add a note, drag across to select, drag a note to move it or either edge to resize it",
   draw: "Draw: press to add a note and drag right to set its length; pressing a note moves it as Select does",
   erase: "Erase: press a note, or drag across notes, to remove them",
   split: "Split: press a note to cut it in two at the nearest grid line",
@@ -71,6 +71,7 @@ const TOOLS_HEAD =
   `<span class="fw-piano-toolset" role="group" aria-label="Note tool">${TOOLS.map(([id, label, path]) => `<button type="button" class="fw-ibtn fw-piano-tool" data-piano-tool="${id}" aria-pressed="${id === "select"}" aria-label="${label}" title="${TOOL_TITLE[id]}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">${path}</svg></button>`).join("")}</span>` +
   `<button type="button" class="fw-ibtn" data-fold aria-pressed="false" title="Fold: only the rows that hold notes, each named">Fold</button>` +
   `<button type="button" class="fw-ibtn" data-ghosts aria-pressed="false" title="Ghosts: the track's other note clips, outlined where they sit, for reference">Ghosts</button>` +
+  `<button type="button" class="fw-ibtn" data-note-names aria-pressed="false" title="Note names: every key named, sharps included, and each note's name written on it">Note names</button>` +
   `<select data-transform aria-label="Change the notes" title="Change the selected notes (every note when none is selected); Fit to scale uses the scale chosen here"><option value="">Change notes…</option>${TRANSFORMS.map(([id, label]) => `<option value="${id}">${label}</option>`).join("")}</select>`;
 
 /** A transform of notes (session frames) as the tools row offers it; `scale` is the scale shown, or null. */
@@ -201,18 +202,22 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
   let tool: PianoTool = "select";
   let fold = false;
   let ghosts = false;
+  let names = false;
+  let hoverPitch = -1;
   let foldRows: number[] | null = null;
   try {
-    const saved = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "null") as { tool?: unknown; fold?: unknown; ghosts?: unknown } | null;
+    const saved = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "null") as { tool?: unknown; fold?: unknown; ghosts?: unknown; names?: unknown } | null;
     if (TOOLS.some(([id]) => id === saved?.tool)) tool = saved?.tool as PianoTool;
     fold = saved?.fold === true;
     ghosts = saved?.ghosts === true;
+    names = saved?.names === true;
   } catch {
     // nothing kept: Select, unfolded, no ghosts
   }
   const toolButtons = [...panel.querySelectorAll<HTMLButtonElement>("[data-piano-tool]")];
   const foldButton = panel.querySelector<HTMLButtonElement>("[data-fold]");
   const ghostButton = panel.querySelector<HTMLButtonElement>("[data-ghosts]");
+  const namesButton = panel.querySelector<HTMLButtonElement>("[data-note-names]");
   const press = (el: HTMLElement | null, on: boolean) => {
     if (el && el.getAttribute("aria-pressed") !== String(on)) el.setAttribute("aria-pressed", String(on));
   };
@@ -220,9 +225,10 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
     for (const b of toolButtons) press(b, b.dataset.pianoTool === tool);
     press(foldButton, fold);
     press(ghostButton, ghosts);
+    press(namesButton, names);
     canvas.dataset.tool = tool;
     try {
-      localStorage.setItem(VIEW_KEY, JSON.stringify({ tool, fold, ghosts }));
+      localStorage.setItem(VIEW_KEY, JSON.stringify({ tool, fold, ghosts, names }));
     } catch {
       // storage refused: the choice lasts until the page reloads
     }
@@ -239,6 +245,11 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
   });
   ghostButton?.addEventListener("click", () => {
     ghosts = !ghosts;
+    syncTools();
+    draw();
+  });
+  namesButton?.addEventListener("click", () => {
+    names = !names;
     syncTools();
     draw();
   });
@@ -429,6 +440,16 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
   const yOf = (pitch: number) => rowOf(pitch) * rowH;
   const xOf = (frame: number) => KEY_W + (frame - origin) * pxPerFrame;
 
+  // the keyboard's colours are mixes of theme tokens, read back as plain colours through a hidden element
+  const probe = document.createElement("span");
+  probe.className = "fw-piano-probe";
+  probe.setAttribute("aria-hidden", "true");
+  panel.append(probe);
+  const tone = (name: string) => {
+    const want = `var(${name})`;
+    if (probe.style.color !== want) probe.style.color = want;
+    return getComputedStyle(probe).color;
+  };
   const draw = () => {
     if (panel.hidden) return;
     sungCache = null;
@@ -444,6 +465,11 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
     ctx.fillStyle = v("--surface-0");
     ctx.fillRect(0, 0, w, h);
     const scale = scaleNow();
+    const gridH = h - VEL_H - LYR_H;
+    const whiteKey = tone("--fw-piano-white");
+    const blackKey = tone("--fw-piano-black");
+    const keyInk = tone("--fw-piano-ink");
+    const mono = v("--font-mono") || "monospace";
     for (let i = 0; i < rows; i++) {
       const pitch = pitchAtRow(i);
       ctx.fillStyle = (scale ? !inScale(pitch, scale.root, scale.scale) : black(pitch)) ? v("--surface-0") : v("--surface-1");
@@ -454,26 +480,87 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
         ctx.fillRect(KEY_W, i * rowH, w - KEY_W, rowH);
         ctx.globalAlpha = 1;
       }
-      ctx.fillStyle = black(pitch) ? v("--bg-tertiary") : v("--surface-2");
-      ctx.fillRect(0, i * rowH, KEY_W - 1, rowH - 0.5);
-      // C rows are named; folded, every row is, as the rows skip pitches
-      if (pitch % 12 === 0 || (foldRows && rowH >= 9)) {
-        ctx.fillStyle = v("--text-muted");
-        ctx.font = `10px ${v("--font-mono") || "monospace"}`;
-        ctx.fillText(noteName(pitch), 4, i * rowH + rowH - 2);
+      // the keyboard: a white key across the strip, a black key over its left part, a seam where two white keys meet
+      ctx.fillStyle = whiteKey;
+      ctx.fillRect(0, i * rowH, KEY_W - 1, rowH);
+      if (black(pitch) && !foldRows) {
+        ctx.fillStyle = blackKey;
+        ctx.fillRect(0, i * rowH + 0.5, Math.round((KEY_W - 1) * 0.62), rowH - 1);
+      } else if (foldRows && black(pitch)) {
+        ctx.fillStyle = blackKey;
+        ctx.fillRect(0, i * rowH, KEY_W - 1, rowH);
+      }
+      if (pitch % 12 === 0 || pitch % 12 === 5 || foldRows) {
+        ctx.fillStyle = v("--line-3");
+        ctx.fillRect(0, i * rowH + rowH - 0.5, KEY_W - 1, 1);
+      }
+      if (pitch === hoverPitch) {
+        ctx.fillStyle = v("--accent-color");
+        ctx.globalAlpha = 0.45;
+        ctx.fillRect(0, i * rowH, KEY_W - 1, rowH);
+        ctx.globalAlpha = 0.1;
+        ctx.fillRect(KEY_W, i * rowH, w - KEY_W, rowH);
+        ctx.globalAlpha = 1;
+      }
+      // named keys: every C, the key under the pointer, and with Note names (or folded) every key that can hold text
+      const named = pitch % 12 === 0 || pitch === hoverPitch || ((names || foldRows) && rowH >= 9);
+      if (named) {
+        ctx.fillStyle = black(pitch) && !foldRows ? whiteKey : keyInk;
+        ctx.font = `${pitch % 12 === 0 || pitch === hoverPitch ? "600 " : ""}${Math.min(10, Math.max(8, rowH - 2))}px ${mono}`;
+        ctx.textBaseline = "middle";
+        ctx.textAlign = "end";
+        ctx.fillText(noteName(pitch), black(pitch) && !foldRows ? Math.round((KEY_W - 1) * 0.62) - 3 : KEY_W - 5, i * rowH + rowH / 2);
+        ctx.textAlign = "start";
       }
     }
+    ctx.fillStyle = v("--line-2");
+    ctx.fillRect(KEY_W - 1, 0, 1, gridH);
     const beat = beatFrames();
     const perBar = Math.max(1, engine.get("document").tempo?.beatsPerBar ?? 4);
+    // the snap grid between the beats, faint, where its lines stand at least 6 px apart
+    const sub = snapFrames();
+    if (sub > 0 && sub < beat && sub * pxPerFrame >= 6) {
+      ctx.fillStyle = v("--line-0");
+      ctx.globalAlpha = 0.5;
+      for (let f = Math.ceil(origin / sub) * sub; xOf(f) < w; f += sub) ctx.fillRect(Math.round(xOf(f)), 0, 1, gridH);
+      ctx.globalAlpha = 1;
+    }
     for (let b = Math.max(0, Math.floor(origin / beat)); xOf(b * beat) < w; b++) {
-      ctx.fillStyle = b % perBar === 0 ? v("--line-2") : v("--line-0");
-      ctx.fillRect(Math.round(xOf(b * beat)), 0, 1, h - VEL_H - LYR_H);
+      const bar = b % perBar === 0;
+      ctx.fillStyle = bar ? v("--line-3") : v("--line-1");
+      ctx.fillRect(Math.round(xOf(b * beat)), 0, 1, gridH);
+      // each bar's number at the top of its line
+      if (bar && xOf(b * beat) >= KEY_W) {
+        ctx.fillStyle = v("--text-muted");
+        ctx.font = `600 10px ${mono}`;
+        ctx.textBaseline = "top";
+        ctx.fillText(String(b / perBar + 1), Math.round(xOf(b * beat)) + 4, 3);
+      }
+    }
+    // past the end of the clips being edited, the grid darkens
+    if (targets.length) {
+      const endX = Math.max(KEY_W, xOf(Math.max(...targets.map((t) => t.start + t.length))));
+      if (endX < w) {
+        ctx.globalAlpha = 0.45;
+        ctx.fillStyle = v("--bg-primary");
+        ctx.fillRect(endX, 0, w - endX, gridH);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = v("--line-3");
+        ctx.fillRect(Math.round(endX), 0, 1, gridH);
+      }
     }
     ctx.fillStyle = v("--surface-1");
     ctx.fillRect(0, h - VEL_H - LYR_H, w, VEL_H + LYR_H);
     ctx.fillStyle = v("--line-1");
     ctx.fillRect(0, h - VEL_H - LYR_H, w, 1);
     ctx.fillRect(0, h - VEL_H, w, 1);
+    // the velocity lane's scale, in the keyboard's column
+    ctx.fillStyle = v("--text-muted");
+    ctx.font = `9px ${mono}`;
+    ctx.textAlign = "end";
+    ctx.textBaseline = "middle";
+    for (const [label, value] of [["127", 127], ["64", 64], ["1", 1]] as const) ctx.fillText(label, KEY_W - 5, h - 4 - ((VEL_H - 8) * value) / 127);
+    ctx.textAlign = "start";
     // L1: the lyric lane, what each note sings at its start whatever the zoom (the higher note of a chord), the
     // default syllable dimmed; the note being edited is left to the field over it
     const laneY = h - VEL_H - LYR_H / 2;
@@ -522,13 +609,39 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
       ctx.beginPath();
       ctx.rect(KEY_W, 0, w - KEY_W, h - VEL_H - LYR_H);
       ctx.clip();
-      ctx.globalAlpha = 0.45 + 0.55 * (n.velocity / 127);
-      ctx.fillStyle = on ? v("--accent-color") : v("--fw-audio");
-      ctx.fillRect(xOf(n.at), yOf(n.pitch) + 1, Math.max(3, n.length * pxPerFrame), Math.max(2, rowH - 2));
+      // a note: a rounded block, its fill as strong as its velocity, an edge in the full colour
+      const nx = xOf(n.at);
+      const ny = yOf(n.pitch) + 1;
+      const nw = Math.max(3, n.length * pxPerFrame);
+      const nh = Math.max(2, rowH - 2);
+      const ink = on ? v("--accent-color") : v("--fw-audio");
+      ctx.beginPath();
+      ctx.roundRect(nx, ny, nw, nh, Math.min(3, nh / 3));
+      ctx.globalAlpha = 0.55 + 0.45 * (n.velocity / 127);
+      ctx.fillStyle = ink;
+      ctx.fill();
       ctx.globalAlpha = 1;
-      // L1: what the note sings, the default syllable dimmed, clipped to the note; only where a row can hold text
+      if (nh >= 5) {
+        ctx.strokeStyle = on ? v("--text-primary") : v("--bg-primary");
+        ctx.globalAlpha = on ? 0.9 : 0.55;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      // L1: what the note sings, the default syllable dimmed, clipped to the note; only where a row can hold text;
+      // with Note names on, the note's own name instead (the lyric lane below still shows what it sings)
       const noteW = n.length * pxPerFrame;
-      if (rowH >= 12 && noteW >= 14 && i !== editing) {
+      if (names && rowH >= 9 && noteW >= 16 && i !== editing) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(nx, ny, noteW - 2, nh);
+        ctx.clip();
+        ctx.fillStyle = v("--text-on-accent");
+        ctx.font = `600 ${Math.min(11, Math.floor(rowH - 2))}px ${mono}`;
+        ctx.textBaseline = "middle";
+        ctx.fillText(noteName(n.pitch), nx + 3, yOf(n.pitch) + rowH / 2);
+        ctx.restore();
+      } else if (rowH >= 12 && noteW >= 14 && i !== editing) {
         ctx.save();
         ctx.beginPath();
         ctx.rect(xOf(n.at), yOf(n.pitch), noteW - 2, rowH);
@@ -551,9 +664,13 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
         ctx.globalAlpha = 1;
       }
       ctx.restore();
-      ctx.fillStyle = on ? v("--accent-color") : v("--fw-audio");
+      // its velocity: a stem from the lane's foot with a head at its height
+      ctx.fillStyle = ink;
       const barH = ((VEL_H - 8) * n.velocity) / 127;
-      ctx.fillRect(xOf(n.at), h - 4 - barH, 3, barH);
+      ctx.fillRect(Math.round(nx), h - 4 - barH, 2, barH);
+      ctx.beginPath();
+      ctx.arc(Math.round(nx) + 1, h - 4 - barH, 3, 0, Math.PI * 2);
+      ctx.fill();
     });
     if (stepping && target) {
       ctx.fillStyle = v("--accent-color");
@@ -618,10 +735,35 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
       const x0 = xOf(n.at);
       const x1 = x0 + Math.max(3, n.length * pxPerFrame);
       const y0 = yOf(n.pitch);
-      if (x >= x0 && x <= x1 && y >= y0 && y <= y0 + rowH) return { index: i, edge: x1 - x <= EDGE_PX };
+      if (x >= x0 && x <= x1 && y >= y0 && y <= y0 + rowH) {
+        const zone = Math.min(EDGE_PX, (x1 - x0) / 3);
+        const edge: "start" | "end" | null = x1 - x <= zone ? "end" : x - x0 <= zone ? "start" : null;
+        return { index: i, edge };
+      }
     }
     return null;
   };
+  // the pointer shows what a press would do: either edge of a note resizes it, from its start or its end
+  canvas.addEventListener("pointermove", (e) => {
+    if (dragging) return;
+    const r = canvas.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    const inGrid = x >= KEY_W && y <= canvas.clientHeight - VEL_H - LYR_H;
+    const f = inGrid && (tool === "select" || tool === "draw") ? hit(x, y) : null;
+    const want = f?.edge ? "ew-resize" : "";
+    if (canvas.style.cursor !== want) canvas.style.cursor = want;
+    const pitch = y <= canvas.clientHeight - VEL_H - LYR_H ? pitchAtY(y) : -1;
+    if (pitch !== hoverPitch) {
+      hoverPitch = pitch;
+      draw();
+    }
+  });
+  canvas.addEventListener("pointerleave", () => {
+    if (hoverPitch < 0) return;
+    hoverPitch = -1;
+    draw();
+  });
 
   // L1: the lyric field sits over the note being edited, out of the panel's flow, so nothing around it moves; the
   // canvas skips that note's text while it is open. A note's index here maps to its clip and its index in that clip.
@@ -856,13 +998,18 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
         selected.add(found.index);
         const start = notes.map((n) => ({ ...n }));
         const resizing = found.edge;
+        const shortest = snapFrames() || Math.round(rate / 100);
         move = (ev) => {
           const dFrames = (ev.clientX - r.left - x) / pxPerFrame;
           const dRows = Math.round((ev.clientY - r.top - y) / rowH);
           for (const i of selected) {
             const n = start[i];
-            notes[i] = resizing
-              ? { ...n, length: Math.max(snapFrames() || Math.round(rate / 100), snap(n.length + dFrames)) }
+            const end = n.at + n.length;
+            const from = Math.min(end - shortest, Math.max(0, snap(n.at + dFrames)));
+            notes[i] = resizing === "end"
+              ? { ...n, length: Math.max(shortest, snap(n.length + dFrames)) }
+              : resizing === "start"
+              ? { ...n, at: from, length: end - from }
               : { ...n, at: Math.max(0, snap(n.at + dFrames)), pitch: foldRows ? pitchAtRow(Math.min(foldRows.length - 1, Math.max(0, rowOf(n.pitch) + dRows))) : Math.min(127, Math.max(0, n.pitch - dRows)) };
           }
           changed = true;

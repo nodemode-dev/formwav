@@ -1,7 +1,7 @@
 """Third-party plugins (CLAP, VST3 and LADSPA) as effects, through formwav-host (native/formwav-host, `fwhost`).
 
 The host runs as its own process for every job, so a plugin that crashes ends that job and never the engine. A scan
-of the system's plugin folders (and FORMWAV_PLUGIN_PATH) lists what is installed; each plugin then appears in the
+of the system's plugin folders (and FORMWAV_PLUGIN_PATH, and the folders added in Settings) lists what is installed; each plugin then appears in the
 effect catalogue's "Plugins" group as `plugin:<format>:<path>`, so the Inspector, ranges in the repair area, the in-app
 agent and the MCP server all reach plugins the way they reach any effect. Only a plugin the scan found can be loaded:
 loading a library runs its code, so a path is never taken from a request. Applying one renders the media through it
@@ -44,6 +44,8 @@ def host_binary() -> str:
 def scan(refresh: bool = False) -> list[dict]:
     """The plugins installed here, cached until a refresh; a plugin that could not be read is listed with its reason."""
     global _scanned
+    if _scanned is None:
+        apply_folders()
     if _scanned is None or refresh:
         # built whole, then kept: a request answered while the LV2 scan still ran saw the CLAP and VST3 plugins alone
         try:
@@ -53,6 +55,95 @@ def scan(refresh: bool = False) -> list[dict]:
             found = []
         _scanned = found + _lv2_scan()
     return _scanned
+
+
+FOLDERS_KEY = "pluginFolders"
+MAX_FOLDERS = 32
+_ENV_NAMES = ("FORMWAV_PLUGIN_PATH", "LV2_PATH")
+# the environment's own value of each name (what was there before the added folders were joined), and what was set
+_env_base: dict[str, str | None] = {name: os.environ.get(name) for name in _ENV_NAMES}
+_env_set: dict[str, str | None] = {}
+
+
+def _lv2_defaults() -> list[str]:
+    """Where lilv looks when LV2_PATH is not set, so naming a folder of one's own keeps the usual places."""
+    home = Path.home()
+    if os.name == "nt":
+        return [str(Path(os.environ.get("APPDATA", home)) / "LV2"), str(Path(os.environ.get("COMMONPROGRAMFILES", "C:/Program Files/Common Files")) / "LV2")]
+    if os.uname().sysname == "Darwin":
+        return [str(home / "Library/Audio/Plug-Ins/LV2"), "/Library/Audio/Plug-Ins/LV2", "/usr/local/lib/lv2", "/usr/lib/lv2"]
+    return [str(home / ".lv2"), "/usr/local/lib/lv2", "/usr/lib/lv2"]
+
+
+def folders() -> list[str]:
+    """The plug-in folders added in Settings, kept in the engine's settings.json."""
+    from . import secrets
+
+    kept = secrets._settings().get(FOLDERS_KEY)
+    return [f for f in kept if isinstance(f, str) and f] if isinstance(kept, list) else []
+
+
+def _refresh_base() -> None:
+    """A value someone else set since the folders were last joined (a launcher, a test) becomes the new base."""
+    for name in _ENV_NAMES:
+        now = os.environ.get(name)
+        if name not in _env_set or now != _env_set[name]:
+            _env_base[name] = now
+
+
+def environment_folders() -> list[str]:
+    """The folders FORMWAV_PLUGIN_PATH names in the environment, apart from the ones added in Settings."""
+    _refresh_base()
+    return [f for f in (_env_base["FORMWAV_PLUGIN_PATH"] or "").split(os.pathsep) if f]
+
+
+def apply_folders() -> None:
+    """The added folders joined to the environment every helper inherits: the scan (fwhost reads FORMWAV_PLUGIN_PATH)
+    and LV2 hosting, which finds a bundle by its URI through LV2_PATH when it is loaded, not only when scanned."""
+    _refresh_base()
+    extra = folders()
+    want: dict[str, str | None] = dict(_env_base)
+    if extra:
+        own = [p for p in (_env_base["FORMWAV_PLUGIN_PATH"] or "").split(os.pathsep) if p]
+        want["FORMWAV_PLUGIN_PATH"] = os.pathsep.join([*own, *extra])
+        lv2 = [p for p in (_env_base["LV2_PATH"] or "").split(os.pathsep) if p] or _lv2_defaults()
+        want["LV2_PATH"] = os.pathsep.join([*lv2, *extra])
+    for name, value in want.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+        _env_set[name] = value
+
+
+def set_folders(paths: object) -> list[str]:
+    """Keep these folders (each a full path to a folder that exists here), drop the rest, and scan again."""
+    from . import secrets
+
+    if not isinstance(paths, list) or len(paths) > MAX_FOLDERS:
+        raise ValueError(f"folders is a list of at most {MAX_FOLDERS} paths")
+    kept: list[str] = []
+    for raw in paths:
+        if not isinstance(raw, str) or not raw.strip():
+            raise ValueError("each folder is a path")
+        path = Path(raw.strip()).expanduser()
+        if not path.is_absolute():
+            raise ValueError(f"{raw} is not a full path")
+        if not path.is_dir():
+            raise ValueError(f"{raw} is not a folder on this computer")
+        if str(path) not in kept:
+            kept.append(str(path))
+    found = secrets._settings()
+    if kept:
+        found[FOLDERS_KEY] = kept
+    else:
+        found.pop(FOLDERS_KEY, None)
+    with secrets._lock:
+        secrets.data_dir().mkdir(parents=True, exist_ok=True)
+        secrets._write(secrets.data_dir() / "settings.json", found)
+    apply_folders()
+    scan(refresh=True)
+    return kept
 
 
 def lv2_binary() -> str:

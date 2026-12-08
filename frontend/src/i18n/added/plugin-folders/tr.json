@@ -1,0 +1,15 @@
+{
+"Plug-ins are found in the system's plug-in folders, in the folders added here and in those FORMWAV_PLUGIN_PATH names": "Eklentiler sistemin eklenti klasörlerinde, burada eklenen klasörlerde ve FORMWAV_PLUGIN_PATH'in belirttiği klasörlerde aranır",
+"Plug-in folders added here": "Burada eklenen eklenti klasörleri",
+"No folders added yet": "Henüz klasör eklenmedi",
+"Full path of a plug-in folder": "Bir eklenti klasörünün tam yolu",
+"Add folder": "Klasör ekle",
+"From FORMWAV_PLUGIN_PATH": "FORMWAV_PLUGIN_PATH'ten",
+"Scanning the plug-in folders...": "Eklenti klasörleri taranıyor...",
+"That is not a folder on this computer": "Bu, bu bilgisayarda bir klasör değil",
+"The plug-in folders could not be changed": "Eklenti klasörleri değiştirilemedi",
+"Type the full path of a folder first": "Önce bir klasörün tam yolunu yazın",
+"That folder is already in the list": "Bu klasör zaten listede",
+"Added the folder and scanned again": "Klasör eklendi ve yeniden tarandı",
+"Removed the folder and scanned again": "Klasör kaldırıldı ve yeniden tarandı"
+}

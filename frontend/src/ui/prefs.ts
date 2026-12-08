@@ -12,6 +12,7 @@ import { MIXER_LAYOUTS, mixerLayout, setMixerLayout } from "./mixer-prefs";
 import { aboutMarkup, mountAbout } from "./prefs-about";
 import { modelsMarkup, mountModelsKeys } from "./prefs-models";
 import { CLOCK_MODES, clockMode, setClockMode, type ClockMode } from "./shell";
+import { patchList } from "../vendor/nodemode/dom-stable";
 
 const MOTION_KEY = "formwav.reduceMotion";
 const SYSTEM_KEY = "formwav.followSystem";
@@ -156,7 +157,8 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       row("Google Drive and Dropbox", "Open a session from, or save it to, your cloud storage", proxy('[data-action="cloud"]', "Cloud…")),
     plugins:
       group("Plug-ins") +
-      row("Plug-in folders", "Plug-ins are found in the system's plug-in folders and in the folders FORMWAV_PLUGIN_PATH names", `<span class="fw-prefs-state" data-prefs-plugins></span>${btn("plugins-scan", "Scan again")}`) +
+      row("Plug-in folders", "Plug-ins are found in the system's plug-in folders, in the folders added here and in those FORMWAV_PLUGIN_PATH names", `<span class="fw-prefs-state" data-prefs-plugins></span>${btn("plugins-scan", "Scan again")}`) +
+      `<div class="fw-prefs-folders"><ul class="fw-prefs-folder-list" data-prefs-folders aria-label="Plug-in folders added here"><li class="fw-prefs-folder-empty" data-key="empty">No folders added yet</li></ul><div class="fw-prefs-folder-add"><input type="text" data-prefs-folder-input spellcheck="false" autocomplete="off" placeholder="Full path of a plug-in folder" aria-label="Full path of a plug-in folder">${btn("folder-add", "Add folder")}</div><p class="fw-prefs-folder-note" data-prefs-folder-note aria-live="polite"></p></div>` +
       group("Extensions") +
       row("Reload extensions", "Read the installed and development extensions again", proxy('[data-ext-act="reload"]', "Reload")) +
       row("Manage in FormPortal", "Install, update and remove extensions in FormPortal", proxy('[data-ext-act="manage"]', "Open FormPortal")),
@@ -423,6 +425,103 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     set("pane-media", host.querySelector('.fw-panel-toggle[data-pane="media"]')?.getAttribute("aria-pressed") === "true");
     set("pane-editor", host.querySelector('.fw-panel-toggle[data-pane="editor"]')?.getAttribute("aria-pressed") === "true");
   };
+  // the plug-in folders added here, each with Remove, and those FORMWAV_PLUGIN_PATH named, shown without one
+  let addedFolders: string[] = [];
+  const folderList = dialog.querySelector<HTMLUListElement>("[data-prefs-folders]");
+  const folderNote = (text: string) => {
+    const el = dialog.querySelector<HTMLElement>("[data-prefs-folder-note]");
+    if (el && el.textContent !== text) el.textContent = text;
+  };
+  const drawFolders = (added: string[], fromEnv: string[]) => {
+    if (!folderList) return;
+    const rows = [...added.map((path) => ({ path, env: false })), ...fromEnv.filter((p) => !added.includes(p)).map((path) => ({ path, env: true }))];
+    patchList(folderList, rows.length ? rows : [{ path: "", env: false }], {
+      key: (r) => (r.path ? `${r.env ? "env" : "own"}:${r.path}` : "empty"),
+      create: (r) => {
+        const li = document.createElement("li");
+        if (!r.path) {
+          li.className = "fw-prefs-folder-empty";
+          li.textContent = "No folders added yet";
+          return li;
+        }
+        li.className = "fw-prefs-folder";
+        const path = document.createElement("span");
+        path.className = "fw-prefs-folder-path";
+        path.translate = false;
+        path.textContent = r.path;
+        path.title = r.path;
+        li.append(path);
+        if (r.env) {
+          const from = document.createElement("span");
+          from.className = "fw-prefs-folder-env";
+          from.textContent = "From FORMWAV_PLUGIN_PATH";
+          li.append(from);
+        } else {
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.className = "fw-prefs-btn";
+          remove.dataset.prefsAct = "folder-remove";
+          remove.dataset.folder = r.path;
+          remove.textContent = "Remove";
+          li.append(remove);
+        }
+        return li;
+      },
+      update: () => undefined,
+    });
+  };
+  const loadFolders = async () => {
+    try {
+      const got = (await (await fetch("/api/plugins/folders")).json()) as { folders?: string[]; environment?: string[] };
+      addedFolders = got.folders ?? [];
+      drawFolders(addedFolders, got.environment ?? []);
+    } catch {
+      /* the engine is not answering: the list stays as it was */
+    }
+  };
+  const saveFolders = async (next: string[], done: string) => {
+    const busy = dialog.querySelectorAll<HTMLButtonElement>('[data-prefs-act^="folder-"], [data-prefs-act="plugins-scan"]');
+    busy.forEach((b) => (b.disabled = true));
+    folderNote("Scanning the plug-in folders...");
+    try {
+      const res = await fetch("/api/plugins/folders", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ folders: next }) });
+      if (!res.ok) {
+        folderNote(res.status === 422 ? "That is not a folder on this computer" : "The plug-in folders could not be changed");
+        return false;
+      }
+      const got = (await res.json()) as { folders: string[]; environment: string[]; found: number };
+      addedFolders = got.folders;
+      drawFolders(got.folders, got.environment);
+      folderNote(done);
+      const state = dialog.querySelector<HTMLElement>("[data-prefs-plugins]");
+      const count = got.found === 1 ? "1 plug-in found" : `${got.found} plug-ins found`;
+      if (state && state.textContent !== count) state.textContent = count;
+      return true;
+    } catch {
+      folderNote("The plug-in folders could not be changed");
+      return false;
+    } finally {
+      busy.forEach((b) => (b.disabled = false));
+    }
+  };
+  const addFolder = async () => {
+    const input = dialog.querySelector<HTMLInputElement>("[data-prefs-folder-input]");
+    const path = input?.value.trim() ?? "";
+    if (!input || !path) {
+      folderNote("Type the full path of a folder first");
+      return;
+    }
+    if (addedFolders.includes(path)) {
+      folderNote("That folder is already in the list");
+      return;
+    }
+    if (await saveFolders([...addedFolders, path], "Added the folder and scanned again")) input.value = "";
+  };
+  dialog.querySelector<HTMLInputElement>("[data-prefs-folder-input]")?.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    void addFolder();
+  });
   // the kept autosave and the plug-ins found, read from the engine each time the dialog opens
   const refreshStates = async (rescan = false) => {
     const say = (sel: string, text: string) => {
@@ -437,6 +536,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     } catch {
       say("[data-prefs-autosave]", "");
     }
+    void loadFolders();
     const scan = dialog.querySelector<HTMLButtonElement>('[data-prefs-act="plugins-scan"]');
     try {
       if (scan) scan.disabled = true;
@@ -554,6 +654,11 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       void fetch("/api/autosave", { method: "DELETE" }).then(() => refreshStates(), () => undefined);
     } else if (act === "plugins-scan") {
       void refreshStates(true);
+    } else if (act === "folder-add") {
+      void addFolder();
+    } else if (act === "folder-remove") {
+      const gone = t.closest<HTMLElement>("[data-folder]")?.dataset.folder;
+      if (gone) void saveFolders(addedFolders.filter((f) => f !== gone), "Removed the folder and scanned again");
     } else if (act === "reset") {
       if (!window.confirm("Reset every preference of this window to its default? Saved sessions are kept.")) return;
       try {

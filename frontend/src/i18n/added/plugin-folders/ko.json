@@ -1,0 +1,15 @@
+{
+"Plug-ins are found in the system's plug-in folders, in the folders added here and in those FORMWAV_PLUGIN_PATH names": "플러그인은 시스템 플러그인 폴더, 여기에서 추가한 폴더, FORMWAV_PLUGIN_PATH가 지정한 폴더에서 찾습니다",
+"Plug-in folders added here": "여기에서 추가한 플러그인 폴더",
+"No folders added yet": "아직 추가한 폴더가 없습니다",
+"Full path of a plug-in folder": "플러그인 폴더의 전체 경로",
+"Add folder": "폴더 추가",
+"From FORMWAV_PLUGIN_PATH": "FORMWAV_PLUGIN_PATH에서",
+"Scanning the plug-in folders...": "플러그인 폴더를 검색하는 중...",
+"That is not a folder on this computer": "이 컴퓨터의 폴더가 아닙니다",
+"The plug-in folders could not be changed": "플러그인 폴더를 변경하지 못했습니다",
+"Type the full path of a folder first": "먼저 폴더의 전체 경로를 입력하세요",
+"That folder is already in the list": "이미 목록에 있는 폴더입니다",
+"Added the folder and scanned again": "폴더를 추가하고 다시 검색했습니다",
+"Removed the folder and scanned again": "폴더를 제거하고 다시 검색했습니다"
+}

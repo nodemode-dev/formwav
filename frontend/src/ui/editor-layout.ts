@@ -8,8 +8,9 @@
  *                   and Length at its right
  *   timeline head   the main counter with the bar and beat under it, Tempo, Meter, Snap, Set In and Set Out (the
  *                   loop range, which is also the punch range), the zoom slider, Fit and Follow
- *   right column    Clip, Effects and Repair tabs over the panels that were dock tabs and the Inspector; the agent
- *                   opens in the same column from Ask the agent
+ *   right column    Clip, Effects and Repair tabs over the panels that were dock tabs and the Inspector, and Channel
+ *                   (the layouts' strip of the current track, layouts.ts); the agent opens in the same column from
+ *                   Ask the agent
  *   left column     the session card over the search, the Name, Type and Length list and the footer's actions
  *   action row      Split, Duplicate, Normalize, Mute, Lock and Delete under the tracks, with the hint
  *   status          the selection's names beside the engine, the notice shown as a toast (toast.ts)
@@ -39,7 +40,7 @@ const WAVE = svg('<path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/>', 24);
 const IMPORT = svg('<path d="M12 15V4M8 8l4-4 4 4M5 15v4h14v-4"/>');
 const MIC = svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>');
 
-type Side = "clip" | "effects" | "repair" | "agent";
+type Side = "clip" | "effects" | "repair" | "channel" | "agent";
 
 export function mountEditorLayout(host: HTMLElement, engine: Engine): void {
   const ws = host.querySelector<HTMLElement>(".fw-workspace");
@@ -212,13 +213,14 @@ export function mountEditorLayout(host: HTMLElement, engine: Engine): void {
     clip: host.querySelector<HTMLElement>(".fw-cliptab"),
     effects: host.querySelector<HTMLElement>(".fw-editor-panel.fw-chain"),
     repair: host.querySelector<HTMLElement>(".fw-pane-inspector"),
+    channel: host.querySelector<HTMLElement>(".fw-focus-panel"),
   };
   const agent = side.querySelector<HTMLElement>(".fw-agent");
   const tabs = document.createElement("div");
   tabs.className = "fw-side-tabs";
   tabs.setAttribute("role", "tablist");
   tabs.setAttribute("aria-label", "Inspector");
-  const LABELS: Array<[Side, string]> = [["clip", "Clip"], ["effects", "Effects"], ["repair", "Repair"], ["agent", "Agent"]];
+  const LABELS: Array<[Side, string]> = [["clip", "Clip"], ["effects", "Effects"], ["repair", "Repair"], ["channel", "Channel"], ["agent", "Agent"]];
   for (const [id, label] of LABELS) {
     const b = document.createElement("button");
     b.type = "button";

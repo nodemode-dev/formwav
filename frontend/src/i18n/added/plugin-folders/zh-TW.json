@@ -1,0 +1,15 @@
+{
+"Plug-ins are found in the system's plug-in folders, in the folders added here and in those FORMWAV_PLUGIN_PATH names": "外掛程式會在系統外掛程式資料夾、此處新增的資料夾以及 FORMWAV_PLUGIN_PATH 指定的資料夾中尋找",
+"Plug-in folders added here": "此處新增的外掛程式資料夾",
+"No folders added yet": "尚未新增資料夾",
+"Full path of a plug-in folder": "外掛程式資料夾的完整路徑",
+"Add folder": "新增資料夾",
+"From FORMWAV_PLUGIN_PATH": "來自 FORMWAV_PLUGIN_PATH",
+"Scanning the plug-in folders...": "正在掃描外掛程式資料夾...",
+"That is not a folder on this computer": "這不是這台電腦上的資料夾",
+"The plug-in folders could not be changed": "無法變更外掛程式資料夾",
+"Type the full path of a folder first": "請先輸入資料夾的完整路徑",
+"That folder is already in the list": "該資料夾已在清單中",
+"Added the folder and scanned again": "已新增資料夾並重新掃描",
+"Removed the folder and scanned again": "已移除資料夾並重新掃描"
+}
