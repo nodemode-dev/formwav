@@ -168,6 +168,13 @@ async def native(ws: WebSocket) -> None:
                         await ws.send_text(json.dumps({"type": "plugin-error", "message": message}))
                 elif isinstance(kind, str) and kind.startswith("live-"):
                     await _live(out, msg, ws)
+                elif kind == "note-source":
+                    # v2.41.0: a note clip played as MIDI: its instrument and notes ([on, off, pitch, velocity] flat)
+                    flat = [float(v) for v in msg.get("notes") or []]
+                    notes = [(int(flat[i]), int(flat[i + 1]), max(0, min(127, int(flat[i + 2]))), max(0, min(127, int(flat[i + 3])))) for i in range(0, len(flat) - 3, 4)]
+                    out.note_source(int(msg["id"]), max(1, int(msg.get("frames") or 1)), int(msg.get("kind") or 0), [float(v) for v in msg.get("values") or []], notes)
+                elif kind == "note-source-off":
+                    out.note_source_off(int(msg["id"]))
                 elif kind == "seek":
                     out.seek(int(msg.get("position") or 0))
                 elif kind == "loop":

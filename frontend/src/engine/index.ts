@@ -142,6 +142,18 @@ export class Engine {
     return true;
   }
 
+  /** v2.41.0: a change to what is derived from the person's work, not to the work (a note clip's bounce rendered
+   *  again from notes it already holds): applied without an undo step and without ending a gesture. In a shared
+   *  session it goes to the share as any command does. */
+  dispatchQuiet(command: Command): boolean {
+    if (this.shareHooks) return this.shareHooks.dispatch(command);
+    const current = this.state.document;
+    const next = followClips(current, applyCommand(current, command, () => crypto.randomUUID()));
+    if (next === current) return false;
+    this.commit(next);
+    return true;
+  }
+
   dispatchLocal(command: Command): boolean {
     this.gesture = null;
     const current = this.state.document;

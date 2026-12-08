@@ -277,6 +277,24 @@ impl NativeOutput {
     }
 
     /// v2.39.0: the live instrument as a built-in synth by its code (1 subtractive, 2 drums, 3 FM, 4 wavetable).
+    /// v2.41.0: source `id` as a note clip played as MIDI (`render::NoteInstrument::from_code`), its notes as
+    /// (on, off, pitch, velocity) in source frames; false when the kind is unknown.
+    pub fn note_source(&self, id: u32, frames: usize, kind: u32, values: &[f32], notes: &[(u64, u64, u8, u8)]) -> bool {
+        let Some(instrument) = crate::render::NoteInstrument::from_code(kind, values) else { return false };
+        self.with(|s| {
+            s.player.set_note_source(id, frames.max(1), instrument);
+            for &(on, off, pitch, velocity) in notes {
+                s.player.add_note(id, on, off, pitch, velocity);
+            }
+        });
+        true
+    }
+
+    /// v2.41.0: note source `id` dropped.
+    pub fn note_source_off(&self, id: u32) {
+        self.with(|s| s.player.remove_note_source(id));
+    }
+
     pub fn live_instrument(&self, code: u32, values: &[f32]) {
         if let Some(kind) = crate::instruments::Kind::from_code(code) {
             let old = self.with(|s| if s.player.live_is_plugin() { s.player.take_live() } else { None });

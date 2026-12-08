@@ -12,6 +12,7 @@ import { clipGainToVolume, glideLane, thinLane, volumeToClipGain, writeLane } fr
 import { clipTransients, consolidate, createFades, deleteFades, editSpan, fadeToPlayhead, findMemory, healSeparations, insertSilence, lockClips, muteClips, nextMemory, nextStop, nudgeClips, repeatSpan, separateOnGrid, shiftClips, snapClips, spaceClips, stripGaps, timeOperation, trimToFile, trimToFill, trimToPlayhead, trimToRange, type EditRange, type EditTarget, type MemoryLocation } from "../engine/editing";
 import { gridStepOf, NUDGE_DEFAULT, parseGrid } from "../engine/grid";
 import { setText } from "../vendor/nodemode/dom-stable";
+import { bounceNow } from "../audio/notes";
 import { mountBigCounter } from "./big-counter";
 import { mountRendererPanel } from "./renderer-panel";
 import { commands } from "./commands";
@@ -225,6 +226,7 @@ export function mountEditing(host: HTMLElement, engine: Engine, player: Player):
   };
   // PLAN_v13 S6: Consolidate and Commit have the engine render the track (services/bounce.py) and place what comes back
   const bounceTrack = async (params: Record<string, string>): Promise<MediaRef> => {
+    await bounceNow(engine);
     const res = await fetch(`/api/render/bounce?${new URLSearchParams(params)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(engine.get("document")) });
     const out = (await res.json().catch(() => ({}))) as { detail?: unknown; id?: string };
     if (!res.ok || !out.id) throw new Error(typeof out.detail === "string" ? out.detail : `the engine answered ${res.status}`);

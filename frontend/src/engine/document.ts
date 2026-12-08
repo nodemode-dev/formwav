@@ -153,6 +153,9 @@ export interface Clip {
   /** PT-33: the clip's own realtime effects, its EQ and a compressor, ahead of its track's
    *  inserts; the compressor sees the clip after its clip gain, not its track's fader. */
   fx?: TrackFx[];
+  /** v2.41.0: a note clip whose notes, instrument or MIDI effects changed since its media was rendered: the player
+   *  plays its notes as MIDI meanwhile, and its media (the bounce exports and waveforms read) is rendered again. */
+  stale?: boolean;
   /** A note clip's notes, the truth its media renders (the built-in instrument); absent on audio clips. */
   notes?: readonly NoteEvent[];
   /** S8: a note clip's controllers and MIDI channel (0 to 15, 9 the drums), as a MIDI file brought them. */
@@ -992,7 +995,9 @@ export type Command =
   | { type: "resample-session"; sampleRate: number; swaps: { from: string; to: MediaRef }[] }
   | { type: "set-clip-media"; trackId: string; clipId: string; media: MediaRef }
   /** A note clip's edited notes and the instrument's new rendering of them, replaced together (one undo step). */
-  | { type: "set-clip-notes"; trackId: string; clipId: string; notes: readonly NoteEvent[]; media: MediaRef }
+  /** v2.41.0: without media the notes change at once (the player plays them as MIDI) and the clip is marked stale,
+   *  its media (the bounce exports and waveforms use) rendered again later; with media both change and it is not */
+  | { type: "set-clip-notes"; trackId: string; clipId: string; notes: readonly NoteEvent[]; media?: MediaRef }
   | { type: "set-note-lyrics"; trackId: string; clipId: string; from: number; text: string }
   | { type: "shift-lyrics"; trackId: string; clipId: string; from: number; by: 1 | -1 }
   | { type: "set-note-phonemes"; trackId: string; clipId: string; index: number; phonemes: readonly string[] | null }
@@ -1469,15 +1474,30 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
       // the notes are the truth and the media their rendering: both change at once, and the clip (untrimmed, as the
       // instrument renders from the first note's time) covers the whole new rendering, release included
       const notes = cmd.notes.map((n) => ({ at: Math.max(0, Math.round(n.at)), length: Math.max(1, Math.round(n.length)), pitch: Math.min(127, Math.max(0, Math.round(n.pitch))), velocity: Math.min(127, Math.max(1, Math.round(n.velocity))), ...sungFields(n) }));
-      const previous = doc.tracks.find((t) => t.id === cmd.trackId)?.clips.find((c) => c.id === cmd.clipId)?.mediaId;
+      const before = doc.tracks.find((t) => t.id === cmd.trackId)?.clips.find((c) => c.id === cmd.clipId);
+      const previous = before?.mediaId;
+      if (!cmd.media) {
+        // v2.41.0: the notes alone, the clip grown to hold its last note and half a second of release (in session
+        // frames, its media's rate scaled), its media kept until the bounce replaces it
+        if (!before || (before.stale && JSON.stringify(before.notes ?? []) === JSON.stringify(notes))) return doc;
+        const rate = doc.media[before.mediaId]?.sampleRate ?? doc.sampleRate;
+        const last = notes.reduce((m, n) => Math.max(m, n.at + n.length), 0);
+        const need = Math.round(((last + rate / 2 - before.sourceIn) * doc.sampleRate) / rate);
+        return mapTrack(doc, cmd.trackId, (t) => ({ ...t, clips: t.clips.map((c) => (c.id === cmd.clipId ? { ...c, notes, stale: true, length: Math.max(c.length, need) } : c)) }));
+      }
+      const media0 = cmd.media;
       const next = mapTrack(doc, cmd.trackId, (t) => ({
         ...t,
-        clips: t.clips.map((c) => (c.id === cmd.clipId ? { ...c, notes, mediaId: cmd.media.id, sourceIn: 0, length: sessionLength(cmd.media, doc.sampleRate) } : c)),
+        clips: t.clips.map((c) => {
+          if (c.id !== cmd.clipId) return c;
+          const { stale: _was, ...rest } = c;
+          return { ...rest, notes, mediaId: media0.id, sourceIn: 0, length: sessionLength(media0, doc.sampleRate) };
+        }),
       }));
       if (next === doc) return doc;
-      const media: Record<string, MediaRef> = { ...next.media, [cmd.media.id]: cmd.media };
+      const media: Record<string, MediaRef> = { ...next.media, [media0.id]: media0 };
       // the rendering it replaces leaves the media list once no clip plays it (undo restores the whole earlier session)
-      if (previous && previous !== cmd.media.id && !next.tracks.some((t) => t.clips.some((c) => c.mediaId === previous || c.pitchMediaId === previous))) delete media[previous];
+      if (previous && previous !== media0.id && !next.tracks.some((t) => t.clips.some((c) => c.mediaId === previous || c.pitchMediaId === previous))) delete media[previous];
       return { ...next, media };
     }
     case "set-note-lyrics":

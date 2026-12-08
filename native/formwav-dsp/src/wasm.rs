@@ -343,6 +343,43 @@ pub unsafe extern "C" fn fw_live_patch(player: *mut Player, wave: u32, attack: f
     (*player).set_live_patch(crate::synth::Patch { wave, attack, decay, sustain, release, gain, cutoff, resonance });
 }
 
+/// v2.41.0: source `id` as a note clip played as MIDI, `frames` long: kind 0 the built-in synth with `values` wave
+/// (0 sine, 1 triangle, 2 saw, 3 square), attack, decay, sustain, release, gain, cutoff, resonance; kinds 1 to 4 the
+/// built-in instruments with `count` values in the core's order. Its notes follow with `fw_note_add`.
+///
+/// # Safety
+/// `player` comes from `fw_new`; `values` points at `count` floats.
+#[no_mangle]
+pub unsafe extern "C" fn fw_note_source(player: *mut Player, id: u32, frames: f64, kind: u32, values: *const f32, count: usize) -> u32 {
+    let v = if count == 0 { &[][..] } else { slice::from_raw_parts(values, count) };
+    let Some(instrument) = crate::render::NoteInstrument::from_code(kind, v) else { return 0 };
+    if !(frames >= 1.0) {
+        return 0;
+    }
+    (*player).set_note_source(id, frames as usize, instrument);
+    1
+}
+
+/// v2.41.0: a note of note source `id`, from source frame `on` to `off`.
+///
+/// # Safety
+/// `player` comes from `fw_new`.
+#[no_mangle]
+pub unsafe extern "C" fn fw_note_add(player: *mut Player, id: u32, on: f64, off: f64, pitch: u32, velocity: u32) {
+    if on >= 0.0 && off > on && pitch < 128 {
+        (*player).add_note(id, on as u64, off as u64, pitch as u8, velocity.min(127) as u8);
+    }
+}
+
+/// v2.41.0: note source `id` dropped.
+///
+/// # Safety
+/// `player` comes from `fw_new`.
+#[no_mangle]
+pub unsafe extern "C" fn fw_note_source_remove(player: *mut Player, id: u32) {
+    (*player).remove_note_source(id);
+}
+
 /// S14: the live instrument as the subtractive synth (kind 1) or the drum synth (2), `count` values in the core's
 /// order for it.
 ///

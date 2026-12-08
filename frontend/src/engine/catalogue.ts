@@ -45,7 +45,7 @@ export const COMMAND_PARAMS: Record<Command["type"], string> = {
   "clear-range": `trackId: string; start: number; end: number; ripple: boolean; follow?: "tracks"`,
   "resample-session": "sampleRate: number; swaps: { from: string; to: MediaRef }[]",
   "set-clip-media": "trackId: string; clipId: string; media: MediaRef",
-  "set-clip-notes": "trackId: string; clipId: string; notes: readonly NoteEvent[]; media: MediaRef",
+  "set-clip-notes": "trackId: string; clipId: string; notes: readonly NoteEvent[]; media?: MediaRef (without media the notes change at once and the clip plays them as MIDI on a built-in instrument, its rendering following)",
   "set-note-lyrics": "trackId: string; clipId: string; from: number (index into the clip's notes); text: string (a line, one syllable per note from that note on in time order; hyphens split words, '-' alone holds; empty clears that note)",
   "shift-lyrics": "trackId: string; clipId: string; from: number (index into the clip's notes); by: 1 | -1 (every lyric from that note on, one note later or earlier)",
   "set-sing-syllable": "syllable: 'da' | 'la' (what a note without a lyric sings)",

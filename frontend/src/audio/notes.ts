@@ -123,7 +123,61 @@ export async function renderPlainNotes(engine: Engine, notes: readonly NoteEvent
   });
 }
 
+/** v2.41.0: whether a track's note clips play as MIDI in the core (the built-in synth or a built-in instrument); a
+ *  sampler, a plug-in instrument or an external device still plays its clips' rendered media. */
+export function playsAsMidi(inst: Instrument | undefined): boolean {
+  return !inst || isInstrumentKind(inst.kind);
+}
+
+/** A note clip's notes changed, or its track's sound did (the same notes given again): a track that plays as MIDI
+ *  takes the notes at once, one undo step for a change and none for the same notes (the clip only marked stale), the
+ *  bounce following; any other renders first, as before. */
 export async function renderNotes(engine: Engine, trackId: string, clipId: string, notes: readonly NoteEvent[]): Promise<void> {
+  const doc = engine.get("document");
+  const track = doc.tracks.find((t) => t.id === trackId);
+  const clip = track?.clips.find((c) => c.id === clipId);
+  if (track && clip && playsAsMidi(track.instrument)) {
+    const same = JSON.stringify(clip.notes ?? []) === JSON.stringify(notes);
+    if (same) engine.dispatchQuiet({ type: "set-clip-notes", trackId, clipId, notes });
+    else engine.dispatch({ type: "set-clip-notes", trackId, clipId, notes });
+    scheduleBounce(engine);
+    return;
+  }
   const media = await renderNoteMedia(engine, trackId, clipId, notes);
   engine.dispatch({ type: "set-clip-notes", trackId, clipId, notes, media });
+}
+
+// v2.41.0: the bounce: each stale note clip's media rendered again once edits have paused, applied without an undo
+// step, and only if the clip still holds the notes it was rendered from
+let bounceTimer = 0;
+let bouncing: Promise<void> | null = null;
+export function scheduleBounce(engine: Engine, ms = 1500): void {
+  window.clearTimeout(bounceTimer);
+  bounceTimer = window.setTimeout(() => void bounceNow(engine), ms);
+}
+
+/** Every stale note clip's media rendered now (an export waits for it, so what it mixes is what plays). */
+export function bounceNow(engine: Engine): Promise<void> {
+  window.clearTimeout(bounceTimer);
+  const run = async () => {
+    for (let pass = 0; pass < 500; pass++) {
+      const doc = engine.get("document");
+      const hit = doc.tracks.flatMap((t) => t.clips.filter((c) => c.stale && c.notes).map((c) => ({ t, c })))[0];
+      if (!hit) return;
+      const notes = hit.c.notes ?? [];
+      let media: MediaRef;
+      try {
+        media = await renderNoteMedia(engine, hit.t.id, hit.c.id, notes);
+      } catch (err) {
+        console.warn("formwav bounce:", err instanceof Error ? err.message : String(err));
+        return;
+      }
+      const now = engine.get("document").tracks.find((t) => t.id === hit.t.id)?.clips.find((c) => c.id === hit.c.id);
+      if (!now?.stale) continue;
+      if (JSON.stringify(now.notes ?? []) !== JSON.stringify(notes)) continue;
+      engine.dispatchQuiet({ type: "set-clip-notes", trackId: hit.t.id, clipId: hit.c.id, notes, media });
+    }
+  };
+  bouncing = (bouncing ?? Promise.resolve()).then(run, run).finally(() => (bouncing = null));
+  return bouncing;
 }

@@ -445,6 +445,18 @@ impl PyNativeOutput {
         Ok(())
     }
 
+    /// v2.41.0: source `id` as a note clip played as MIDI: `kind` 0 the built-in synth or 1 to 4 a built-in
+    /// instrument with `values`, `notes` as (on, off, pitch, velocity) in source frames; False for an unknown kind.
+    fn note_source(&self, id: u32, frames: usize, kind: u32, values: Vec<f32>, notes: Vec<(u64, u64, u8, u8)>) -> PyResult<bool> {
+        Ok(self.out()?.note_source(id, frames, kind, &values, &notes))
+    }
+
+    /// v2.41.0: note source `id` dropped.
+    fn note_source_off(&self, id: u32) -> PyResult<()> {
+        self.out()?.note_source_off(id);
+        Ok(())
+    }
+
     /// v2.39.0: the live instrument as a plug-in instrument in its helper (`argv` a JSON list, `{rate}` filled in).
     fn live_plugin(&self, py: Python<'_>, argv: &str, key: &str) -> PyResult<()> {
         let out = self.out()?;

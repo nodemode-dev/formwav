@@ -1,6 +1,7 @@
 import type { Engine, MediaRef } from "../engine";
 import { documentLength } from "../engine/document";
 import { renderMix } from "../io/render-client";
+import { bounceNow } from "../audio/notes";
 import { delayedIndicator, setText } from "../vendor/nodemode/dom-stable";
 
 function level(value: number, unit: string): string {
@@ -99,9 +100,11 @@ export function mountExport(host: HTMLElement, engine: Engine): void {
   };
 
   const run = async () => {
-    const doc = engine.get("document");
-    if (busy || !doc.tracks.length) return;
+    if (busy || !engine.get("document").tracks.length) return;
     busy = true;
+    // v2.41.0: note clips changed since their bounce are rendered first, so the export mixes what plays
+    await bounceNow(engine);
+    const doc = engine.get("document");
     const base = (nameField?.value.trim() || "Untitled session").replace(/[\\/:*?"<>|]+/g, "-");
     let name = base;
     let shown = false;
