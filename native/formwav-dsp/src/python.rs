@@ -451,9 +451,17 @@ impl PyNativeOutput {
         Ok(self.out()?.note_source(id, frames, kind, &values, &notes))
     }
 
+    /// v2.42.0: source `id` as a note clip played by a plug-in instrument in its helper (`argv` a JSON list, `{rate}`
+    /// filled in; `key` the plug-in and its state, the same key keeping the helper running through a change of notes).
+    fn note_source_plugin(&self, py: Python<'_>, id: u32, frames: usize, argv: &str, key: &str, notes: Vec<(u64, u64, u8, u8)>) -> PyResult<()> {
+        let out = self.out()?;
+        py.detach(|| out.note_source_plugin(id, frames, argv, key, &notes)).map_err(PyValueError::new_err)
+    }
+
     /// v2.41.0: note source `id` dropped.
-    fn note_source_off(&self, id: u32) -> PyResult<()> {
-        self.out()?.note_source_off(id);
+    fn note_source_off(&self, py: Python<'_>, id: u32) -> PyResult<()> {
+        let out = self.out()?;
+        py.detach(|| out.note_source_off(id));
         Ok(())
     }
 
@@ -611,9 +619,31 @@ fn process_chain<'py>(py: Python<'py>, interleaved: &[u8], channels: usize, rate
     }
     let frames = interleaved.len() / (4 * channels);
     let mut stages = Vec::with_capacity(chain.len());
+    let mut rack: Option<Box<crate::fx::Rack>> = None;
     for (kind, a, b, c, d, e) in chain {
+        if kind == crate::fx::RACK {
+            rack = Some(Box::new(crate::fx::Rack::new(a)));
+            continue;
+        }
+        if kind == crate::fx::RACK_CHAIN {
+            if let Some(r) = rack.as_mut() {
+                r.add_chain(a, b, c >= 0.5);
+            }
+            continue;
+        }
+        if kind == crate::fx::RACK_END {
+            if let Some(mut r) = rack.take() {
+                r.finish();
+                stages.push(crate::fx::Stage::Rack(r));
+            }
+            continue;
+        }
         let stage = if kind == crate::fx::PROCESSOR { processors.get(a as usize).and_then(|s| crate::fx::Stage::processor(s, rate)) } else { crate::fx::Stage::design(kind, a, b, c, d, e, rate) };
-        stages.push(stage.ok_or_else(|| PyValueError::new_err(format!("the core cannot make a stage of kind {kind}")))?);
+        let stage = stage.ok_or_else(|| PyValueError::new_err(format!("the core cannot make a stage of kind {kind}")))?;
+        match rack.as_mut() {
+            Some(r) => r.push(stage),
+            None => stages.push(stage),
+        }
     }
     let ahead: usize = stages.iter().map(|s| s.latency()).sum();
     let at = |i: usize, ch: usize| -> f32 {

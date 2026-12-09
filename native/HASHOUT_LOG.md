@@ -50,6 +50,8 @@ native/
 
 ## Table of contents
 
+- [Plug-in instruments as note sources on the native output (v2.42.0)](#note-plugins)
+- [Racks: parallel chains of effects with a mix, inside any chain (v2.42.0)](#racks)
 - [Note sources: a note clip played by a live instrument inside the mix (v2.41.0)](#note-sources)
 - [Plug-in editors on macOS and Windows, VST3 editors, and LV2 editors with their state (v2.39.0)](#editors-all)
 - [Plug-ins live in helper processes: VST3, AU and LV2 inserts, and plug-in instruments from a keyboard (v2.39.0)](#live-helper)
@@ -83,6 +85,25 @@ native/
 - [Plug-in host and helper fixes (v2.26.2)](#host-fixes-2-26-2)
 
 ---
+
+## formwav-dsp/src/render.rs, helper.rs, native.rs, python.rs · Plug-in instruments as note sources on the native output (v2.42.0) {#note-plugins}
+
+- refers-to: render.rs :: `NoteInstrument::Plugin`, `NoteInstrument::channels`, `NoteSource::restart`, `NoteSource::advance`, `Player::set_note_source` (returns the replaced source), `set_note_source_plugin`, `take_note_plugin`, `remove_note_source` (returns it); helper.rs :: `HelperInstrument::key`; native.rs :: `note_source_plugin`, `note_source`, `note_source_off`; python.rs :: `NativeOutput.note_source_plugin`, `note_source_off` (now outside the GIL)
+- kind: feature
+- logged: v2.42.0 · 2026-12-09 · issue #44, the deferred plug-in instruments item
+- A plug-in instrument's note source holds two channels (the helper's stereo, interleaved into the window by `write_source`); the others still hold one. `advance` renders a stereo source through `Live::render_stereo` between note events, as before.
+- The helper is started in `note_source_plugin` outside the audio thread's lock and handed to the source. Changing the notes keeps it when its key (the plug-in id and its saved state) is unchanged: `take_note_plugin` takes it out, the new source gets it, and the `restart` flag (set when the notes are re-sorted, replacing the old `live = None`) starts afresh with All Notes Off instead of a remade instrument.
+- A replaced or removed source is handed back to the caller and dropped outside the lock, so a helper ends off the audio thread. `NoteInstrument::Plugin::make` is a silent synth: it is only reached when a helper is missing, never as a stand-in sound.
+- Checked: a throwaway program on the Player with fwhost hosting the clap-sine fixture: the note from 4800 to 28800 sounds from 4801 (the sine's first sample is 0) to 28799, peak 0.1969 (velocity 100 of 127 at 0.25), L and R equal, 440 Hz; new notes kept the same helper and played 880 Hz from 9601 to 33599; a seek into a held note began it there; a different key was not kept. Through `NativeOutput` on the null device: peak 0.1969 during the note, 0 after it, 0.25 at velocity 127 after new notes with the same helper. `cargo test --release` passes in every suite; the wasm build is unchanged in behaviour (no plug-ins there).
+
+## formwav-dsp/src/fx.rs, render.rs, python.rs · Racks: parallel chains of effects with a mix, inside any chain (v2.42.0) {#racks}
+
+- refers-to: fx.rs :: `RACK`, `RACK_CHAIN`, `RACK_END`, `Delay2`, `RackChain`, `Rack` (`new`, `add_chain`, `push`, `finish`, `latency`, `process_block`, `reset`, `hosted_mut`), `Stage::Rack`; render.rs :: Player `rack`, `add_bus_stage` (codes 22 to 24), `add_bus_processor`, `add_bus_insert`, `take_inserts`, `clear_buses`; python.rs :: `process_chain`
+- kind: feature
+- logged: v2.42.0 · 2026-12-09 · issue #44, racks
+- A chain's stage stream carries a rack as `[22, mix]`, then for each chain `[23, gain dB, pan, mute]` and its stages, then `[24]`. While a rack is open every stage, processor and hosted insert goes into its current chain; `[24]` closes it and pushes `Stage::Rack` onto the chain it sits in. Racks do not nest (the document refuses it).
+- `finish` pads each chain with a `Delay2` up to the longest chain's latency and delays the dry signal by the same, so chains of different latency sum in time and the rack reports that latency to the bus's delay compensation. Output is `dry * (1 - mix) + sum of chains * mix`; a chain's gain and pan use `render::pan_gains`.
+- Checked: sum of two chains against each chain run alone, error 1.2e-7; mix 0 and 1 and a muted chain exact; pan exact; a declick chain beside a dry chain aligned with error 0. `cargo test --release` passes.
 
 ## formwav-dsp/src/render.rs, wasm.rs, native.rs, python.rs · Note sources: a note clip played by a live instrument inside the mix (v2.41.0) {#note-sources}
 

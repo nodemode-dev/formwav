@@ -80,13 +80,16 @@ def render_chain(media_id: str, chain: list[dict], label: str) -> dict:
 
     stages, processors = [], []
     for f in chain:
-        s = render._stage(f)
-        if s is None:
+        whole = render._stage(f)
+        if whole is None:
             continue
-        if s[0] == 20:
-            processors.append(s[1])
-            s = (20, float(len(processors) - 1), 0.0, 0.0, 0.0, 0.0)
-        stages.append(tuple(float(v) if i else int(v) for i, v in enumerate(s)))
+        for s in render._flat(whole):
+            if s[0] == 21:
+                raise media.MediaError("a plug-in cannot be rendered into a file here; render the session instead")
+            if s[0] == 20:
+                processors.append(s[1])
+                s = (20, float(len(processors) - 1), 0.0, 0.0, 0.0, 0.0)
+            stages.append(tuple(float(v) if i else int(v) for i, v in enumerate(s)))
     if not stages:
         raise media.MediaError("there is no live effect to render")
     view, rate = _wav_view(media_id)

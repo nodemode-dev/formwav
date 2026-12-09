@@ -6,7 +6,7 @@ import type { WorkletBus, WorkletClip, WorkletMessage, WorkletReply } from "./pl
 import workletUrl from "./player-worklet.ts?worker&url";
 import { NativeNode, nativeChoice } from "./native-node";
 import { LAYOUT_IDS, placeRecord } from "./surround";
-import { applyMidiFx, playsAsMidi } from "./notes";
+import { applyMidiFx, playsAsMidi, setPluginNotes } from "./notes";
 import { applySustain } from "../engine/midi";
 
 const CORE_URL = "/core/formwav_dsp.wasm";
@@ -77,7 +77,7 @@ export function dbToGain(db: number): number {
 export function flatFx(fx: readonly TrackFx[] | undefined): number[] {
   const codes = { highpass: 1, lowpass: 2, peak: 3, lowshelf: 4, highshelf: 5 } as const;
   return (fx ?? []).flatMap((f) => {
-    if (f.bypass || f.kind === "compressor" || f.kind === "reverb" || f.kind === "voice" || f.kind === "processor" || f.kind === "plugin") return [];
+    if (f.bypass || f.kind === "compressor" || f.kind === "reverb" || f.kind === "voice" || f.kind === "processor" || f.kind === "plugin" || f.kind === "rack") return [];
     // RX-24, RX-40, RX-49: the denoiser rides the clip chain as kind 7, its reduction and sensitivity in the filter slots
     if (f.kind === "denoise") return [7, f.reductionDb, f.sensitivityDb, 0];
     if (f.kind === "echo") return [9, f.delayMs, f.feedback, f.mix];
@@ -100,7 +100,7 @@ export function flatFxAuto(fx: readonly TrackFx[] | undefined): { stage: number;
   const out: { stage: number; param: number; points: number[] }[] = [];
   let stage = 0;
   for (const f of fx ?? []) {
-    if (f.bypass || f.kind === "compressor" || f.kind === "reverb" || f.kind === "voice" || f.kind === "processor" || f.kind === "plugin") continue;
+    if (f.bypass || f.kind === "compressor" || f.kind === "reverb" || f.kind === "voice" || f.kind === "processor" || f.kind === "plugin" || f.kind === "rack") continue;
     if (f.kind === "denoise" || f.kind === "echo" || f.kind === "chorus" || f.kind === "limiter" || f.kind === "tremolo" || f.kind === "gate" || f.kind === "phaser" || f.kind === "flanger" || f.kind === "dehum" || f.kind === "declick" || f.kind === "dereverb") {
       stage++; // a place in the chain, nothing to automate
       continue;
@@ -146,6 +146,11 @@ export function flatStages(fx: readonly TrackFx[] | undefined, processors?: stri
     if (f.kind === "dehum") return [17, f.baseHz, f.harmonics, f.q, 0, 0];
     if (f.kind === "declick") return [18, f.sensitivity, f.maxMs, 0, 0, 0];
     if (f.kind === "dereverb") return [19, f.t60, f.reductionDb, 0, 0, 0];
+    if (f.kind === "rack") {
+      // v2.42.0: RACK (22, the mix), each chain's RACK_CHAIN (23, gain dB, pan, muted) and its stages, RACK_END (24)
+      const chains = f.chains.flatMap((c) => [23, c.gainDb, c.pan, c.mute ? 1 : 0, 0, 0, ...flatStages(c.fx.filter((x) => x.kind !== "rack"), processors, plugins)]);
+      return [22, f.mix, 0, 0, 0, 0, ...chains, 24, 0, 0, 0, 0, 0];
+    }
     return [codes[f.kind], f.freq, f.gainDb, f.q, 0, 0];
   });
 }
@@ -960,14 +965,16 @@ export class Player {
         const kind = inst && isInstrumentKind(inst.kind) ? INSTRUMENT_CODES[inst.kind] : 0;
         const values = inst && isInstrumentKind(inst.kind) ? instrumentValues(inst.kind, (inst as { values?: Record<string, number> }).values) : synth;
         const notes = heard.flatMap((n) => [n.at, n.at + n.length, n.pitch, n.velocity]);
-        const sig = JSON.stringify([frames, kind, values, notes]);
+        // v2.42.0: a plug-in instrument (native output only) named with its state; the engine starts it in its helper
+        const plugin = inst?.kind === "plugin" ? { plugin: inst.id, ...(inst.state ? { state: inst.state } : {}) } : {};
+        const sig = JSON.stringify([frames, kind, values, notes, plugin]);
         keep.add(c.id);
         const had = this.noteSources.get(c.id);
         const id = had?.id ?? this.nextId();
         this.sources.set(`note:${c.id}`, id);
         if (had?.sig === sig) continue;
         this.noteSources.set(c.id, { id, sig });
-        send(node, { type: "note-source", id, frames, kind, values, notes });
+        send(node, { type: "note-source", id, frames, kind, values, notes, ...plugin } as WorkletMessage);
       }
     }
     for (const [clipId, ns] of this.noteSources) {
@@ -1127,6 +1134,7 @@ export class Player {
     if (this.node) streams.delete(this.node);
     this.ctx = null;
     this.node = null;
+    setPluginNotes(false);
     this.sources.clear();
     this.noteSources.clear();
     this.pending.clear();
@@ -1161,6 +1169,7 @@ export class Player {
     node.port.addEventListener("message", this.onReply);
     this.ctx = ctx;
     this.node = node;
+    setPluginNotes((node as unknown) instanceof NativeNode);
     this.sessionRate = rate;
     this.route();
     if (ctx.sampleRate !== rate) send(node, { type: "rate-ratio", value: rate / ctx.sampleRate });

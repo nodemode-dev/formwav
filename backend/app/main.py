@@ -10,7 +10,7 @@ from .core.config import cors_origins
 from .core.security import LocalOnly
 from .core.version import VERSION
 from .core.window_key import WindowKeyGuard
-from .routers import agent, agents, claude, cloud, extensions, formbridge, health, remote, room, share, media, midi, models, native_audio, presets, projects, providers, render, terminal
+from .routers import agent, agents, claude, cloud, device_groups, extensions, formbridge, health, remote, room, share, media, midi, models, native_audio, presets, projects, providers, render, terminal
 from .services import plugins as plugin_service
 
 mimetypes.add_type("text/javascript", ".js")
@@ -33,6 +33,7 @@ app.add_middleware(LocalOnly)
 app.include_router(health.router, prefix="/api")
 app.include_router(media.router, prefix="/api")
 app.include_router(presets.router, prefix="/api")
+app.include_router(device_groups.router, prefix="/api")
 app.include_router(projects.router, prefix="/api")
 app.include_router(render.router, prefix="/api")
 app.include_router(terminal.router, prefix="/api")

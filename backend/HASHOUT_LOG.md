@@ -66,6 +66,8 @@ backend/
 
 ## Table of contents
 
+- [Plug-in instruments' note clips on the native output (v2.42.0)](#native-note-plugins)
+- [Racks in exports and renders, and saved device groups (v2.42.0)](#racks-groups)
 - [Note sources on the native output (v2.41.0)](#native-notes)
 - [Plug-in folders added in Settings (v2.40.0)](#plugin-folders)
 - [VST3, AU and LV2 inserts live, and plug-in instruments played from a keyboard (v2.39.0)](#live-plugins)
@@ -151,6 +153,25 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## routers/native_audio.py · Plug-in instruments' note clips on the native output (v2.42.0) {#native-note-plugins}
+
+- refers-to: routers/native_audio.py :: `native` ("note-source" with `plugin`, "note-source-off")
+- kind: feature
+- logged: v2.42.0 · 2026-12-09 · issue #44
+- A "note-source" message with `plugin` (an installed plug-in's id) and an optional `state` (base64) resolves the plug-in as "live-plugin" does (`plugins._installed`, instrument only, `plugins.helper_command(fmt, "instrument", ...)`) and calls `NativeOutput.note_source_plugin` off the event loop. The key passed is the id and the state, so the core keeps the helper running while only the notes change.
+- "note-source-off" now runs in a thread too, since dropping a plug-in's source ends its helper.
+- Checked: `NativeOutput` driven from Python on the null device with fwhost and the clap-sine fixture (see native/HASHOUT_LOG.md #note-plugins). Not checked: this message path over the websocket with a scanned plug-in.
+
+## services/render.py, services/core_effects.py, routers/device_groups.py, main.py, tests/test_kinds.py, tests/test_claims.py · Racks in exports and renders, and saved device groups (v2.42.0) {#racks-groups}
+
+- refers-to: services/render.py :: `FX_KINDS["rack"]`, `ON_THE_SUM`, `RACK`, `RACK_CHAIN`, `RACK_END`, `_stage`, `_flat`; services/core_effects.py :: `render_chain`; routers/device_groups.py :: `_clean`, `list_groups`, `save_groups`; main.py :: router include
+- kind: feature
+- logged: v2.42.0 · 2026-12-09 · issue #44
+- `_stage` returns a rack as one marker tuple and `_flat` expands it into the 22/23/24 stream where bus and track chains are emitted, so exports mix racks as playback does. `render_chain` flattens racks and refuses a hosted plug-in (21) inside one, as it does outside.
+- Saved device groups live in `data_dir()/device-groups.json` (GET and PUT `/api/device-groups`), at most 200 groups of 32 devices and 512 KB.
+- test_kinds and test_claims leave the rack kind out: it holds the other kinds rather than being an effect of its own.
+- Checked: the full engine suite, 746 passed and 23 skipped.
 
 ## routers/native_audio.py, tests/e2e/test_interface.py · Note sources on the native output (v2.41.0) {#native-notes}
 

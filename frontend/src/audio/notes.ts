@@ -126,7 +126,14 @@ export async function renderPlainNotes(engine: Engine, notes: readonly NoteEvent
 /** v2.41.0: whether a track's note clips play as MIDI in the core (the built-in synth or a built-in instrument); a
  *  sampler, a plug-in instrument or an external device still plays its clips' rendered media. */
 export function playsAsMidi(inst: Instrument | undefined): boolean {
-  return !inst || isInstrumentKind(inst.kind);
+  return !inst || isInstrumentKind(inst.kind) || (pluginNotes && inst.kind === "plugin");
+}
+
+// v2.42.0: whether the output is the engine's native one, where a plug-in instrument plays its note clips' notes in
+// its helper (the browser's engine cannot host it, so there the rendered media still plays)
+let pluginNotes = false;
+export function setPluginNotes(on: boolean): void {
+  pluginNotes = on;
 }
 
 /** A note clip's notes changed, or its track's sound did (the same notes given again): a track that plays as MIDI

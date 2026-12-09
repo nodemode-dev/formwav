@@ -3004,7 +3004,7 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
   };
   // S17 phase C: the plug-ins whose own editor is open now (by engine name), so their row offers Done
   const editingPlugins = new Set<string>();
-  const RTFX_LABEL: Record<TrackFx["kind"], string> = { processor: "Processor", highpass: "High-pass", dehum: "De-hum", declick: "De-click", dereverb: "De-reverb", lowpass: "Low-pass", peak: "Peak EQ", lowshelf: "Low shelf", highshelf: "High shelf", compressor: "Compressor", denoise: "Denoise", reverb: "Reverb", echo: "Echo", chorus: "Chorus", limiter: "Limiter", tremolo: "Tremolo", gate: "Gate", phaser: "Phaser", flanger: "Flanger", voice: "Dialogue isolate", plugin: "Plug-in" };
+  const RTFX_LABEL: Record<TrackFx["kind"], string> = { processor: "Processor", highpass: "High-pass", dehum: "De-hum", declick: "De-click", dereverb: "De-reverb", lowpass: "Low-pass", peak: "Peak EQ", lowshelf: "Low shelf", highshelf: "High shelf", compressor: "Compressor", denoise: "Denoise", reverb: "Reverb", echo: "Echo", chorus: "Chorus", limiter: "Limiter", tremolo: "Tremolo", gate: "Gate", phaser: "Phaser", flanger: "Flanger", voice: "Dialogue isolate", plugin: "Plug-in", rack: "Rack" };
   const RTFX_DEFAULT: Record<TrackFx["kind"], TrackFx> = {
     processor: { kind: "processor", id: "gain", values: { gain: 0 } },
     denoise: { kind: "denoise", reductionDb: 12, sensitivityDb: 3 },
@@ -3028,6 +3028,8 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
     compressor: { kind: "compressor", thresholdDb: -20, ratio: 4, attackMs: 10, releaseMs: 150, makeupDb: 0 },
     // S17: never offered in the menu; a plug-in is put on a track by Insert on track
     plugin: { kind: "plugin", name: "plugin:clap:", label: "Plug-in" },
+    // v2.42.0: never offered in this menu; a rack is added and edited in the Devices panel
+    rack: { kind: "rack", name: "Rack", mix: 1, chains: [] },
   };
   const getFx = (scope: FxScope): readonly TrackFx[] => {
     const doc = engine.get("document");
@@ -3060,6 +3062,8 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
                     : num(`${p.name}${UNIT[p.unit] ? ` ${UNIT[p.unit][0]}` : ""}`, `v:${p.id}`, p.min, p.max, UNIT[p.unit]?.[1] ?? 0.01),
                 )
                 .join("")
+            : f.kind === "rack"
+            ? num("Mix", "mix", 0, 1, 0.05) + `<span class="fw-rtfx-note">${f.chains.length === 1 ? "1 chain" : `${f.chains.length} chains`}, edited in Devices</span>`
             : f.kind === "compressor"
             ? num("Thr dB", "thresholdDb", -60, 0, 0.5) + num("Ratio", "ratio", 1, 20, 0.5) + num("Atk ms", "attackMs", 0.1, 200, 1) + num("Rel ms", "releaseMs", 1, 2000, 10) + num("Gain dB", "makeupDb", 0, 24, 0.5)
             : f.kind === "denoise"
@@ -3095,7 +3099,7 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
         row.innerHTML = `<span class="fw-rtfx-name"></span>${fields}${keyField}<label><input type="checkbox" data-p="on"> On</label><button type="button" class="fw-ibtn" data-rtfx="up">Up</button><button type="button" class="fw-ibtn" data-rtfx="down">Down</button><button type="button" class="fw-ibtn" data-rtfx="remove">Remove</button><select data-preset="rt" aria-label="Preset for this effect"></select><button type="button" class="fw-ibtn" data-preset="rt-save">Save</button>`;
         fillPresets(row.querySelector<HTMLSelectElement>('[data-preset="rt"]'), rtKey(f));
         const name = row.querySelector<HTMLElement>(".fw-rtfx-name");
-        if (name) name.textContent = f.kind === "processor" ? PROCESSOR_BY_ID.get(f.id)?.name ?? f.id : f.kind === "plugin" ? f.label : RTFX_LABEL[f.kind];
+        if (name) name.textContent = f.kind === "processor" ? PROCESSOR_BY_ID.get(f.id)?.name ?? f.id : f.kind === "plugin" ? f.label : f.kind === "rack" ? f.name : RTFX_LABEL[f.kind];
         // a plug-in's own name is the user's installed software, not interface text
         if (name && f.kind === "plugin") name.setAttribute("translate", "no");
         const keySelect = row.querySelector<HTMLSelectElement>('select[data-p="key"]');
