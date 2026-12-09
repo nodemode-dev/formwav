@@ -98,6 +98,9 @@ frontend/
 
 ## Table of contents
 
+- [Plug-in instruments' note clips played as MIDI on the native output (v2.42.0)](#notes-plugins)
+- [The note editor's side panel: Clip, Notes and Transform (v2.42.0)](#note-side)
+- [Racks and saved device groups in the Devices panel (v2.42.0)](#racks)
 - [Note clips played as MIDI through the core, and the bounce that keeps their audio for exports (v2.41.0)](#notes-midi)
 - [The Devices panel: a track's instrument, MIDI effects and audio effects, added, tweaked, moved and opened (v2.41.0)](#devices)
 - [The note editor's keyboard, grid and notes redrawn, Note names, and resizing from either edge (v2.40.0)](#piano-look)
@@ -209,6 +212,35 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## audio/notes.ts, audio/player.ts · Plug-in instruments' note clips played as MIDI on the native output (v2.42.0) {#notes-plugins}
+
+- refers-to: audio/notes.ts :: `playsAsMidi`, `setPluginNotes`; audio/player.ts :: `syncNoteSources`, `start`, `resetOutput`
+- kind: feature
+- logged: v2.42.0 · 2026-12-09 · issue #44, the deferred plug-in instruments item
+- `playsAsMidi` is true for a plug-in instrument while the output is the engine's native one (`setPluginNotes`, set when the player's node is a NativeNode and cleared when the output is dropped). Edits then reach the clip at once with no render per edit, the clip marked stale and bounced for exports as the built-in instruments' are.
+- `syncNoteSources` sends such a clip as a "note-source" with `plugin` and `state`; its signature includes them, so a new sound in the plug-in's editor starts a new helper and a change of notes keeps the old one.
+- In the browser's engine nothing changes: a plug-in cannot be hosted there, so its clips keep playing their rendered media.
+- Checked: `tsc` and the build. Not checked: a page on native output with a scanned plug-in (no output device here beyond the null one; the core and engine sides were checked directly, see native/HASHOUT_LOG.md #note-plugins).
+
+## ui/note-side.ts, ui/note-events.ts, main.ts, styles/frame.css, engine/document.ts · The note editor's side panel: Clip, Notes and Transform (v2.42.0) {#note-side}
+
+- refers-to: ui/note-side.ts :: `mountNoteSide`; ui/note-events.ts :: `GRIDS` (exported); main.ts :: mount after `mountNoteEvents`; engine/document.ts :: `set-clip-bounds` (a note clip may run past its media, marked stale)
+- kind: feature
+- logged: v2.42.0 · 2026-12-09 · issue #44, the deferred side panel item
+- A Panel button in the note editor's bar shows an aside beside the grid (its open state kept under `formwav.noteSide`). Clip: start, length and loop count with Loop. Notes: the selected notes' pitch, velocity and length in beats. Transform: transpose, quantize to a grid with a strength, humanize in ms and velocity, reverse.
+- Every change goes through the editor's `apply` (one undo step) or `set-clip-bounds`; a clip that grows past its rendered media is allowed for note clips and marked stale, then `scheduleBounce` (as MIDI) or `renderNotes` follows.
+- Checked in Chromium: each operation gave its notice and undid; Loop took a 2 s clip to 6 s; moving the clip to 1 s and undoing returned it to 0. Quantize on notes already on the grid said the notes did not change.
+
+## engine/document.ts, audio/player.ts, ui/editor-tabs.ts, ui/inspector-pane.ts, ui/lanes.ts, io/device-groups-client.ts, styles/canvas.css · Racks and saved device groups in the Devices panel (v2.42.0) {#racks}
+
+- refers-to: engine/document.ts :: `RackChain`, `RackFx`, `FX_KINDS`, `cleanFx` (rack: up to 8 chains of 16 effects, no rack inside a rack); audio/player.ts :: `flatStages` (rack stream), `flatFx`, `flatFxAuto`; ui/editor-tabs.ts :: `newRack`, `rackDev`, `rackBody`, `rackOptions`, `setRack`, `setChain`, `saveGroup`, `storeGroups`, `fillAdd` ("Racks", "Saved groups"); io/device-groups-client.ts :: `loadDeviceGroups`, `saveDeviceGroups`
+- kind: feature
+- logged: v2.42.0 · 2026-12-09 · issue #44, racks
+- A rack is one effect in a track's chain holding parallel chains, each with a level, pan and mute, and a Mix between the dry signal and the chains' sum. The Devices panel draws it as a card with a column per chain: add a chain, add effects to a chain from its own menu, remove them, mute, and turn the chain's level.
+- Save as group in the chain's head keeps the track's audio effects under a name (the engine's `/api/device-groups`); "Saved groups" in the add menu drops them in again. Rack automation is left out (lanes and set-fx-automation skip the rack kind).
+- `flatStages` writes the rack as `[22, mix, 0,0,0,0]`, each chain as `[23, gain dB, pan, mute, 0,0]` and its stages, then `[24, 0,0,0,0,0]`.
+- Checked in Chromium: adding a rack, adding effects to chains, adding a chain, muting, the chain level knob, Save as group then adding the group, and undo, with no page errors.
 
 ## audio/player.ts, audio/player-worklet.ts, audio/notes.ts, engine/document.ts, engine/index.ts, ui/piano-roll.ts, ui/export.ts, ui/editing.ts · Note clips played as MIDI through the core, and the bounce that keeps their audio for exports (v2.41.0) {#notes-midi}
 

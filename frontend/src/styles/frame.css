@@ -467,6 +467,19 @@
 .fw-dock .fw-piano > .fw-piano-head { flex-wrap: wrap; row-gap: var(--space-2); padding-block: var(--space-2); }
 .fw-piano > .fw-piano-head .fw-piano-state { flex: 1 1 0; min-inline-size: 0; }
 .fw-piano-list { min-block-size: 0; overflow: auto; scrollbar-gutter: stable; }
+/* v2.42.0: the side panel (Clip, Notes, Transform) takes a column beside the grid; the head spans both */
+.fw-piano:has(> .fw-piano-side:not([hidden])) { grid-template-columns: minmax(0, 1fr) 248px; }
+.fw-piano > .fw-piano-head { grid-column: 1 / -1; }
+.fw-piano-side { grid-row: 2; grid-column: 2; min-block-size: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-inline-start: 1px solid var(--line-0); overflow: hidden auto; font-size: var(--fs-12); color: var(--text-secondary); }
+.fw-piano-side[hidden] { display: none; }
+.fw-ps-sec { display: flex; flex-direction: column; gap: var(--space-1); }
+.fw-ps-title { margin: 0; font-size: var(--fs-12); font-weight: 700; color: var(--text-primary); }
+.fw-ps-note { margin: 0; font-size: var(--fs-11); color: var(--text-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fw-ps-row { display: flex; align-items: center; gap: 6px; min-block-size: 28px; }
+.fw-ps-row > input, .fw-ps-row > select { flex: 1 1 0; min-inline-size: 0; block-size: 26px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg-input); color: var(--text-primary); font: inherit; font-variant-numeric: tabular-nums; }
+.fw-ps-row > input:disabled { opacity: 0.5; }
+.fw-ps-row > span { flex: none; color: var(--text-muted); }
+.fw-ps-row > .fw-ibtn { flex: none; block-size: 26px; padding: 0 10px; }
 .fw-piano-list table { inline-size: 100%; border-collapse: collapse; font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
 .fw-piano-list th { position: sticky; inset-block-start: 0; padding: var(--space-1) var(--space-2); background: var(--bg-secondary); color: var(--text-muted); font-weight: 600; text-align: start; white-space: nowrap; }
 .fw-piano-list td { padding: 2px var(--space-2); border-block-end: 1px solid var(--border-soft); }
