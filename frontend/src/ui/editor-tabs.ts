@@ -457,7 +457,7 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
     }
     const name = window.prompt("Name this group of devices", suggested)?.trim().slice(0, 60);
     if (!name) return;
-    void storeGroups([...groups.filter((g) => g.name !== name), { name, fx }], `Saved the group ${name}: pick it under Saved groups to add it to any track`);
+    void storeGroups([...groups.filter((g) => g.name !== name), { name, fx }], "Saved the group: pick it under Saved groups to add it to any track");
   };
   // a note track's sound changes with its instrument and its MIDI effects: its note clips are played again
   const replay = (trackId: string, done: string) => {
@@ -610,7 +610,7 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
     else if (group === "group" && groups[Number(id)]) {
       const g = groups[Number(id)];
       setFx((list) => [...list, ...cleanFx(g.fx)]);
-      setText(notice, `Added the group ${g.name}`);
+      setText(notice, "Added the saved group");
     } else if (group === "fx" && KINDS[id]) setFx((list) => [...list, { kind: id, ...KINDS[id].init } as unknown as TrackFx]);
     else if (group === "proc") {
       const info = PROCESSOR_BY_ID.get(id);
