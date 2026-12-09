@@ -10,10 +10,13 @@ class RenderError(ValueError):
 
 
 #: Track effect kinds, as the core's stage codes (formwav-dsp fx.rs).
-FX_KINDS = {"highpass": 1, "lowpass": 2, "peak": 3, "lowshelf": 4, "highshelf": 5, "compressor": 6, "denoise": 7, "reverb": 8, "echo": 9, "chorus": 10, "limiter": 11, "tremolo": 12, "gate": 13, "phaser": 14, "flanger": 15, "voice": 16, "dehum": 17, "declick": 18, "dereverb": 19, "processor": 20, "plugin": 21}
+FX_KINDS = {"highpass": 1, "lowpass": 2, "peak": 3, "lowshelf": 4, "highshelf": 5, "compressor": 6, "denoise": 7, "reverb": 8, "echo": 9, "chorus": 10, "limiter": 11, "tremolo": 12, "gate": 13, "phaser": 14, "flanger": 15, "voice": 16, "dehum": 17, "declick": 18, "dereverb": 19, "processor": 20, "plugin": 21, "rack": 22}
 #: The stages that must see a track's sum, so a track carrying one plays through a bus of its own: every kind but the
 #: five filters, which are linear and run per clip.
-ON_THE_SUM = (6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21)
+ON_THE_SUM = (6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22)
+#: v2.42.0: a rack in the core's stream: RACK (the mix), each chain's RACK_CHAIN (gain dB, pan, 1 muted) and its
+#: stages, then RACK_END; the core makes it one stage of the chain (formwav-dsp fx.rs Rack).
+RACK, RACK_CHAIN, RACK_END = 22, 23, 24
 #: The session's pan law for a mono source (the core's codes; absent is the balance every session had).
 PAN_LAWS = {"-3": 1, "-4.5": 2, "-6": 3}
 
@@ -64,6 +67,8 @@ def _stage(f: dict) -> tuple | None:
     kind = FX_KINDS.get(f.get("kind")) if isinstance(f, dict) else None
     if not kind or f.get("bypass"):
         return None
+    if kind == RACK:  # v2.42.0: carried whole until _flat spells it out for the core
+        return (RACK, f, 0.0, 0.0, 0.0, 0.0)
     if kind == 20:
         return (20, processor_spec(f), 0.0, 0.0, 0.0, 0.0)
     if kind == 21:  # S17: a hosted plug-in, its entry carried until native_plugins resolves it
@@ -97,6 +102,23 @@ def _stage(f: dict) -> tuple | None:
     if kind == 6:
         return (6, float(f.get("thresholdDb", -20)), float(f.get("ratio", 4)), float(f.get("attackMs", 10)), float(f.get("releaseMs", 150)), float(f.get("makeupDb", 0)))
     return (kind, float(f.get("freq") or 1000), float(f.get("gainDb") or 0), float(f.get("q") or 0.707), 0.0, 0.0)
+
+
+def _flat(stage: tuple) -> list[tuple]:
+    """A stage as the core's stream takes it: a rack spelled out (RACK, each chain's RACK_CHAIN and its live stages,
+    RACK_END; a rack inside a chain is left out), any other stage as itself."""
+    if stage[0] != RACK:
+        return [stage]
+    rack = stage[1]
+    mix = rack.get("mix")
+    out: list[tuple] = [(RACK, float(mix) if isinstance(mix, (int, float)) and not isinstance(mix, bool) else 1.0, 0.0, 0.0, 0.0, 0.0)]
+    for chain in rack.get("chains") or []:
+        if not isinstance(chain, dict):
+            continue
+        out.append((RACK_CHAIN, float(chain.get("gainDb") or 0), float(chain.get("pan") or 0), 1.0 if chain.get("mute") else 0.0, 0.0, 0.0))
+        out.extend(s for s in (_stage(f) for f in (chain.get("fx") or []) if isinstance(f, dict) and f.get("kind") != "rack") if s)
+    out.append((RACK_END, 0.0, 0.0, 0.0, 0.0, 0.0))
+    return out
 
 
 def _env_gain(points: list[tuple[int, float]], t: float) -> float:
@@ -270,7 +292,7 @@ def plan(doc: object, own_buses: list | None = None, routes: list | None = None,
     for bus in live:
         buses[bus["id"]] = (len(buses) + 1, math.pow(10, float(bus.get("gainDb", 0)) / 20), float(bus.get("pan") or 0))
         # A bus's own effects (a routing folder processes the summed stem) run on its sum, in order.
-        bus_chains.extend((1, len(buses) - 1, *s) for s in (_stage(f) for f in (bus.get("fx") or [])) if s)
+        bus_chains.extend((1, len(buses) - 1, *x) for s in (_stage(f) for f in (bus.get("fx") or [])) if s for x in _flat(s))
         keyed.extend((len(buses), si, ref) for si, ref in keyed_stages(bus.get("fx")))
     sources: dict[str, int] = {}
     clips: list[tuple] = []
@@ -327,7 +349,7 @@ def plan(doc: object, own_buses: list | None = None, routes: list | None = None,
                 routes.append((bus_index, user_bus))
             elif isinstance(track.get("surround"), dict):
                 own_buses.append((bus_index, tracks.index(track)))
-            chains.extend((1, bus_index - 1, *s) for s in stages)
+            chains.extend((1, bus_index - 1, *x) for s in stages for x in _flat(s))
             # the filters' automation (PT-19) goes with them onto the bus, numbered by the bus chain's stages
             live = [f for f in (track.get("fx") or []) if _stage(f)]
             for si, f in enumerate([] if off else live):

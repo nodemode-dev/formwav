@@ -233,6 +233,11 @@ impl HelperInstrument {
         }
     }
 
+    /// v2.42.0: what the helper was started for (the plug-in and its state), so a note source can keep it.
+    pub fn key(&self) -> &str {
+        self.helper.key()
+    }
+
     /// The plug-in's state as it ends (its sound, should it be kept).
     pub fn finish(self) -> Option<Vec<u8>> {
         self.helper.finish()

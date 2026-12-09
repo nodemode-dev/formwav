@@ -83,6 +83,7 @@ import { mountExtensions } from "./ui/extensions";
 import { mountOutputSelect, outputDeviceNames } from "./ui/output-select";
 import { renderNotes } from "./audio/notes";
 import { mountPianoRoll } from "./ui/piano-roll";
+import { mountNoteSide } from "./ui/note-side";
 import { mountNoteEvents } from "./ui/note-events";
 import { mountSpectrum } from "./ui/spectrum";
 import { mountScore } from "./ui/score";
@@ -185,6 +186,7 @@ if (host) {
   mountPicture(host, engine); // PT-26: a video in step with the transport, for sound to picture
   const notesEditor = mountPianoRoll(host, engine);
   if (notesEditor) mountNoteEvents(host, engine, notesEditor);
+  if (notesEditor) mountNoteSide(host, engine, notesEditor); // v2.42.0: Clip, Notes and Transform beside the grid
   mountSpectrum(host, engine, player);
   mountScore(host, engine);
   mountEnvelopeEdit(host, engine);

@@ -281,18 +281,44 @@ impl NativeOutput {
     /// (on, off, pitch, velocity) in source frames; false when the kind is unknown.
     pub fn note_source(&self, id: u32, frames: usize, kind: u32, values: &[f32], notes: &[(u64, u64, u8, u8)]) -> bool {
         let Some(instrument) = crate::render::NoteInstrument::from_code(kind, values) else { return false };
-        self.with(|s| {
-            s.player.set_note_source(id, frames.max(1), instrument);
+        let old = self.with(|s| {
+            let old = s.player.set_note_source(id, frames.max(1), instrument);
             for &(on, off, pitch, velocity) in notes {
                 s.player.add_note(id, on, off, pitch, velocity);
             }
+            old
         });
+        drop(old);
         true
     }
 
-    /// v2.41.0: note source `id` dropped.
+    /// v2.42.0: source `id` as a note clip played by a plug-in instrument in its helper (`argv`, `{rate}` filled in,
+    /// `key` naming the plug-in and its state): the helper the source already has is kept when it is the same one,
+    /// else one is started outside the audio thread's lock, and the one replaced ends there too.
+    pub fn note_source_plugin(&self, id: u32, frames: usize, argv_json: &str, key: &str, notes: &[(u64, u64, u8, u8)]) -> Result<(), String> {
+        let kept = self.with(|s| s.player.take_note_plugin(id, key));
+        let live = match kept {
+            Some(live) => live,
+            None => {
+                let argv = crate::helper::helper_argv(argv_json, self.rate as f32)?;
+                crate::instruments::Live::Plugin(Box::new(crate::helper::HelperInstrument::new(crate::helper::Helper::spawn(&argv, key.to_string())?)))
+            }
+        };
+        let old = self.with(|s| {
+            let old = s.player.set_note_source_plugin(id, frames.max(1), live);
+            for &(on, off, pitch, velocity) in notes {
+                s.player.add_note(id, on, off, pitch, velocity);
+            }
+            old
+        });
+        drop(old);
+        Ok(())
+    }
+
+    /// v2.41.0: note source `id` dropped (v2.42.0: a plug-in's helper ending outside the audio thread's lock).
     pub fn note_source_off(&self, id: u32) {
-        self.with(|s| s.player.remove_note_source(id));
+        let old = self.with(|s| s.player.remove_note_source(id));
+        drop(old);
     }
 
     pub fn live_instrument(&self, code: u32, values: &[f32]) {

@@ -406,7 +406,25 @@ export interface PluginFx {
   bypass?: boolean;
 }
 
-export type TrackFx = FilterFx | CompressorFx | DenoiseFx | ReverbFx | EchoFx | ChorusFx | LimiterFx | TremoloFx | GateFx | PhaserFx | FlangerFx | VoiceFx | DeHumFx | DeClickFx | DeReverbFx | ProcessorFx | PluginFx;
+/** v2.42.0: a rack of parallel chains (the core's RACK, RACK_CHAIN and RACK_END around the chains' stages): every
+ *  chain hears the rack's input, each at its gain and pan (a muted one silent), and their sum is mixed with the input
+ *  by `mix` (0 dry, 1 only the chains). A chain holds any effect but another rack; its stages are not automated. */
+export interface RackChain {
+  name: string;
+  gainDb: number;
+  pan: number;
+  mute?: boolean;
+  fx: TrackFx[];
+}
+export interface RackFx {
+  kind: "rack";
+  name: string;
+  mix: number;
+  chains: RackChain[];
+  bypass?: boolean;
+}
+
+export type TrackFx = FilterFx | CompressorFx | DenoiseFx | ReverbFx | EchoFx | ChorusFx | LimiterFx | TremoloFx | GateFx | PhaserFx | FlangerFx | VoiceFx | DeHumFx | DeClickFx | DeReverbFx | ProcessorFx | PluginFx | RackFx;
 
 /** PT-16: a MIDI effect: transpose by semitones; scale and offset velocity; quantize starts to a grid of beats (at the
  *  session's tempo, 120 when it has none) by a strength from 0 to 1. */
@@ -578,7 +596,7 @@ export type MidiFx =
   | { kind: "delay"; ms: number }
   | { kind: "arpeggio"; mode: "up" | "down" | "updown" | "order" | "random"; beats: number; octaves: number; gate: number };
 
-const FX_KINDS: ReadonlySet<string> = new Set(["highpass", "lowpass", "peak", "lowshelf", "highshelf", "compressor", "denoise", "reverb", "echo", "chorus", "limiter", "tremolo", "gate", "phaser", "flanger", "voice", "dehum", "declick", "dereverb", "processor", "plugin"]);
+const FX_KINDS: ReadonlySet<string> = new Set(["highpass", "lowpass", "peak", "lowshelf", "highshelf", "compressor", "denoise", "reverb", "echo", "chorus", "limiter", "tremolo", "gate", "phaser", "flanger", "voice", "dehum", "declick", "dereverb", "processor", "plugin", "rack"]);
 
 /** The bypass groups (Track > Bypass Inserts): every insert, or those of one kind of processing. */
 export type FxCategory = "all" | "eq" | "dynamics" | "reverb" | "delay" | "modulation";
@@ -603,6 +621,17 @@ export function cleanFx(fx: readonly TrackFx[]): TrackFx[] {
     .filter((f) => FX_KINDS.has(f.kind) && (f.kind !== "processor" || PROCESSOR_BY_ID.has(f.id)) && (f.kind !== "plugin" || (typeof f.name === "string" && LIVE_PLUGIN.test(f.name))))
     .map((f): TrackFx => {
       const bypass = f.bypass ? { bypass: true } : {};
+      if (f.kind === "rack") {
+        // up to 8 chains of up to 16 effects each, no rack inside a rack
+        const chains = (Array.isArray(f.chains) ? f.chains : []).slice(0, 8).map((c, i): RackChain => ({
+          name: typeof c?.name === "string" && c.name.trim() ? c.name.trim().slice(0, 40) : `Chain ${i + 1}`,
+          gainDb: clamp(Number(c?.gainDb), -60, 12, 0),
+          pan: clamp(Number(c?.pan), -1, 1, 0),
+          ...(c?.mute ? { mute: true } : {}),
+          fx: cleanFx((Array.isArray(c?.fx) ? c.fx : []).filter((x) => x?.kind !== "rack")).slice(0, 16),
+        }));
+        return { kind: "rack", name: typeof f.name === "string" && f.name.trim() ? f.name.trim().slice(0, 60) : "Rack", mix: clamp(f.mix, 0, 1, 1), chains, ...bypass };
+      }
       if (f.kind === "plugin") {
         const values: Record<string, number> = {};
         for (const [k, v] of Object.entries(f.values ?? {})) if (/^p\d+$/.test(k) && typeof v === "number" && Number.isFinite(v)) values[k] = v;
@@ -1734,7 +1763,7 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
     case "set-fx-automation":
       return mapTrack(doc, cmd.trackId, (t) => {
         const target = t.fx?.[cmd.fxIndex];
-        if (!t.fx || !target || target.kind === "processor" || target.kind === "compressor" || target.kind === "dehum" || target.kind === "declick" || target.kind === "dereverb" || target.kind === "denoise" || target.kind === "reverb" || target.kind === "echo" || target.kind === "chorus" || target.kind === "limiter" || target.kind === "tremolo" || target.kind === "gate" || target.kind === "phaser" || target.kind === "flanger" || target.kind === "voice" || target.kind === "plugin") return t;
+        if (!t.fx || !target || target.kind === "processor" || target.kind === "compressor" || target.kind === "dehum" || target.kind === "declick" || target.kind === "dereverb" || target.kind === "denoise" || target.kind === "reverb" || target.kind === "echo" || target.kind === "chorus" || target.kind === "limiter" || target.kind === "tremolo" || target.kind === "gate" || target.kind === "phaser" || target.kind === "flanger" || target.kind === "voice" || target.kind === "plugin" || target.kind === "rack") return t;
         const { [cmd.param]: _old, ...others } = target.automation ?? {};
         const automation = cmd.points.length ? { ...others, [cmd.param]: cmd.points } : others;
         const next = cleanFx(t.fx.map((f, i) => (i === cmd.fxIndex ? { ...target, automation } : f)));
@@ -2550,14 +2579,17 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
           const sourceIn = Math.round(cmd.sourceIn);
           const length = Math.round(cmd.length);
           const available = sessionLength(media, doc.sampleRate) - Math.round((sourceIn * doc.sampleRate) / media.sampleRate);
-          if (start < 0 || sourceIn < 0 || length < 1 || length > available) return c;
+          // v2.42.0: a note clip may run past its rendering (a longer clip, a loop): it is marked stale and the bounce
+          // renders it at its new length; the core plays its notes at once
+          const past = c.notes !== undefined && length > available;
+          if (start < 0 || sourceIn < 0 || length < 1 || (length > available && !past)) return c;
           if (start === c.start && sourceIn === c.sourceIn && length === c.length) return c;
           const takes = c.takes?.map((t) => t + (sourceIn - c.sourceIn));
           const mediaLength = sessionLength(media, doc.sampleRate);
           if (takes && takes.some((t) => t < 0 || t + length > mediaLength)) return c;
           changed = true;
           const fadeIn = Math.min(c.fadeIn ?? 0, length);
-          return { ...c, start, sourceIn, length, fadeIn, fadeOut: Math.min(c.fadeOut ?? 0, length - fadeIn), ...(takes ? { takes } : {}) };
+          return { ...c, start, sourceIn, length, fadeIn, fadeOut: Math.min(c.fadeOut ?? 0, length - fadeIn), ...(takes ? { takes } : {}), ...(past ? { stale: true } : {}) };
         });
         return changed ? { ...t, clips } : t;
       });

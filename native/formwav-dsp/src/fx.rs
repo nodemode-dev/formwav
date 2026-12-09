@@ -1236,6 +1236,147 @@ impl std::fmt::Debug for Hosted {
     }
 }
 
+/// v2.42.0: a rack of parallel chains on a bus's chain. A chain's stream opens with RACK (a = the mix, 0 to 1), each
+/// chain with RACK_CHAIN (a = gain dB, b = pan, c = 1 muted), the stages that follow going into it, and RACK_END
+/// closes it; the rack is then one stage of the chain.
+pub const RACK: u8 = 22;
+pub const RACK_CHAIN: u8 = 23;
+pub const RACK_END: u8 = 24;
+
+/// A delay of a fixed number of frames on two channels, for lining chains of different latency up.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Delay2 {
+    frames: usize,
+    buf: [Vec<f32>; 2],
+    at: usize,
+}
+
+impl Delay2 {
+    pub fn new(frames: usize) -> Delay2 {
+        Delay2 { frames, buf: [vec![0.0; frames], vec![0.0; frames]], at: 0 }
+    }
+
+    pub fn run(&mut self, left: &mut [f32], right: &mut [f32]) {
+        if self.frames == 0 {
+            return;
+        }
+        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+            let (ol, or) = (self.buf[0][self.at], self.buf[1][self.at]);
+            self.buf[0][self.at] = *l;
+            self.buf[1][self.at] = *r;
+            *l = ol;
+            *r = or;
+            self.at = (self.at + 1) % self.frames;
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.buf[0].fill(0.0);
+        self.buf[1].fill(0.0);
+        self.at = 0;
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RackChain {
+    pub stages: Vec<Stage>,
+    gains: (f32, f32),
+    pad: Delay2,
+}
+
+/// The rack: every chain hears the rack's input, each is delayed to the slowest chain's latency and summed at its gain
+/// and pan, and the sum is mixed with the input (delayed as much) by `mix`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rack {
+    pub chains: Vec<RackChain>,
+    mix: f32,
+    dry: Delay2,
+    latency: usize,
+    scratch: [Vec<f32>; 4],
+}
+
+impl Rack {
+    pub fn new(mix: f32) -> Rack {
+        Rack { chains: Vec::new(), mix: if mix.is_finite() { mix.clamp(0.0, 1.0) } else { 1.0 }, dry: Delay2::default(), latency: 0, scratch: Default::default() }
+    }
+
+    pub fn add_chain(&mut self, gain_db: f32, pan: f32, muted: bool) {
+        let g = if muted || !gain_db.is_finite() { 0.0 } else { 10f32.powf(gain_db.clamp(-96.0, 24.0) / 20.0) };
+        let (l, r) = crate::render::pan_gains(if pan.is_finite() { pan } else { 0.0 });
+        self.chains.push(RackChain { stages: Vec::new(), gains: (g * l, g * r), pad: Delay2::default() });
+    }
+
+    pub fn push(&mut self, stage: Stage) {
+        if self.chains.is_empty() {
+            self.add_chain(0.0, 0.0, false);
+        }
+        if let Some(c) = self.chains.last_mut() {
+            c.stages.push(stage);
+        }
+    }
+
+    /// Lines the chains up: each is delayed to the slowest one's latency, and the input to the rack's.
+    pub fn finish(&mut self) {
+        let lat: Vec<usize> = self.chains.iter().map(|c| c.stages.iter().map(|s| s.latency()).sum()).collect();
+        self.latency = lat.iter().copied().max().unwrap_or(0);
+        for (c, l) in self.chains.iter_mut().zip(lat) {
+            c.pad = Delay2::new(self.latency - l);
+        }
+        self.dry = Delay2::new(self.latency);
+    }
+
+    pub fn latency(&self) -> usize {
+        self.latency
+    }
+
+    pub fn process_block(&mut self, left: &mut [f32], right: &mut [f32]) {
+        let n = left.len().min(right.len());
+        for s in self.scratch.iter_mut() {
+            if s.len() < n {
+                s.resize(n, 0.0);
+            }
+        }
+        let [sl, sr, cl, cr] = &mut self.scratch;
+        let (sl, sr, cl, cr) = (&mut sl[..n], &mut sr[..n], &mut cl[..n], &mut cr[..n]);
+        sl.fill(0.0);
+        sr.fill(0.0);
+        for chain in self.chains.iter_mut() {
+            cl.copy_from_slice(&left[..n]);
+            cr.copy_from_slice(&right[..n]);
+            for s in chain.stages.iter_mut() {
+                s.process_block(cl, cr);
+            }
+            chain.pad.run(cl, cr);
+            let (gl, gr) = chain.gains;
+            for j in 0..n {
+                sl[j] += cl[j] * gl;
+                sr[j] += cr[j] * gr;
+            }
+        }
+        self.dry.run(&mut left[..n], &mut right[..n]);
+        let (wet, dry) = (self.mix, 1.0 - self.mix);
+        for j in 0..n {
+            left[j] = left[j] * dry + sl[j] * wet;
+            right[j] = right[j] * dry + sr[j] * wet;
+        }
+    }
+
+    pub fn reset(&mut self) {
+        for c in self.chains.iter_mut() {
+            for s in c.stages.iter_mut() {
+                s.reset();
+            }
+            c.pad.reset();
+        }
+        self.dry.reset();
+    }
+
+    /// The hosted plug-ins inside, in order.
+    pub fn hosted_mut(&mut self) -> impl Iterator<Item = &mut Hosted> {
+        self.chains.iter_mut().flat_map(|c| c.stages.iter_mut()).filter_map(|s| if let Stage::Hosted(h) = s { Some(h) } else { None })
+    }
+}
+
 /// One of formwav's studio processors (native/formwav-studio), made from a spec "id;param=value;...".
 pub const PROCESSOR: u8 = 20;
 
@@ -1383,6 +1524,7 @@ pub enum Stage {
     DeReverb(Box<DeReverb>),
     Processor(Box<Processor>),
     Hosted(Hosted),
+    Rack(Box<Rack>),
 }
 
 impl Stage {
@@ -1400,6 +1542,10 @@ impl Stage {
             if let Some(i) = h.0.as_mut() {
                 i.process_block(left, right);
             }
+            return;
+        }
+        if let Stage::Rack(x) = self {
+            x.process_block(left, right);
             return;
         }
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
@@ -1434,6 +1580,7 @@ impl Stage {
             Stage::DeReverb(x) => x.latency(),
             Stage::Processor(x) => x.latency(),
             Stage::Hosted(h) => h.0.as_ref().map_or(0, |i| i.latency()),
+            Stage::Rack(x) => x.latency(),
             _ => 0,
         }
     }
@@ -1503,6 +1650,11 @@ impl Stage {
                 }
                 None => (l, r),
             },
+            Stage::Rack(x) => {
+                let (mut a, mut b) = ([l], [r]);
+                x.process_block(&mut a, &mut b);
+                (a[0], b[0])
+            }
         }
     }
 
@@ -1529,6 +1681,7 @@ impl Stage {
                     i.reset();
                 }
             }
+            Stage::Rack(x) => x.reset(),
         }
     }
 }

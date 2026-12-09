@@ -28,6 +28,8 @@ pub struct PlayClip {
 pub enum NoteInstrument {
     Synth(crate::synth::Patch),
     Other(crate::instruments::Kind, Vec<f32>),
+    /// v2.42.0: a plug-in instrument in its helper, made off the audio thread and handed to the source (native output)
+    Plugin,
 }
 
 impl NoteInstrument {
@@ -51,6 +53,16 @@ impl NoteInstrument {
         match self {
             NoteInstrument::Synth(patch) => crate::instruments::Live::Synth(crate::synth::Synth::new(*patch, rate)),
             NoteInstrument::Other(kind, values) => crate::instruments::Live::Other(crate::instruments::Instrument::new(*kind, values, rate)),
+            NoteInstrument::Plugin => crate::instruments::Live::Synth(crate::synth::Synth::new(crate::synth::Patch { gain: 0.0, ..crate::synth::Patch::default() }, rate)),
+        }
+    }
+
+    /// The channels its source holds: a plug-in's stereo, the others' one.
+    fn channels(&self) -> usize {
+        if matches!(self, NoteInstrument::Plugin) {
+            2
+        } else {
+            1
         }
     }
 }
@@ -72,6 +84,8 @@ pub struct NoteSource {
     /// starts again
     window: u64,
     run_from: u64,
+    /// v2.42.0: the notes changed, so the next read starts afresh (a plug-in's helper kept, its notes ended)
+    restart: bool,
 }
 
 impl std::fmt::Debug for NoteSource {
@@ -91,15 +105,22 @@ impl NoteSource {
         if !self.sorted {
             self.notes.sort_by_key(|n| (n.0, n.1));
             self.sorted = true;
-            self.live = None;
+            self.restart = true;
         }
         let lo = self.rendered_to.saturating_sub(self.window).max(self.run_from);
-        let fresh = self.live.is_none() || a > self.rendered_to || a < lo;
+        let fresh = self.restart || self.live.is_none() || a > self.rendered_to || a < lo;
         if !fresh && b <= self.rendered_to {
             return None;
         }
         if fresh {
-            let mut live = self.instrument.make(rate);
+            self.restart = false;
+            let mut live = match self.live.take() {
+                Some(mut kept) if kept.always_runs() => {
+                    kept.all_off();
+                    kept
+                }
+                _ => self.instrument.make(rate),
+            };
             self.next = self.notes.partition_point(|n| n.0 < a);
             self.held.clear();
             for &(on, off, pitch, velocity) in &self.notes[..self.next] {
@@ -113,7 +134,10 @@ impl NoteSource {
             self.run_from = a;
         }
         let start = self.rendered_to;
+        let stereo = self.instrument.channels() == 2;
         let mut out = vec![0.0f32; (b - start) as usize];
+        let mut right = if stereo { vec![0.0f32; (b - start) as usize] } else { Vec::new() };
+        let mut scratch = Vec::new();
         let Some(live) = self.live.as_mut() else { return None };
         let mut t = start;
         loop {
@@ -146,10 +170,18 @@ impl NoteSource {
                 e = e.min(off);
             }
             let e = e.max(t + 1).min(b);
-            live.render(&mut out[(t - start) as usize..(e - start) as usize]);
+            let span = (t - start) as usize..(e - start) as usize;
+            if stereo {
+                live.render_stereo(&mut out[span.clone()], &mut right[span], &mut scratch);
+            } else {
+                live.render(&mut out[span]);
+            }
             t = e;
         }
         self.rendered_to = b;
+        if stereo {
+            return Some((start, out.iter().zip(&right).flat_map(|(l, r)| [*l, *r]).collect()));
+        }
         Some((start, out))
     }
 }
@@ -349,6 +381,8 @@ pub struct Player {
     /// Each bus stage's design and its filter automation, parallel to `bus_fx`, as `clip_fx_spec` and `clip_fx_auto`.
     bus_fx_spec: Vec<Vec<(u8, f32, f32, f32)>>,
     bus_fx_auto: Vec<Vec<(usize, [u32; 3])>>,
+    /// v2.42.0: the rack being built on the last bus's chain (between RACK and RACK_END); its stages go into its chains.
+    rack: Option<Box<crate::fx::Rack>>,
     /// The law for a mono source's pan: 0 the balance every session had, 1 to 3 the -3, -4.5 and -6 dB laws.
     pan_law: u8,
     /// RX-16, S17: whether every chain has heard the samples its read-ahead skips (cleared on a seek, a loop's wrap and
@@ -577,6 +611,39 @@ impl Player {
     /// Appends a stage of any kind to the most recently added bus's chain; false with no bus or a refused stage.
     pub fn add_bus_stage(&mut self, kind: u8, a: f32, b: f32, c: f32, d: f32, e: f32) -> bool {
         let rate = if self.rate > 0.0 { self.rate } else { 48000.0 };
+        if self.bus_fx.is_empty() {
+            return false;
+        }
+        if kind == crate::fx::RACK {
+            self.rack = Some(Box::new(crate::fx::Rack::new(a)));
+            return true;
+        }
+        if kind == crate::fx::RACK_CHAIN {
+            return match self.rack.as_mut() {
+                Some(r) => {
+                    r.add_chain(a, b, c >= 0.5);
+                    true
+                }
+                None => false,
+            };
+        }
+        if kind == crate::fx::RACK_END {
+            let Some(mut r) = self.rack.take() else { return false };
+            r.finish();
+            if let Some(chain) = self.bus_fx.last_mut() {
+                chain.push(crate::fx::Stage::Rack(r));
+            }
+            if let Some(specs) = self.bus_fx_spec.last_mut() {
+                specs.push((crate::fx::RACK, 0.0, 0.0, 0.0));
+            }
+            self.primed = false;
+            return true;
+        }
+        if let Some(r) = self.rack.as_mut() {
+            let Some(s) = crate::fx::Stage::design(kind, a, b, c, d, e, rate) else { return false };
+            r.push(s);
+            return true;
+        }
         let (Some(chain), Some(s)) = (self.bus_fx.last_mut(), crate::fx::Stage::design(kind, a, b, c, d, e, rate)) else {
             return false;
         };
@@ -602,6 +669,11 @@ impl Player {
 
     pub fn add_bus_processor(&mut self, spec: &str) -> bool {
         let rate = if self.rate > 0.0 { self.rate } else { 48000.0 };
+        if let Some(r) = self.rack.as_mut() {
+            let Some(s) = crate::fx::Stage::processor(spec, rate) else { return false };
+            r.push(s);
+            return true;
+        }
         let (Some(chain), Some(s)) = (self.bus_fx.last_mut(), crate::fx::Stage::processor(spec, rate)) else {
             return false;
         };
@@ -616,6 +688,10 @@ impl Player {
     /// S17: appends a hosted plug-in (made off the audio thread) to the most recently added bus's chain; false with no
     /// bus. The fader and pan of a track's own bus come after it, as after every stage of the chain.
     pub fn add_bus_insert(&mut self, insert: Box<dyn crate::fx::Insert>) -> bool {
+        if let Some(r) = self.rack.as_mut() {
+            r.push(crate::fx::Stage::Hosted(crate::fx::Hosted(Some(insert))));
+            return true;
+        }
         let Some(chain) = self.bus_fx.last_mut() else { return false };
         chain.push(crate::fx::Stage::Hosted(crate::fx::Hosted(Some(insert))));
         if let Some(specs) = self.bus_fx_spec.last_mut() {
@@ -633,6 +709,13 @@ impl Player {
             if let crate::fx::Stage::Hosted(h) = s {
                 if let Some(i) = h.take() {
                     out.push(i);
+                }
+            }
+            if let crate::fx::Stage::Rack(r) = s {
+                for h in r.hosted_mut() {
+                    if let Some(i) = h.take() {
+                        out.push(i);
+                    }
                 }
             }
         }
@@ -1043,17 +1126,41 @@ impl Player {
 
     /// v2.41.0: source `id` as a note clip played by `instrument`, `frames` long at the player's rate, its notes added
     /// with `add_note`; a source already held under the id (its notes, or a file) is replaced.
-    pub fn set_note_source(&mut self, id: u32, frames: usize, instrument: NoteInstrument) {
+    /// v2.42.0: the source it replaces is handed back (a plug-in's helper then ends where the caller drops it).
+    pub fn set_note_source(&mut self, id: u32, frames: usize, instrument: NoteInstrument) -> Option<NoteSource> {
         let rate = self.rate.max(1.0) as u32;
         let window = NOTE_WINDOW.min(frames.max(1));
-        self.alloc_source_window(id, rate, 1, frames.max(1), if window >= frames { 0 } else { window });
+        let channels = instrument.channels();
+        self.alloc_source_window(id, rate, channels, frames.max(1), if window >= frames { 0 } else { window });
         // a whole source (a short clip) is held as a window as long as itself, so the ring's range rules still apply
         if !self.windows.contains_key(&id) {
             let len = frames.max(1);
-            self.sources.insert(id, AudioBuffer { sample_rate: rate, channels: vec![vec![0.0; len]] });
+            self.sources.insert(id, AudioBuffer { sample_rate: rate, channels: vec![vec![0.0; len]; channels] });
             self.windows.insert(id, SourceWindow { total: len, len, lo: 0, hi: 0 });
         }
-        self.note_sources.insert(id, NoteSource { instrument, live: None, notes: Vec::new(), sorted: true, rendered_to: 0, next: 0, held: Vec::new(), window: window as u64, run_from: 0 });
+        self.note_sources.insert(id, NoteSource { instrument, live: None, notes: Vec::new(), sorted: true, rendered_to: 0, next: 0, held: Vec::new(), window: window as u64, run_from: 0, restart: false })
+    }
+
+    /// v2.42.0: source `id` as a note clip played by a plug-in instrument in its helper (`live`, made off the audio
+    /// thread); the source it replaces is handed back.
+    #[cfg(feature = "native")]
+    pub fn set_note_source_plugin(&mut self, id: u32, frames: usize, live: crate::instruments::Live) -> Option<NoteSource> {
+        let old = self.set_note_source(id, frames, NoteInstrument::Plugin);
+        if let Some(ns) = self.note_sources.get_mut(&id) {
+            ns.live = Some(live);
+        }
+        old
+    }
+
+    /// v2.42.0: the plug-in instrument of note source `id` taken out when its helper is the one `key` names, so the
+    /// same plug-in carries on through a change of notes instead of starting again.
+    #[cfg(feature = "native")]
+    pub fn take_note_plugin(&mut self, id: u32, key: &str) -> Option<crate::instruments::Live> {
+        let ns = self.note_sources.get_mut(&id)?;
+        match &ns.live {
+            Some(crate::instruments::Live::Plugin(p)) if p.key() == key => ns.live.take(),
+            _ => None,
+        }
     }
 
     /// v2.41.0: a note of note source `id`, from source frame `on` to `off`.
@@ -1067,11 +1174,13 @@ impl Player {
     }
 
     /// v2.41.0: the note source `id` (and its source) dropped.
-    pub fn remove_note_source(&mut self, id: u32) {
-        if self.note_sources.remove(&id).is_some() {
+    pub fn remove_note_source(&mut self, id: u32) -> Option<NoteSource> {
+        let old = self.note_sources.remove(&id);
+        if old.is_some() {
             self.sources.remove(&id);
             self.windows.remove(&id);
         }
+        old
     }
 
     /// v2.41.0: every note source read by a clip between `from` and `n` frames on (and the read-ahead past them) played
@@ -1324,6 +1433,7 @@ impl Player {
     }
 
     pub fn clear_buses(&mut self) {
+        self.rack = None;
         self.buses.clear();
         self.bus_fx.clear();
         self.bus_fx_spec.clear();

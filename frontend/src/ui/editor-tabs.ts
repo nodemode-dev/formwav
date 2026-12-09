@@ -8,11 +8,12 @@
  * panel: its toggle flips its hidden flag, so the dock's tabs and its one-at-a-time rule treat it like the others.
  */
 import type { Engine } from "../engine";
-import { cleanSynth, DEFAULT_SYNTH, type Instrument, type MidiFx, type SynthPatch, type Track, type TrackFx } from "../engine/document";
+import { cleanFx, cleanSynth, DEFAULT_SYNTH, type Instrument, type MidiFx, type RackChain, type SynthPatch, type Track, type TrackFx } from "../engine/document";
 import { PROCESSOR_BY_ID, PROCESSORS, processorValues } from "../engine/processors";
 import { INSTRUMENT_NAMES, INSTRUMENT_PARAMS, instrumentValues, isInstrumentKind, type InstrumentKind } from "../engine/instruments";
 import type { Player } from "../audio/player";
 import { renderNotes, scheduleBounce } from "../audio/notes";
+import { loadDeviceGroups, saveDeviceGroups, type DeviceGroup } from "../io/device-groups-client";
 import { setText } from "../vendor/nodemode/dom-stable";
 
 type Param = [key: string, label: string, min: number, max: number, unit: string, log?: boolean, steps?: string[]];
@@ -64,7 +65,15 @@ export function processorKind(id: string): Kind | undefined {
   return k;
 }
 
-const kindOf = (f: TrackFx): Kind | undefined => (f.kind === "processor" ? processorKind(f.id) : f.kind === "plugin" ? { label: f.label || f.name, sub: "Plug-in", params: [], init: {} } : KINDS[f.kind]);
+const RACK_MIX: Param = ["mix", "Mix", 0, 1, ""];
+const kindOf = (f: TrackFx): Kind | undefined => (f.kind === "processor" ? processorKind(f.id) : f.kind === "plugin" ? { label: f.label || f.name, sub: "Plug-in", params: [], init: {} } : f.kind === "rack" ? { label: f.name, sub: f.chains.length === 1 ? "Rack · 1 chain" : `Rack · ${f.chains.length} chains`, params: [RACK_MIX], init: { mix: 1 } } : KINDS[f.kind]);
+/** v2.42.0: a rack chain's own knobs, its level and its place left to right. */
+const CHAIN_PARAMS: Param[] = [["gainDb", "Level", -60, 12, "dB"], ["pan", "Pan", -1, 1, ""]];
+const CHAIN_KIND: Kind = { label: "Chain", sub: "Rack chain", params: CHAIN_PARAMS, init: { gainDb: 0, pan: 0 } };
+/** A new rack: two chains at full level, the first dry and the second with a reverb, all of them heard. */
+export function newRack(): TrackFx {
+  return { kind: "rack", name: "Rack", mix: 1, chains: [{ name: "Chain 1", gainDb: 0, pan: 0, fx: [] }, { name: "Chain 2", gainDb: -6, pan: 0, fx: [{ kind: "reverb", room: 0.6, damping: 0.5, mix: 1, width: 1 }] }] };
+}
 const valuesOf = (f: TrackFx): Record<string, number> => (f.kind === "processor" ? f.values : (f as unknown as Record<string, number>));
 
 // the device panel's MIDI effects: each one's knobs (the arpeggio's mode stepped through its names), as the catalogue ranges them
@@ -173,7 +182,7 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
   if (!anchor || !view) return;
 
   const chain = panel("fw-chain", "Devices");
-  chain.innerHTML = `<div class="fw-chain-head"><select class="fw-dev-track" aria-label="Track whose devices are shown" translate="no"></select><span class="fw-chain-title"></span><span class="fw-chain-hint">Drag a knob up or down, or use the arrow keys; it applies when you let go. Drag a device by its name to move it.</span><select class="fw-dev-add" aria-label="Add a device"></select></div><div class="fw-chain-row"></div>`;
+  chain.innerHTML = `<div class="fw-chain-head"><select class="fw-dev-track" aria-label="Track whose devices are shown" translate="no"></select><span class="fw-chain-title"></span><span class="fw-chain-hint">Drag a knob up or down, or use the arrow keys; it applies when you let go. Drag a device by its name to move it.</span><select class="fw-dev-add" aria-label="Add a device"></select><button type="button" class="fw-ibtn fw-dev-save" title="Keep this track's audio effects as a group to drop onto any track">Save as group</button></div><div class="fw-chain-row"></div>`;
   const synth = panel("fw-synth", "Synth");
   const keys: string[] = [];
   const blacks: string[] = [];
@@ -226,8 +235,8 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
     return doc.tracks[i >= 0 ? i : 0] ?? null;
   };
   const isNoteTrack = (t: Track) => !!t.instrument || !!t.midiFx?.length || t.clips.some((c) => c.notes !== undefined);
-  const knobHtml = (g: string, i: number, k: Kind, p: Param, value: number) =>
-    `<div class="fw-knob" data-g="${g}" data-i="${i}" data-key="${p[0]}" tabindex="0" role="slider" aria-label="${k.label} · ${p[1]}" aria-valuemin="${p[2]}" aria-valuemax="${p[3]}" aria-valuenow="${value}"><svg viewBox="0 0 48 48" aria-hidden="true"><path class="fw-knob-track" d="${TRACK_ARC}"></path><path class="fw-knob-arc" d="${arc(toT(value, p))}"></path><circle cx="24" cy="24" r="11"></circle></svg><span class="fw-knob-value">${shown(value, p)}</span><span class="fw-knob-label">${p[1]}</span></div>`;
+  const knobHtml = (g: string, i: number, k: Kind, p: Param, value: number, at = "") =>
+    `<div class="fw-knob" data-g="${g}" data-i="${i}"${at} data-key="${p[0]}" tabindex="0" role="slider" aria-label="${k.label} · ${p[1]}" aria-valuemin="${p[2]}" aria-valuemax="${p[3]}" aria-valuenow="${value}"><svg viewBox="0 0 48 48" aria-hidden="true"><path class="fw-knob-track" d="${TRACK_ARC}"></path><path class="fw-knob-arc" d="${arc(toT(value, p))}"></path><circle cx="24" cy="24" r="11"></circle></svg><span class="fw-knob-value">${shown(value, p)}</span><span class="fw-knob-label">${p[1]}</span></div>`;
   const shell = (g: string, i: number, k: Kind, body: string, extra: string, tools: string) =>
     `<div class="fw-fx-card fw-dev-${g}${k.params.length > 3 ? " fw-fx-card-wide" : ""}" data-g="${g}" data-i="${i}"><div class="fw-fx-top" draggable="${g === "inst" ? "false" : "true"}" title="${g === "inst" ? "" : "Drag to move it in the chain"}"><span class="fw-fx-names"><span class="fw-fx-name"${g === "fx" && k.sub === "Plug-in" ? ' translate="no"' : ""}>${k.label.replace(/</g, "&lt;")}</span><span class="fw-fx-sub">${k.sub}</span></span>${extra}${tools}</div><div class="fw-fx-knobs">${body}</div></div><span class="fw-fx-link" aria-hidden="true">${ARROW}</span>`;
   const editButton = (g: string, i: number, open: boolean) => `<button type="button" class="fw-ibtn fw-dev-edit" data-g="${g}" data-i="${i}" title="Open its own window; what you set there is kept when you close it">${open ? "Done" : "Edit"}</button>`;
@@ -240,8 +249,36 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
     const knobs = k.params.map((p) => knobHtml("fx", i, k, p, Number(v[p[0]] ?? k.init[p[0]] ?? p[2]))).join("");
     const gr = f.kind === "processor" && PROCESSOR_BY_ID.get(f.id)?.category === "Dynamics" ? `<span class="fw-fx-gr" data-i="${i}" title="Gain reduction as it plays">GR 0.0 dB</span>` : "";
     const edit = f.kind === "plugin" && plugins.get(f.name)?.editor ? editButton("fx", i, editing.has(f.name)) : "";
+    if (f.kind === "rack") return shell("fx", i, k, knobs + rackBody(f, i), "", `<button type="button" class="fw-fx-bypass" data-g="fx" data-i="${i}" aria-pressed="${!f.bypass}" aria-label="${k.label.replace(/"/g, "&quot;")} · On" title="On or bypassed">${POWER}</button><button type="button" class="fw-fx-remove" data-g="fx" data-i="${i}" aria-label="Remove: ${k.label.replace(/"/g, "&quot;")}" title="Remove">${CROSS}</button>`);
     return shell("fx", i, k, knobs, gr, `${edit}<button type="button" class="fw-fx-bypass" data-g="fx" data-i="${i}" aria-pressed="${!f.bypass}" aria-label="${k.label} · On" title="On or bypassed">${POWER}</button><button type="button" class="fw-fx-remove" data-g="fx" data-i="${i}" aria-label="Remove: ${k.label}" title="Remove">${CROSS}</button>`);
   };
+  // v2.42.0: a rack's chains, each a row: its name, Mute, its level and pan, its devices (small cards with their
+  // knobs) and a menu that adds one to it; under them Add chain and Save as group
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  const rackDev = (x: TrackFx, i: number, c: number, j: number) => {
+    const k = kindOf(x);
+    if (!k) return "";
+    const v = valuesOf(x);
+    const at = ` data-c="${c}" data-j="${j}"`;
+    const knobs = k.params.slice(0, 3).map((p) => knobHtml("rx", i, k, p, Number(v[p[0]] ?? k.init[p[0]] ?? p[2]), at)).join("");
+    return `<div class="fw-rack-dev" data-i="${i}"${at}><div class="fw-rack-dev-top"><span class="fw-rack-dev-name"${x.kind === "plugin" ? ' translate="no"' : ""}>${esc(k.label)}</span><button type="button" class="fw-rack-bypass" data-i="${i}"${at} aria-pressed="${!x.bypass}" aria-label="${esc(k.label)} · On" title="On or bypassed">${POWER}</button><button type="button" class="fw-rack-remove" data-i="${i}"${at} aria-label="Remove: ${esc(k.label)}" title="Remove">${CROSS}</button></div><div class="fw-rack-dev-knobs">${knobs}</div></div>`;
+  };
+  const rackBody = (f: Extract<TrackFx, { kind: "rack" }>, i: number) => {
+    const chains = f.chains
+      .map((ch, c) => {
+        const at = ` data-c="${c}"`;
+        const knobs = CHAIN_PARAMS.map((p) => knobHtml("rc", i, CHAIN_KIND, p, Number(ch[p[0] as "gainDb" | "pan"]), at)).join("");
+        return `<div class="fw-rack-chain" data-i="${i}"${at}><div class="fw-rack-chain-head"><span class="fw-rack-chain-name">${esc(ch.name)}</span><span class="fw-rack-chain-tools"><button type="button" class="fw-rack-mute" data-i="${i}"${at} aria-pressed="${!!ch.mute}" title="Mute this chain">Mute</button><button type="button" class="fw-rack-del-chain" data-i="${i}"${at} aria-label="Remove ${esc(ch.name)}" title="Remove this chain">${CROSS}</button></span></div><div class="fw-rack-chain-knobs">${knobs}</div><div class="fw-rack-devs">${ch.fx.map((x, j) => rackDev(x, i, c, j)).join("")}<select class="fw-rack-add" data-i="${i}"${at} aria-label="Add a device to ${esc(ch.name)}">${rackOptions()}</select></div></div>`;
+      })
+      .join("");
+    return `<div class="fw-rack">${chains}<div class="fw-rack-foot"><button type="button" class="fw-ibtn fw-rack-add-chain" data-i="${i}"${f.chains.length >= 8 ? " disabled" : ""}>Add chain</button><button type="button" class="fw-ibtn fw-rack-save" data-i="${i}">Save as group</button></div></div>`;
+  };
+  // what a chain can hold: every audio effect, studio processor and plug-in effect, never another rack
+  const rackOptions = () =>
+    `<option value="">Add to this chain...</option>` +
+    `<optgroup label="Audio effects">${Object.entries(KINDS).map(([kind, k]) => `<option value="fx:${kind}">${k.label}</option>`).join("")}</optgroup>` +
+    `<optgroup label="Studio processors">${PROCESSORS.map((p) => `<option value="proc:${p.id}">${p.name}</option>`).join("")}</optgroup>` +
+    (plugins.size ? `<optgroup label="Plug-in effects">${[...plugins].map(([id, p]) => `<option value="plug:${esc(id)}" translate="no">${esc(p.name)} (${p.format.toUpperCase()})</option>`).join("")}</optgroup>` : "");
   const midiCard = (f: MidiFx, i: number) => {
     const k = MIDI_KINDS[f.kind];
     const v = midiValues(f);
@@ -267,18 +304,29 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
   const plugins = new Map<string, { name: string; format: string; editor: boolean }>();
   const instrumentList = new Map<string, { name: string; format: string; editor: boolean }>();
   let addSig = "";
+  // v2.42.0: the saved device groups (the engine's device-groups.json), offered in the add menu
+  let groups: DeviceGroup[] = [];
   const fillAdd = (noteTrack: boolean) => {
-    const sig = `${noteTrack}|${plugins.size}`;
+    const sig = `${noteTrack}|${plugins.size}|${groups.map((g) => g.name).join("/")}`;
     if (sig === addSig) return;
     addSig = sig;
     const group = (label: string, items: string) => (items ? `<optgroup label="${label}">${items}</optgroup>` : "");
     addPick.innerHTML =
       `<option value="">Add a device...</option>` +
       (noteTrack ? group("MIDI effects", (Object.keys(MIDI_KINDS) as MidiFx["kind"][]).map((kind) => `<option value="mfx:${kind}">${MIDI_KINDS[kind].label}</option>`).join("")) : "") +
+      group("Racks", `<option value="rack:new">Rack of parallel chains</option>`) +
+      group("Saved groups", groups.map((g, n) => `<option value="group:${n}">${esc(g.name)} (${g.fx.length === 1 ? "1 device" : `${g.fx.length} devices`})</option>`).join("")) +
       group("Audio effects", Object.entries(KINDS).map(([kind, k]) => `<option value="fx:${kind}">${k.label}</option>`).join("")) +
       group("Studio processors", PROCESSORS.map((p) => `<option value="proc:${p.id}">${p.name}</option>`).join("")) +
       group("Plug-in effects", [...plugins].map(([id, p]) => `<option value="plug:${id.replace(/"/g, "&quot;")}" translate="no">${p.name.replace(/</g, "&lt;")} (${p.format.toUpperCase()})</option>`).join(""));
   };
+  void loadDeviceGroups()
+    .then((list) => {
+      groups = list;
+      addSig = "";
+      render();
+    })
+    .catch(() => undefined);
   void fetch("/api/plugins")
     .then((r) => (r.ok ? r.json() : { plugins: [] }))
     .then((got: { plugins?: { format: string; path: string; name: string; instrument?: boolean; editor?: boolean; error?: string }[] }) => {
@@ -313,7 +361,7 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
     if (track && trackPick.value !== track.id && document.activeElement !== trackPick) trackPick.value = track.id;
     fillAdd(notes);
     const inst = notes && track ? instCard(track) : null;
-    const next = `${track?.id ?? ""}|${inst?.value ?? ""}:${track?.instrument?.kind ?? ""}|${midi.map((f) => f.kind).join(",")}|${fx.map((f) => (f.kind === "processor" ? f.id : f.kind === "plugin" ? f.name : f.kind)).join(",")}|${[...editing].join(",")}`;
+    const next = `${track?.id ?? ""}|${inst?.value ?? ""}:${track?.instrument?.kind ?? ""}|${midi.map((f) => f.kind).join(",")}|${fx.map((f) => (f.kind === "processor" ? f.id : f.kind === "plugin" ? f.name : f.kind === "rack" ? `rack[${f.name}:${f.chains.map((c) => `${c.name}=${c.fx.map((x) => (x.kind === "processor" ? x.id : x.kind === "plugin" ? x.name : x.kind)).join("+")}`).join("/")}]` : f.kind)).join(",")}|${[...editing].join(",")}`;
     if (next !== shape) {
       shape = next;
       row.innerHTML = track ? (inst?.html ?? "") + midi.map(midiCard).join("") + fx.map(card).join("") : "";
@@ -321,6 +369,12 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
       if (sel && inst) sel.value = inst.value;
       return;
     }
+    const paintAt = (knob: HTMLElement | null, p: Param, value: number) => {
+      if (!knob || knob.dataset.dragging || knob.getAttribute("aria-valuenow") === String(value)) return;
+      knob.querySelector(".fw-knob-arc")?.setAttribute("d", arc(toT(value, p)));
+      setText(knob.querySelector(".fw-knob-value"), shown(value, p));
+      knob.setAttribute("aria-valuenow", String(value));
+    };
     const paint = (g: string, i: number, k: Kind, v: Record<string, number> | number[]) =>
       k.params.forEach((p, j) => {
         const knob = row.querySelector<HTMLElement>(`.fw-knob[data-g="${g}"][data-i="${i}"][data-key="${p[0]}"]`);
@@ -337,6 +391,20 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
       const b = row.querySelector(`.fw-fx-bypass[data-g="fx"][data-i="${i}"]`);
       if (b && b.getAttribute("aria-pressed") !== String(!f.bypass)) b.setAttribute("aria-pressed", String(!f.bypass));
       paint("fx", i, k, valuesOf(f));
+      if (f.kind !== "rack") return;
+      f.chains.forEach((ch, c) => {
+        const m = row.querySelector(`.fw-rack-mute[data-i="${i}"][data-c="${c}"]`);
+        if (m && m.getAttribute("aria-pressed") !== String(!!ch.mute)) m.setAttribute("aria-pressed", String(!!ch.mute));
+        for (const p of CHAIN_PARAMS) paintAt(row.querySelector<HTMLElement>(`.fw-knob[data-g="rc"][data-i="${i}"][data-c="${c}"][data-key="${p[0]}"]`), p, ch[p[0] as "gainDb" | "pan"]);
+        ch.fx.forEach((x, j) => {
+          const xk = kindOf(x);
+          if (!xk) return;
+          const xb = row.querySelector(`.fw-rack-bypass[data-i="${i}"][data-c="${c}"][data-j="${j}"]`);
+          if (xb && xb.getAttribute("aria-pressed") !== String(!x.bypass)) xb.setAttribute("aria-pressed", String(!x.bypass));
+          const v = valuesOf(x);
+          for (const p of xk.params.slice(0, 3)) paintAt(row.querySelector<HTMLElement>(`.fw-knob[data-g="rx"][data-i="${i}"][data-c="${c}"][data-j="${j}"][data-key="${p[0]}"]`), p, Number(v[p[0]] ?? xk.init[p[0]] ?? p[2]));
+        });
+      });
     });
     midi.forEach((f, i) => paint("mfx", i, MIDI_KINDS[f.kind], midiValues(f)));
     const ti = track?.instrument;
@@ -353,6 +421,43 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
   const setFx = (fn: (list: TrackFx[]) => TrackFx[]) => {
     const track = target();
     if (track) engine.dispatch({ type: "set-track-fx", trackId: track.id, fx: fn([...(track.fx ?? [])]) });
+  };
+  // v2.42.0: one rack's chains changed, or one of them, each as one undo step
+  const setRack = (i: number, fn: (chains: RackChain[]) => RackChain[]) => setFx((list) => list.map((f, j) => (j === i && f.kind === "rack" ? { ...f, chains: fn([...f.chains]) } : f)));
+  const setChain = (i: number, c: number, fn: (chain: RackChain) => RackChain) => setRack(i, (chains) => chains.map((ch, k) => (k === c ? fn(ch) : ch)));
+  // a device from an add menu's value: an audio effect, a studio processor or an installed plug-in effect
+  const deviceFor = (v: string): TrackFx | null => {
+    const [group, ...rest] = v.split(":");
+    const id = rest.join(":");
+    if (group === "fx" && KINDS[id]) return { kind: id, ...KINDS[id].init } as unknown as TrackFx;
+    if (group === "proc") {
+      const info = PROCESSOR_BY_ID.get(id);
+      return info ? { kind: "processor", id: info.id, values: processorValues(info, undefined) } : null;
+    }
+    if (group === "plug" && plugins.has(id)) {
+      const p = plugins.get(id);
+      return { kind: "plugin", name: id, label: p ? `${p.name} (${p.format.toUpperCase()})` : id };
+    }
+    return null;
+  };
+  const storeGroups = async (next: DeviceGroup[], said: string) => {
+    try {
+      groups = await saveDeviceGroups(next);
+      addSig = "";
+      render();
+      setText(notice, said);
+    } catch (err) {
+      setText(notice, `The group could not be saved: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+  const saveGroup = (fx: TrackFx[], suggested: string) => {
+    if (!fx.length) {
+      setText(notice, "There are no audio effects to save as a group");
+      return;
+    }
+    const name = window.prompt("Name this group of devices", suggested)?.trim().slice(0, 60);
+    if (!name) return;
+    void storeGroups([...groups.filter((g) => g.name !== name), { name, fx }], "Saved the group: pick it under Saved groups to add it to any track");
   };
   // a note track's sound changes with its instrument and its MIDI effects: its note clips are played again
   const replay = (trackId: string, done: string) => {
@@ -379,6 +484,12 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
     const t = target();
     const i = Number(knob.dataset.i);
     const g = knob.dataset.g;
+    if (g === "rc") return CHAIN_PARAMS.find((p) => p[0] === knob.dataset.key);
+    if (g === "rx") {
+      const r = t?.fx?.[i];
+      const x = r?.kind === "rack" ? r.chains[Number(knob.dataset.c)]?.fx[Number(knob.dataset.j)] : undefined;
+      return x ? kindOf(x)?.params.find((p) => p[0] === knob.dataset.key) : undefined;
+    }
     const k = g === "mfx" ? (t?.midiFx?.[i] ? MIDI_KINDS[t.midiFx[i].kind] : undefined) : g === "inst" ? (t?.instrument && isInstrumentKind(t.instrument.kind) ? instrumentKind(t.instrument.kind) : undefined) : t?.fx?.[i] ? kindOf(t.fx[i]) : undefined;
     return k?.params.find((p) => p[0] === knob.dataset.key);
   };
@@ -387,6 +498,11 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
     const key = knob.dataset.key ?? "";
     const g = knob.dataset.g;
     if (g === "mfx") return setMidi((list) => list.map((f, j) => (j === i ? midiWith(f, key, value) : f)));
+    if (g === "rc" || g === "rx") {
+      const c = Number(knob.dataset.c);
+      const at = Number(knob.dataset.j);
+      return setChain(i, c, (ch) => (g === "rc" ? { ...ch, [key]: value } : { ...ch, fx: ch.fx.map((x, j) => (j !== at ? x : x.kind === "processor" ? { ...x, values: { ...x.values, [key]: value } } : ({ ...x, [key]: value } as TrackFx))) }));
+    }
     if (g === "inst") {
       const inst = target()?.instrument;
       if (inst && isInstrumentKind(inst.kind)) setInstrument({ kind: inst.kind, values: { ...(inst as { values?: Record<string, number> }).values, [key]: value } });
@@ -421,6 +537,22 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
   };
   row.addEventListener("click", (e) => {
     const el = e.target as HTMLElement;
+    const rackBtn = el.closest<HTMLElement>(".fw-rack-bypass, .fw-rack-remove, .fw-rack-mute, .fw-rack-del-chain, .fw-rack-add-chain, .fw-rack-save");
+    if (rackBtn) {
+      const i = Number(rackBtn.dataset.i);
+      const c = Number(rackBtn.dataset.c);
+      const j = Number(rackBtn.dataset.j);
+      const cls = rackBtn.classList;
+      if (cls.contains("fw-rack-bypass")) return setChain(i, c, (ch) => ({ ...ch, fx: ch.fx.map((x, k) => (k === j ? { ...x, bypass: !x.bypass } : x)) }));
+      if (cls.contains("fw-rack-remove")) return setChain(i, c, (ch) => ({ ...ch, fx: ch.fx.filter((_, k) => k !== j) }));
+      if (cls.contains("fw-rack-mute")) return setChain(i, c, (ch) => ({ ...ch, mute: !ch.mute }));
+      if (cls.contains("fw-rack-del-chain")) return setRack(i, (chains) => chains.filter((_, k) => k !== c));
+      if (cls.contains("fw-rack-add-chain")) return setRack(i, (chains) => (chains.length >= 8 ? chains : [...chains, { name: `Chain ${chains.length + 1}`, gainDb: 0, pan: 0, fx: [] }]));
+      const r = target()?.fx?.[i];
+      if (cls.contains("fw-rack-save") && r?.kind === "rack") return saveGroup([r], r.name);
+      return;
+    }
+    if (el.closest(".fw-dev-save")) return;
     const bypass = el.closest<HTMLElement>(".fw-fx-bypass");
     if (bypass) return setFx((list) => list.map((f, j) => (j === Number(bypass.dataset.i) ? { ...f, bypass: !f.bypass } : f)));
     const remove = el.closest<HTMLElement>(".fw-fx-remove");
@@ -450,6 +582,13 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
     }
   });
   row.addEventListener("change", (e) => {
+    const add = (e.target as HTMLElement).closest<HTMLSelectElement>(".fw-rack-add");
+    if (add) {
+      const made = deviceFor(add.value);
+      add.value = "";
+      if (made) setChain(Number(add.dataset.i), Number(add.dataset.c), (ch) => (ch.fx.length >= 16 ? ch : { ...ch, fx: [...ch.fx, made] }));
+      return;
+    }
     const sel = (e.target as HTMLElement).closest<HTMLSelectElement>(".fw-dev-inst-pick");
     const track = target();
     if (!sel || !track) return;
@@ -467,7 +606,12 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
     const [group, ...rest] = v.split(":");
     const id = rest.join(":");
     if (group === "mfx" && id in MIDI_DEFAULT) setMidi((list) => [...list, { ...MIDI_DEFAULT[id as MidiFx["kind"]] }]);
-    else if (group === "fx" && KINDS[id]) setFx((list) => [...list, { kind: id, ...KINDS[id].init } as unknown as TrackFx]);
+    else if (group === "rack") setFx((list) => [...list, newRack()]);
+    else if (group === "group" && groups[Number(id)]) {
+      const g = groups[Number(id)];
+      setFx((list) => [...list, ...cleanFx(g.fx)]);
+      setText(notice, "Added the saved group");
+    } else if (group === "fx" && KINDS[id]) setFx((list) => [...list, { kind: id, ...KINDS[id].init } as unknown as TrackFx]);
     else if (group === "proc") {
       const info = PROCESSOR_BY_ID.get(id);
       if (info) setFx((list) => [...list, { kind: "processor", id: info.id, values: processorValues(info, undefined) }]);
@@ -479,6 +623,10 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
   trackPick.addEventListener("change", () => {
     pinned = trackPick.value;
     render();
+  });
+  chain.querySelector(".fw-dev-save")?.addEventListener("click", () => {
+    const track = target();
+    if (track) saveGroup([...(track.fx ?? [])], `${track.name} devices`);
   });
   host.addEventListener("fw-track", (e) => {
     const id = (e as CustomEvent<string>).detail;

@@ -172,9 +172,25 @@ async def native(ws: WebSocket) -> None:
                     # v2.41.0: a note clip played as MIDI: its instrument and notes ([on, off, pitch, velocity] flat)
                     flat = [float(v) for v in msg.get("notes") or []]
                     notes = [(int(flat[i]), int(flat[i + 1]), max(0, min(127, int(flat[i + 2]))), max(0, min(127, int(flat[i + 3])))) for i in range(0, len(flat) - 3, 4)]
+                    if msg.get("plugin"):
+                        # v2.42.0: a plug-in instrument's notes, played in its helper (kept while the plug-in and its
+                        # state stay the same); the browser's engine plays the clip's rendered media instead
+                        name = str(msg["plugin"])
+                        fmt, path, plugin = plugins._installed(name)
+                        if not plugin.get("instrument"):
+                            raise media.MediaError(f"{plugin['name']} is not an instrument")
+                        raw = msg.get("state")
+                        try:
+                            state = base64.b64decode(raw, validate=True) if isinstance(raw, str) and raw else None
+                        except ValueError as err:
+                            raise media.MediaError(f"{plugin['name']}: its saved state is not base64") from err
+                        command = plugins.helper_command(fmt, "instrument", path, plugin["name"], state, [])
+                        key = json.dumps([name, raw if isinstance(raw, str) else ""])
+                        await asyncio.to_thread(out.note_source_plugin, int(msg["id"]), max(1, int(msg.get("frames") or 1)), json.dumps(command), key, notes)
+                        continue
                     out.note_source(int(msg["id"]), max(1, int(msg.get("frames") or 1)), int(msg.get("kind") or 0), [float(v) for v in msg.get("values") or []], notes)
                 elif kind == "note-source-off":
-                    out.note_source_off(int(msg["id"]))
+                    await asyncio.to_thread(out.note_source_off, int(msg["id"]))
                 elif kind == "seek":
                     out.seek(int(msg.get("position") or 0))
                 elif kind == "loop":

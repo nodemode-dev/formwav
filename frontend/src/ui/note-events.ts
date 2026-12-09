@@ -21,7 +21,7 @@ import { mountSinging } from "./sing";
 type Field = { key: string; label: string; value: number | string | null; min?: number; max?: number; step?: number; unit?: string; options?: [string, string][]; text?: boolean };
 type Values = Record<string, number | string | null>;
 
-const GRIDS: [string, string][] = [
+export const GRIDS: [string, string][] = [
   ["1/4", "1/4"],
   ["1/8", "1/8"],
   ["1/16", "1/16"],
