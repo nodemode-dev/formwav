@@ -2,6 +2,13 @@
 
 Context for the desktop shell lives here rather than in code comments.
 
+### windows/hooks.nsh, tauri.conf.json · the Windows installer stops a running engine and its helpers before it replaces or removes files (v2.43.0) {#nsis-engine-stop}
+- refers-to: windows/hooks.nsh :: NSIS_HOOK_PREINSTALL, NSIS_HOOK_PREUNINSTALL; tauri.conf.json :: bundle.windows.nsis.installerHooks
+- kind: fix
+- logged: v2.43.0 · 2026-12-10 · the FormAI suite sprint, after formpdf
+
+An engine left running (a window closed while it was still ending, or a crash of the shell) held `formwav-engine.exe` open, and the installer stopped with an error that the file could not be written. Both hooks now run the system's `taskkill.exe /F /T /IM` on each program the app ships through `externalBin` (formwav-engine, fwhost, fwnyq, fwvamp and fwlv2, the names Tauri gives them in the install folder), take nsExec's result off the stack and wait 800 ms for Windows to let go of the files. A program that is not running only makes taskkill say so. The bundle targets are unchanged. Not run on Windows.
+
 ### src/win_job.rs, src/engine_start.rs, src/main.rs, Cargo.toml, Cargo.lock · the engine ends with the app on Windows, and a failed start says why (unreleased, after v2.29.0) {#engine-start}
 - refers-to: src/win_job.rs :: hold_pid, wait_gone, LEAVE_WAIT, end; src/engine_start.rs; src/main.rs :: kill_backend, start_limit, engine_failed, setup (the start and the reading loop); Cargo.toml (windows-sys); Cargo.lock (formwav-desktop's list)
 - kind: fix
