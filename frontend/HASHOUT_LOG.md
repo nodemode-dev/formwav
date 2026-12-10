@@ -98,6 +98,7 @@ frontend/
 
 ## Table of contents
 
+- [26 themes with FORM-DARK, the FormWav accent for new people, readable text on any accent (v2.43.0)](#family-themes)
 - [The applications menu notice and its switch (v2.43.0)](#desktop-entry)
 - [Install buttons in the dock and Install commands in the palette (v2.43.0)](#dock-install)
 - [Grok in the dock (v2.43.0)](#dock-grok)
@@ -216,6 +217,18 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## ui/themes.ts (new), index.html, main.ts, ui/prefs.ts, ui/theme-menu.ts, ui/title-tools.ts, styles/tokens.css, styles/mixer.css, i18n/added/family-themes (25 files) · 26 themes with FORM-DARK, the FormWav accent for new people, readable text on any accent (v2.43.0) {#family-themes}
+
+- refers-to: ui/themes.ts :: `THEMES`, `DEFAULT_THEME`, `DEFAULT_ACCENT`, `SAVED_DEFAULT_THEME`, `SAVED_DEFAULT_ACCENT`, `isLight`, `accentInk`, `readChoice`, `applyTheme`, `setTheme`, `setIntensity`, `setAccent`; index.html :: the pre-paint `PROFILES`, `LIGHT`, `OLED`, `SAVED_THEME`, `SAVED_ACCENT`, `--text-on-accent`; styles/tokens.css :: `:root[data-oled]` `--surface-1`; styles/mixer.css :: the pressed strip buttons
+- kind: feature
+- logged: v2.43.0 · 2026-12-10 · the FormAI suite sprint
+- Where: files under vendor/ stay verbatim copies, so the family's set lives in the app's own layer, ui/themes.ts, which takes the storage key, `saveChoice`, the appearance generation and the types from vendor/formvis/themes.ts and holds its own table, defaults and applier. The app imports ui/themes.ts; the three offline demos still import the vendored module and keep its 16 themes.
+- The set: exactly 26, the family's table in its order: FORM-DARK (FormPortal's AMOLED under that name), FormWav's 16 (all of them are in the family set, so none had to leave the picker), and Paper, Mist, Sage and Blossom (light), Graphite, Dusk, Fjord, Aurora and Cocoa. Six are light (Light, Sand, Paper, Mist, Sage, Blossom); `isLight` reads the profile's flag, so the title bar's toggle and Follow the system know the new light themes.
+- AMOLED Black takes the family's values (panels and window `#000000`, raised fills `#0d0d0d`); FORM-DARK and AMOLED both set `data-oled`, under which `--surface-1` (a mix that came out `#090909` for panels) is now the window colour, so every surface is true black.
+- Defaults for new people: FORM-DARK and the catalogue's FormWav hue `#1fe5c0`. Saved choices stay as they are: `APPEARANCE` is still 3, and a saved record that lacks a theme or an accent, or names a theme not in the table, falls back to the old defaults (Studio Dark, `#f97316`), the look that person had, in both `readChoice` and the pre-paint script. "Default" in Preferences now sets `#1fe5c0`.
+- Text on the accent: this app's `--accent-ink` already names accent-tinted text, and every fill in the accent already wrote its text in `--text-on-accent` (a fixed white in tokens.css), so `applyTheme` and the pre-paint script set `--text-on-accent` to black or white by WCAG contrast (`accentInk`). The mixer's pressed Auto, FX on, Pre and Mode buttons wrote black (`--fw-key-black`) and Phase and Bypass wrote nothing: all take `--text-on-accent` now.
+- The new themes' names are in all 25 languages under i18n/added/family-themes (FORM-DARK is a name and stays).
 
 ## ui/desktop.ts, ui/toast.ts, ui/prefs.ts, styles/editor-family.css, i18n/added/desktop-entry (25 files) · The applications menu notice and its switch (v2.43.0) {#desktop-entry}
 

@@ -1,12 +1,11 @@
 import { icon } from "../vendor/formvis/icons";
-import { readChoice, setTheme } from "../vendor/formvis/themes";
+import { DEFAULT_THEME, isLight, readChoice, setTheme } from "./themes";
 
-const LIGHT = new Set(["light", "sand"]);
 const DARK_KEY = "formwav.darkTheme";
 
 /**
  * The title bar's tools, as the form family has them (formvis titlebar-tools): a theme toggle between the light theme
- * and the dark theme last used (kept under formwav.darkTheme, Studio Dark at first), its icon the theme it switches
+ * and the dark theme last used (kept under formwav.darkTheme, FORM-DARK at first), its icon the theme it switches
  * to, and a button that opens the command palette (fw-palette, the same as Cmd or Ctrl K). Both buttons are in the
  * page from the first frame; only the toggle's icon and words change, in place.
  */
@@ -20,7 +19,7 @@ export function mountTitleTools(host: HTMLElement): void {
   let shown = "";
   const paint = () => {
     if (!toggle) return;
-    const light = LIGHT.has(readChoice().theme);
+    const light = isLight(readChoice().theme);
     const want = light ? "dark" : "light";
     if (shown === want) return;
     shown = want;
@@ -31,12 +30,12 @@ export function mountTitleTools(host: HTMLElement): void {
   };
   toggle?.addEventListener("click", () => {
     const now = readChoice().theme;
-    if (LIGHT.has(now)) {
-      let dark = "studio";
+    if (isLight(now)) {
+      let dark = DEFAULT_THEME;
       try {
         dark = localStorage.getItem(DARK_KEY) || dark;
       } catch {
-        /* storage blocked: Studio Dark */
+        /* storage blocked: the default dark theme */
       }
       setTheme(dark);
     } else {

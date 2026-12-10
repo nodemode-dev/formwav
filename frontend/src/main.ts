@@ -96,7 +96,7 @@ import { mountShare } from "./ui/share";
 import { mountAgents } from "./ui/agents";
 import { Player, type OutputChoice } from "./audio/player";
 import { revealApp } from "./vendor/nodemode/dom-stable";
-import { applyTheme } from "./vendor/formvis/themes";
+import { applyTheme } from "./ui/themes";
 import { loadWindowKey, windowKey, WINDOW_KEY_HEADER } from "./io/window-key";
 
 // The engine refuses a change (POST, PUT, PATCH, DELETE under /api) without x-formwav-local, which a foreign page

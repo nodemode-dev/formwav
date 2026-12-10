@@ -1,9 +1,9 @@
 /**
- * Settings > Theme and colour: a small panel with the theme picker (the form family's profiles from the vendored theme
- * module) and six accents, each swatch filled through currentColor from its app token. A choice is applied and stored by
- * the theme module (setTheme, setAccent), so it holds across sessions.
+ * Settings > Theme and colour: a small panel with the theme picker (the form family's 26 profiles from ui/themes.ts)
+ * and six accents, each swatch filled through currentColor from its app token. A choice is applied and stored by the
+ * theme module (setTheme, setAccent), so it holds across sessions.
  */
-import { readChoice, setAccent, setTheme, THEMES } from "../vendor/formvis/themes";
+import { readChoice, setAccent, setTheme, THEMES } from "./themes";
 
 const SWATCHES = ["orange", "lime", "teal", "blue", "pink", "violet"];
 

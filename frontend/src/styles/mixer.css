@@ -80,8 +80,8 @@
 .fw-mixer[data-layout] .fw-strip-solo[aria-pressed="true"] { border-color: var(--fw-color-green); background: var(--fw-color-green); }
 .fw-mixer[data-layout] .fw-strip-rec[aria-pressed="true"] { border-color: var(--fw-color-red); background: var(--fw-color-red); }
 .fw-mixer[data-layout] .fw-strip-in[aria-pressed="true"] { border-color: var(--fw-color-blue); background: var(--fw-color-blue); }
-.fw-mixer[data-layout] :is(.fw-strip-phase, .fw-strip-byp)[aria-pressed="true"] { border-color: var(--accent-color); background: var(--accent-color); }
-.fw-mixer[data-layout] .fw-strip-auto:not(:has(option[value="off"]:checked)) { border-color: var(--accent-color); background: var(--accent-color); color: var(--fw-key-black); }
+.fw-mixer[data-layout] :is(.fw-strip-phase, .fw-strip-byp)[aria-pressed="true"] { border-color: var(--accent-color); background: var(--accent-color); color: var(--text-on-accent); }
+.fw-mixer[data-layout] .fw-strip-auto:not(:has(option[value="off"]:checked)) { border-color: var(--accent-color); background: var(--accent-color); color: var(--text-on-accent); }
 .fw-mixer[data-layout] .fw-strip-lufs { grid-column: 2 / -1; align-self: center; text-align: center; font-family: var(--font-mono); font-size: var(--fs-12); color: var(--text-secondary); white-space: nowrap; }
 
 /* Strips: channels side by side, the six buttons at the foot, every strip the same height */
@@ -176,7 +176,7 @@
 .fw-mixer[data-layout] .fw-insp-fx-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px 40px; align-items: center; gap: 8px; min-block-size: 48px; padding: 0 6px 0 12px; border-radius: 10px; background: var(--bg-secondary); }
 .fw-mixer[data-layout] .fw-insp-fx-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
 .fw-mixer[data-layout] .fw-mixer-inspector .fw-insp-fx-on { display: inline-grid; place-items: center; block-size: 38px; padding: 0; }
-.fw-mixer[data-layout] .fw-insp-fx-on[aria-pressed="true"] { border-color: var(--accent-color); background: var(--accent-color); color: var(--fw-key-black); }
+.fw-mixer[data-layout] .fw-insp-fx-on[aria-pressed="true"] { border-color: var(--accent-color); background: var(--accent-color); color: var(--text-on-accent); }
 .fw-mixer[data-layout] :is(.fw-insp-fx-remove, .fw-send-remove) { padding: 0; border: 1px solid var(--border-light); border-radius: 8px; background: var(--bg-tertiary); color: var(--text-secondary); font-size: 18px; line-height: 1; }
 .fw-mixer[data-layout] .fw-insp-fx-remove { inline-size: 40px; block-size: 38px; }
 .fw-mixer[data-layout] .fw-strip-sends { display: flex; flex-direction: column; gap: 6px; }
@@ -188,12 +188,12 @@
 .fw-mixer[data-layout] :is(.fw-send-pre, .fw-send-mute) { block-size: 38px; padding: 0; border: 1px solid var(--border-light); border-radius: 8px; background: var(--bg-tertiary); color: var(--text-secondary); font-size: var(--fs-13); font-weight: 600; }
 .fw-mixer[data-layout] .fw-send-pre { grid-area: pre; }
 .fw-mixer[data-layout] .fw-send-mute { grid-area: mute; }
-.fw-mixer[data-layout] .fw-send-pre[aria-pressed="true"] { border-color: var(--accent-color); background: var(--accent-color); color: var(--fw-key-black); }
+.fw-mixer[data-layout] .fw-send-pre[aria-pressed="true"] { border-color: var(--accent-color); background: var(--accent-color); color: var(--text-on-accent); }
 .fw-mixer[data-layout] .fw-send-mute[aria-pressed="true"] { border-color: var(--fw-color-amber); background: var(--fw-color-amber); color: var(--fw-key-black); }
 .fw-mixer[data-layout] .fw-send-remove { grid-area: remove; inline-size: 36px; block-size: 38px; }
 .fw-mixer[data-layout] .fw-insp-modes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 .fw-mixer[data-layout] .fw-insp-mode { min-inline-size: 0; block-size: 44px; padding: 0; border: 1px solid var(--border-light); border-radius: 10px; background: var(--bg-tertiary); color: var(--text-primary); font-size: var(--fs-13); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
-.fw-mixer[data-layout] .fw-insp-mode[aria-pressed="true"] { border-color: var(--accent-color); background: var(--accent-color); color: var(--fw-key-black); }
+.fw-mixer[data-layout] .fw-insp-mode[aria-pressed="true"] { border-color: var(--accent-color); background: var(--accent-color); color: var(--text-on-accent); }
 
 /* a control the channel does not have stays out of the layout, whatever display its own rule gives it */
 .fw-mixer[data-layout][data-layout] [hidden][hidden] { display: none; }

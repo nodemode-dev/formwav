@@ -1,5 +1,5 @@
 import { icon as fvIcon } from "../vendor/formvis/icons";
-import { DEFAULT_ACCENT, readChoice, setAccent, setIntensity, setTheme, THEMES } from "../vendor/formvis/themes";
+import { DEFAULT_ACCENT, DEFAULT_THEME, isLight, readChoice, setAccent, setIntensity, setTheme, THEMES } from "./themes";
 import { homeAtLaunch, setHomeAtLaunch } from "./home";
 import type { Engine } from "../engine";
 import { armedTrack } from "./arm";
@@ -18,7 +18,6 @@ import { patchList } from "../vendor/nodemode/dom-stable";
 const MOTION_KEY = "formwav.reduceMotion";
 const SYSTEM_KEY = "formwav.followSystem";
 const DARK_KEY = "formwav.darkTheme";
-const LIGHT = new Set(["light", "sand"]);
 
 const read = (key: string) => {
   try {
@@ -385,10 +384,10 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
   const followSystem = () => {
     if (read(SYSTEM_KEY) !== "1" || !system) return;
     const now = readChoice().theme;
-    if (system.matches && !LIGHT.has(now)) {
+    if (system.matches && !isLight(now)) {
       write(DARK_KEY, now);
       setTheme("light");
-    } else if (!system.matches && LIGHT.has(now)) setTheme(read(DARK_KEY) || "studio");
+    } else if (!system.matches && isLight(now)) setTheme(read(DARK_KEY) || DEFAULT_THEME);
   };
   system?.addEventListener?.("change", followSystem);
   applyMotion();
