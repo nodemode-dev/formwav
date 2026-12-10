@@ -149,13 +149,13 @@ def _write(path, text=""):
     return path
 
 
-def test_the_shared_finder_is_the_recorded_version_1_1_0():
+def test_the_shared_finder_is_the_recorded_version_1_2_0():
     import hashlib
     from pathlib import Path
 
     raw = Path(agent_lookup.__file__).read_bytes()
-    assert agent_lookup.VERSION == "1.1.0"
-    assert hashlib.sha256(raw).hexdigest() == "313fcd40541199c920314516026a0b225aeb4915e9a5dc26bf51d1ba05f1da8e"
+    assert agent_lookup.VERSION == "1.2.0"
+    assert hashlib.sha256(raw).hexdigest() == "83cce4f6826747d70ade7f0340e69602187ca27b8e386e0f913ac06b5bfd911b"
 
 
 def test_a_pnpm_shim_that_sets_node_path_starts_node_and_its_script_without_carrying_node_path(tmp_path):

@@ -66,6 +66,7 @@ backend/
 
 ## Table of contents
 
+- [The shared finder is version 1.2.0 (v2.43.0)](#agent-lookup-1-2-0)
 - [Plug-in instruments' note clips on the native output (v2.42.0)](#native-note-plugins)
 - [Racks in exports and renders, and saved device groups (v2.42.0)](#racks-groups)
 - [Note sources on the native output (v2.41.0)](#native-notes)
@@ -153,6 +154,15 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## services/agent_lookup.py, ../scripts/agents.py, tests/test_windows_start.py · The shared finder is version 1.2.0 (v2.43.0) {#agent-lookup-1-2-0}
+
+- refers-to: services/agent_lookup.py :: `VERSION`, `PROGRAMS["grok"]`, `PROGRAMS["cursor"]["install_windows"]`, `install_argv`, `short_name`, `start_argv`; ../scripts/agents.py :: `LOOKUP_HASHES`
+- kind: feature
+- logged: v2.43.0 · 2026-12-10 · the FormAI suite sprint
+- The family's 1.2.0 copied byte for byte (SHA-256 83cce4f6826747d70ade7f0340e69602187ca27b8e386e0f913ac06b5bfd911b), recorded beside the older hashes, which stay.
+- New in it: Grok (xAI's `grok`, Grok Build) with its install lines and folders (`~/.grok/bin`; on Windows `%USERPROFILE%\.grok\bin` and `%LOCALAPPDATA%\Programs\grok`), Cursor's PowerShell line for Windows, `install_argv` (PowerShell on Windows, the login shell elsewhere) and, in `start_argv`, the short (8.3) names of spaced words when the program's path and another word both hold a space.
+- tests/test_windows_start.py names 1.2.0 and its hash.
 
 ## routers/native_audio.py · Plug-in instruments' note clips on the native output (v2.42.0) {#native-note-plugins}
 

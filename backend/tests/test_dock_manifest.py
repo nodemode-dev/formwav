@@ -54,7 +54,7 @@ def test_the_shared_finder_imports_nothing_from_the_app():
     import re
 
     imports = set(re.findall(r"^\s*(?:from|import)\s+([\w.]+)", _script().LOOKUP.read_text(encoding="utf-8"), re.M))
-    assert imports == {"__future__", "dataclasses", "os", "pathlib", "re", "shutil", "signal", "subprocess", "sys", "threading", "time", "winreg"}
+    assert imports == {"__future__", "ctypes", "dataclasses", "os", "pathlib", "re", "shutil", "signal", "subprocess", "sys", "threading", "time", "winreg"}
 
 
 def test_the_sync_names_a_dock_file_that_was_changed(tmp_path):
