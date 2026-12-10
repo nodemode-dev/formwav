@@ -29,7 +29,7 @@ if _OWN_DATA:
     if _runtime.is_dir():
         os.symlink(_runtime, Path(_OWN_DATA) / "speech-runtime", target_is_directory=True)
 
-AGENT_STAND_INS = ("claude", "codex", "cursor-agent", "agy")
+AGENT_STAND_INS = ("claude", "codex", "cursor-agent", "agy", "grok")
 AGENT_SHELL = """#!/bin/sh
 login=0; inter=0; script=""
 while [ $# -gt 0 ]; do

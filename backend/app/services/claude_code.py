@@ -20,7 +20,7 @@ from . import agent_lookup
 
 TOKENS: dict[str, Path | None] = {}
 KEEP = agent_lookup.KEEP_ENV
-OVERRIDES = {"claude": ("FORMWAV_CLAUDE_BIN",), "codex": ("FORMWAV_CODEX_BIN",), "cursor": ("FORMWAV_CURSOR_BIN",), "antigravity": ("FORMWAV_ANTIGRAVITY_BIN",)}
+OVERRIDES = {"claude": ("FORMWAV_CLAUDE_BIN",), "codex": ("FORMWAV_CODEX_BIN",), "cursor": ("FORMWAV_CURSOR_BIN",), "antigravity": ("FORMWAV_ANTIGRAVITY_BIN",), "grok": ("FORMWAV_GROK_BIN",)}
 SHELL_WAIT = 10.0
 CHECK_WAIT = 15.0
 OTHERWISE = ""

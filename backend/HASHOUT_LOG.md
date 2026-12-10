@@ -66,6 +66,7 @@ backend/
 
 ## Table of contents
 
+- [Grok is the fifth agent program (v2.43.0)](#grok-tab)
 - [The shared finder is version 1.2.0 (v2.43.0)](#agent-lookup-1-2-0)
 - [Plug-in instruments' note clips on the native output (v2.42.0)](#native-note-plugins)
 - [Racks in exports and renders, and saved device groups (v2.42.0)](#racks-groups)
@@ -154,6 +155,16 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## services/agent_programs.py, services/terminals.py, services/claude_code.py, routers/terminal.py, tests/conftest.py, tests/test_agent_programs.py · Grok is the fifth agent program (v2.43.0) {#grok-tab}
+
+- refers-to: services/agent_programs.py :: `PROGRAMS["grok"]`, `OWN_FOLDER`, `_tab_file`, `_tabs_root`, `tab_folder`, `drop_tab_folder`, `write_tab_entry`, `remove_tab_entry`; services/terminals.py :: `open_agent`, `close`; services/claude_code.py :: `OVERRIDES["grok"]` (FORMWAV_GROK_BIN); routers/terminal.py :: `AgentBody.kind`
+- kind: feature
+- logged: v2.43.0 · 2026-12-10 · the FormAI suite sprint
+- `/api/agents/status` reports `grok` with its version and install line (the finder's), and `POST /api/terminal/agent` opens kind `grok`.
+- Grok Build reads a project's `.mcp.json` in Claude Code's format, so a Grok tab runs in a folder of its own under `data_dir()/agent-tabs/grok/<random>` whose `.mcp.json` holds `formwav_tab` (`type` http, the engine's `/mcp`, the tab's token in `x-formwav-inapp`), mode 0600, other entries kept; closing the tab takes the entry out only while it still carries that tab's token and removes the folder when nothing else is left, as for Antigravity (whose file stays `.agents/mcp_config.json`). The tab functions take the kind, Antigravity by default, so earlier callers are unchanged.
+- The tests' stand-ins include `grok`, so no test starts a real one; the status tests list five programs.
+- Not done: Settings > Agents (routers/agents.py) still connects Claude Code, Codex, Cursor, Antigravity and Claude Desktop for the user account and has no Grok entry (see the sprint's bug log).
 
 ## services/agent_lookup.py, ../scripts/agents.py, tests/test_windows_start.py · The shared finder is version 1.2.0 (v2.43.0) {#agent-lookup-1-2-0}
 

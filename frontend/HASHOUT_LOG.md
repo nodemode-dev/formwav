@@ -98,6 +98,7 @@ frontend/
 
 ## Table of contents
 
+- [Grok in the dock (v2.43.0)](#dock-grok)
 - [The shared dock is module 2.3.0 (v2.43.0)](#dock-2-3-0)
 - [Plug-in instruments' note clips played as MIDI on the native output (v2.42.0)](#notes-plugins)
 - [The note editor's side panel: Clip, Notes and Transform (v2.42.0)](#note-side)
@@ -213,6 +214,13 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## dock-adapter.ts · Grok in the dock (v2.43.0) {#dock-grok}
+
+- refers-to: dock-adapter.ts :: `Extra`, `KINDS`, `termRecord`, `formwavDock` (`tabs().builtin`, `agentStatus`), `mountFamilyDock`
+- kind: feature
+- logged: v2.43.0 · 2026-12-10 · the FormAI suite sprint
+- The adapter's own kinds are `Extra` ("antigravity" | "grok"): Grok is listed in `tabs().builtin` after Antigravity, reported by `agentStatus()` from `/api/agents/status`, and opened through `/api/terminal/agent` like Codex, Cursor and Antigravity.
 
 ## dock/ (module 2.3.0), i18n/added/dock-install (25 files), ../scripts/agents.py · The shared dock is module 2.3.0 (v2.43.0) {#dock-2-3-0}
 

@@ -31,7 +31,7 @@ def none_found(tmp_path, monkeypatch):
 
 def test_one_call_says_which_agent_programs_are_here(client, stand_ins):
     found = client.get("/api/agents/status").json()
-    assert set(found) == {"claude", "codex", "cursor", "antigravity"}
+    assert set(found) == {"claude", "codex", "cursor", "antigravity", "grok"}
     codex = found["codex"]
     assert (codex["installed"], codex["path"], codex["version"], codex["finding"], codex["how"]) == (True, str(stand_ins / "codex"), "1.2.3", "runs", "path")
     assert (codex["signedIn"], codex["install"], codex["title"], codex["error"]) == (None, "npm install -g @openai/codex", "Codex", "")
@@ -42,7 +42,7 @@ def test_one_call_says_which_agent_programs_are_here(client, stand_ins):
 
 def test_a_missing_program_comes_with_the_line_that_installs_it(client, none_found):
     found = client.get("/api/agents/status").json()
-    for kind in ("claude", "codex", "cursor", "antigravity"):
+    for kind in ("claude", "codex", "cursor", "antigravity", "grok"):
         assert found[kind]["installed"] is False and found[kind]["path"] is None and found[kind]["install"]
         assert found[kind]["finding"] == "missing" and found[kind]["said"].startswith(f"{found[kind]['title']} was not found. Looked in: PATH (")
     refused = client.post("/api/terminal/agent", json={"kind": "codex"})

@@ -304,21 +304,21 @@ def open_agent(kind: str, base: str, cols: int, rows: int) -> Session:
         raise FileNotFoundError(agent_programs.said(found))
     token = claude_code.issue_token()
     try:
-        folder = agent_programs.tab_folder() if kind == "antigravity" else claude_code.workdir()
+        folder = agent_programs.tab_folder(kind) if kind in agent_programs.OWN_FOLDER else claude_code.workdir()
     except BaseException:
         claude_code.revoke(token)
         raise
     try:
-        if kind == "antigravity":
-            agent_programs.write_tab_entry(folder, base, token)
+        if kind in agent_programs.OWN_FOLDER:
+            agent_programs.write_tab_entry(folder, base, token, kind)
         else:
             agent_programs.configure(kind, base, folder)
         session = _open(agent_programs.PROGRAMS[kind]["title"], kind, claude_code.shell_wrapped([found.path]), str(folder), cols, rows, {agent_programs.TOKEN_VAR: token, agent_programs.URL_VAR: f"{base}/mcp"}, found.path)
     except BaseException:
         claude_code.revoke(token)
-        if kind == "antigravity":
-            agent_programs.remove_tab_entry(folder, token)
-            agent_programs.drop_tab_folder(folder)
+        if kind in agent_programs.OWN_FOLDER:
+            agent_programs.remove_tab_entry(folder, token, kind)
+            agent_programs.drop_tab_folder(folder, kind)
         raise
     session.token = token
     return session
@@ -336,8 +336,8 @@ def close(sid: str) -> None:
     session = SESSIONS.pop(sid)
     session.close()
     claude_code.revoke(session.token)
-    if session.kind == "antigravity":
-        from . import agent_programs
+    from . import agent_programs
 
-        agent_programs.remove_tab_entry(Path(session.cwd), session.token)
-        agent_programs.drop_tab_folder(Path(session.cwd))
+    if session.kind in agent_programs.OWN_FOLDER:
+        agent_programs.remove_tab_entry(Path(session.cwd), session.token, session.kind)
+        agent_programs.drop_tab_folder(Path(session.cwd), session.kind)

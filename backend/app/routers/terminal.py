@@ -243,7 +243,7 @@ async def claudecode_open(request: Request, body: ClaudeBody | None = None) -> d
 
 
 class AgentBody(OpenBody):
-    kind: Literal["codex", "cursor", "antigravity"]
+    kind: Literal["codex", "cursor", "antigravity", "grok"]
 
 
 @router.post("/terminal/agent")
