@@ -98,6 +98,7 @@ frontend/
 
 ## Table of contents
 
+- [The applications menu notice and its switch (v2.43.0)](#desktop-entry)
 - [Install buttons in the dock and Install commands in the palette (v2.43.0)](#dock-install)
 - [Grok in the dock (v2.43.0)](#dock-grok)
 - [The shared dock is module 2.3.0 (v2.43.0)](#dock-2-3-0)
@@ -215,6 +216,15 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## ui/desktop.ts, ui/toast.ts, ui/prefs.ts, styles/editor-family.css, i18n/added/desktop-entry (25 files) · The applications menu notice and its switch (v2.43.0) {#desktop-entry}
+
+- refers-to: ui/desktop.ts :: `ask`, `DesktopEntryStatus`, `desktopEntry`, `setDesktopEntry`, `desktopReady`; ui/toast.ts :: `ToastAction`, `toast(text, kind, action)`, `ACTION_MS`; ui/prefs.ts :: the General card's `[data-prefs-desktop-entry]` row, `showDesktopEntry`, the `desktop-entry` change; styles/editor-family.css :: `.fw-toast-action`
+- kind: feature
+- logged: v2.43.0 · 2026-12-10 · the FormAI suite sprint
+- After the splash ends (`desktopReady`), the page asks the shell `desktop_entry_status`; when the outcome is `added` (the first start of an AppImage) it raises one toast, "FormWav was added to your applications menu. You can remove it now or turn this off at any time in Settings.", with a Remove button that calls `desktop_entry_set(false)`. The toast is the app's own component, which now takes an optional action button (same layer and slot, shown 15 s); the words go through `t()` since a toast is not translated in place.
+- Preferences, General, has "Add to the applications menu (AppImage)" in a wrapper that stays `hidden` unless the shell says this is an AppImage; the state is asked once at mount, so the row is in place before the dialog is ever shown, and again each time it opens.
+- In a browser `ask` answers null and nothing shows. Strings in all 25 languages under i18n/added/desktop-entry ("Remove" was already translated).
 
 ## dock-adapter.ts, ui/commands.ts, ui/agent-pane.ts, ui/extensions.ts · Install buttons in the dock and Install commands in the palette (v2.43.0) {#dock-install}
 

@@ -5,6 +5,7 @@ import type { Engine } from "../engine";
 import { armedTrack } from "./arm";
 import { dockFloating, HEIGHT_KEY } from "./dock";
 import { DEFAULT_PRESETS, PRESETS_KEY } from "./editing";
+import { desktopEntry, setDesktopEntry, type DesktopEntryStatus } from "./desktop";
 import { language, LANGUAGES, onLanguage, setLanguage } from "./i18n";
 import { inputDevices, onInputsChanged, refreshInputs, setTrackInput, trackInput } from "./inputs";
 import { INPUT_QUANTIZE_KEY } from "./midi-input";
@@ -105,6 +106,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     general:
       group("Startup") +
       row("Home at launch", "Show Start when formwav starts with no session open", check("home", "Show Start at launch")) +
+      `<div data-prefs-desktop-entry hidden>${row("Applications menu", "This AppImage's entry in the system's applications menu, with its icon", check("desktop-entry", "Add to the applications menu (AppImage)"))}</div>` +
       group("Reset") +
       row("Reset all preferences", "Theme, language, layout, recording and every other setting of this window go back to their defaults; sessions are kept", btn("reset", "Reset…")),
     interface:
@@ -424,7 +426,15 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     set("mixer-float", dockFloating().some((s) => s.id === "mixer"));
     set("pane-media", host.querySelector('.fw-panel-toggle[data-pane="media"]')?.getAttribute("aria-pressed") === "true");
     set("pane-editor", host.querySelector('.fw-panel-toggle[data-pane="editor"]')?.getAttribute("aria-pressed") === "true");
+    void desktopEntry().then(showDesktopEntry);
   };
+  const showDesktopEntry = (status: DesktopEntryStatus | null) => {
+    const box = dialog.querySelector<HTMLElement>("[data-prefs-desktop-entry]");
+    if (box && box.hidden !== !status?.appimage) box.hidden = !status?.appimage;
+    const tick = box?.querySelector<HTMLInputElement>('[data-pref="desktop-entry"]');
+    if (status?.appimage && tick && tick.checked !== status.enabled) tick.checked = status.enabled;
+  };
+  void desktopEntry().then(showDesktopEntry);
   // the plug-in folders added here, each with Remove, and those FORMWAV_PLUGIN_PATH named, shown without one
   let addedFolders: string[] = [];
   const folderList = dialog.querySelector<HTMLUListElement>("[data-prefs-folders]");
@@ -573,6 +583,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     const el = e.target as HTMLInputElement;
     const k = el.dataset.pref;
     if (k === "home") setHomeAtLaunch(el.checked);
+    else if (k === "desktop-entry") void setDesktopEntry(el.checked);
     else if (k === "theme") setTheme(el.value);
     else if (k === "system") {
       write(SYSTEM_KEY, el.checked ? "1" : "0");

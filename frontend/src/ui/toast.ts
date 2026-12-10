@@ -13,10 +13,15 @@ import { onLanguage } from "./i18n";
 
 const SHOW_MS = 4200;
 const ERROR_MS = 7000;
+const ACTION_MS = 15000;
 const MAX = 3;
 const FAILURE = /\b(failed|failure|could not|couldn't|cannot|can't|unable|error|not found|refused|denied|invalid|unsupported|offline|unavailable|too large|too long|went wrong)\b/i;
 
 export type ToastKind = "app" | "error";
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
 
 let layer: HTMLElement | null = null;
 
@@ -49,7 +54,7 @@ const place = (root: HTMLElement, el: HTMLElement): void => {
 };
 
 /** Show a toast; `kind` defaults to the app's own, and a message that reads as a failure is shown as an error. */
-export function toast(text: string, kind?: ToastKind): HTMLElement | null {
+export function toast(text: string, kind?: ToastKind, action?: ToastAction): HTMLElement | null {
   const message = text.trim();
   if (!message) return null;
   const root = ensure();
@@ -64,6 +69,14 @@ export function toast(text: string, kind?: ToastKind): HTMLElement | null {
   el.dataset.kind = as;
   el.dataset.text = message;
   el.setAttribute("translate", "no");
+  if (action) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "fw-toast-action";
+    button.textContent = action.label;
+    button.addEventListener("click", action.run);
+    el.append(button);
+  }
   root.append(el);
   while (root.children.length > MAX) root.firstElementChild?.remove();
   place(root, el);
@@ -71,7 +84,7 @@ export function toast(text: string, kind?: ToastKind): HTMLElement | null {
     el.dataset.leaving = "";
     window.setTimeout(() => el.remove(), 240);
   };
-  const timer = window.setTimeout(done, as === "error" ? ERROR_MS : SHOW_MS);
+  const timer = window.setTimeout(done, action ? ACTION_MS : as === "error" ? ERROR_MS : SHOW_MS);
   el.addEventListener("click", () => {
     window.clearTimeout(timer);
     done();

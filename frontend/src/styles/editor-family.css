@@ -408,6 +408,8 @@
 }
 /* the words are drawn from the data-text attribute, so the toast is not page text: the status notice stays the one live region */
 .fw-toast::before { content: attr(data-text); min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.fw-toast-action { flex: none; min-block-size: var(--ctl-sm); padding: 0 var(--space-3); border: 1px solid var(--fw-t); border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.fw-toast-action:hover { background: color-mix(in srgb, var(--fw-t) 16%, transparent); }
 .fw-toast[data-kind="error"] { --fw-t: var(--danger); }
 .fw-toast[data-leaving] { opacity: 0; transform: translateY(6px); transition: opacity 220ms var(--ease-glass), transform 220ms var(--ease-glass); }
 body.theme-light .fw-toast { color: color-mix(in oklab, var(--fw-t) 72%, #26241d); background: color-mix(in srgb, var(--surface-raised) 55%, transparent); }

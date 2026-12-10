@@ -2,6 +2,9 @@
 // on Windows and Linux, the window title, and the native macOS menu's events. Everything here is a no-op in a plain
 // browser: it speaks to Tauri only through window.__TAURI_INTERNALS__, so there is no @tauri-apps/api dependency.
 
+import { t } from "./i18n";
+import { toast } from "./toast";
+
 type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
 
 interface Internals {
@@ -22,6 +25,26 @@ function call(command: string, args?: Record<string, unknown>): void {
     /* the shell refused or is gone: the page works the same without it */
   }
 }
+
+/** A shell command's answer, or null in a browser or when the shell refuses. */
+export async function ask<T>(command: string, args?: Record<string, unknown>): Promise<T | null> {
+  try {
+    const found = internals();
+    return found ? ((await found.invoke(command, args)) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface DesktopEntryStatus {
+  outcome: "none" | "added" | "updated" | "kept" | "off" | "failed";
+  appimage: boolean;
+  enabled: boolean;
+  path: string;
+}
+
+export const desktopEntry = (): Promise<DesktopEntryStatus | null> => ask<DesktopEntryStatus>("desktop_entry_status");
+export const setDesktopEntry = (on: boolean): Promise<string | null> => ask<string>("desktop_entry_set", { on });
 
 const isMac = (): boolean => /Mac/.test(navigator.platform) || /Mac/.test(navigator.userAgent);
 
@@ -144,4 +167,8 @@ export function mountDesktop(host: HTMLElement): void {
 export function desktopReady(): void {
   if (!internals()) return;
   requestAnimationFrame(() => call("app_ready"));
+  void desktopEntry().then((status) => {
+    if (status?.outcome !== "added") return;
+    toast(t("FormWav was added to your applications menu. You can remove it now or turn this off at any time in Settings."), "app", { label: t("Remove"), run: () => void setDesktopEntry(false) });
+  });
 }
