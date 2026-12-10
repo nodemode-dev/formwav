@@ -3,6 +3,8 @@
 mod engine_start;
 mod menu;
 mod reveal;
+#[cfg(target_os = "linux")]
+mod system_wayland;
 mod text_edit;
 mod traffic_lights;
 #[cfg(windows)]
@@ -112,6 +114,8 @@ fn engine_failed(handle: &tauri::AppHandle, failure: engine_start::Failure, tail
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    system_wayland::use_system_wayland();
     reveal::mark_launch();
     let launched_with = std::env::args().nth(1).filter(|arg| arg.ends_with(".fmw"));
     let builder = tauri::Builder::default();

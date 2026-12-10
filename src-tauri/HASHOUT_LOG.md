@@ -2,6 +2,15 @@
 
 Context for the desktop shell lives here rather than in code comments.
 
+### src/system_wayland.rs, src/main.rs · the Linux AppImage starts on Wayland desktops with the system's Wayland libraries (v2.43.0) {#system-wayland}
+- refers-to: src/system_wayland.rs :: use_system_wayland; src/main.rs :: main (the first call, Linux only)
+- kind: fix
+- logged: v2.43.0 · 2026-12-10 · the FormAI suite sprint, FormVis 2.10.1's file
+
+Fixed: Linux AppImage no longer crashes at start on Wayland desktops; it uses the system's Wayland libraries when present; FORMWAV_BUNDLED_WAYLAND=1 keeps the AppImage's own copies; deb, rpm and Flatpak are not affected.
+
+The file is FormVis's, with the variable named for this app (`FORMWAV_BUNDLED_WAYLAND`) and its one message led by `formwav:`. `main` calls it before anything else, ahead of `reveal::mark_launch`, since it may start the program once more with the system's libraries in `LD_PRELOAD` and the launch time should be the second start's. Inside an AppImage only; elsewhere it returns at once. `cargo check` passes on Linux; not run on a Wayland desktop.
+
 ### windows/hooks.nsh, tauri.conf.json · the Windows installer stops a running engine and its helpers before it replaces or removes files (v2.43.0) {#nsis-engine-stop}
 - refers-to: windows/hooks.nsh :: NSIS_HOOK_PREINSTALL, NSIS_HOOK_PREUNINSTALL; tauri.conf.json :: bundle.windows.nsis.installerHooks
 - kind: fix
