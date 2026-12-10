@@ -66,6 +66,7 @@ backend/
 
 ## Table of contents
 
+- [Claude Code starts on Windows when its note or first prompt would be refused (v2.43.0)](#windows-claude-words)
 - [Grok is the fifth agent program (v2.43.0)](#grok-tab)
 - [The shared finder is version 1.2.0 (v2.43.0)](#agent-lookup-1-2-0)
 - [Plug-in instruments' note clips on the native output (v2.42.0)](#native-note-plugins)
@@ -155,6 +156,16 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## services/claude_code.py, services/terminals.py, routers/terminal.py · Claude Code starts on Windows when its note or first prompt would be refused (v2.43.0) {#windows-claude-words}
+
+- refers-to: services/claude_code.py :: `FILES`, `BESIDE`, `program`, `revoke`, `note_file`, `plain`, `beside`, `windows_words`, `argv` (`note`, `path`), `launch`; services/terminals.py :: `PASTE`, `type_when_ready`, `open_claude`; routers/terminal.py :: the Windows branch of the `/terminal` socket
+- kind: fix
+- logged: v2.43.0 · 2026-12-10 · the FormAI suite sprint, after formpdf 0.69.0
+- Before: the tab passed `NOTE` with `--append-system-prompt`. On Windows an npm install of Claude Code is a `.cmd`, which the finder starts through the command interpreter only with words it passes unchanged, and NOTE holds parentheses, so the tab was refused with a message and never started.
+- Now `launch` tries the usual words first. When they are refused on Windows, the note goes in a private file (0600, `AgentTokens/note-*.txt`) passed with `--append-system-prompt-file`; the program, the MCP config and the note are given by their short names when they have a space, and when the config or note still has one they are copied into `.formwav-tab/` in the working folder and passed relative to it. If the words are still refused only because of the first prompt, the tab starts without it and `type_when_ready` types it as a bracketed paste once the program's output has been still for 1.5 s (at most 45 s). Every file is removed by `revoke` when the tab closes.
+- Codex, Cursor, Antigravity and Grok start with the program's path alone (their token is in the environment), so the interpreter reads no app words for them.
+- Checked on Linux with the platform taken as Windows and a `.cmd` path with a space: the note file, the first prompt left for typing, the copies beside the working folder when the data folder has a space, all removed on revoke. Not run on Windows.
 
 ## services/agent_programs.py, services/terminals.py, services/claude_code.py, routers/terminal.py, tests/conftest.py, tests/test_agent_programs.py · Grok is the fifth agent program (v2.43.0) {#grok-tab}
 

@@ -65,9 +65,9 @@ async def terminal(ws: WebSocket) -> None:
         if ws.query_params.get("run") == "claude":
             try:
                 token, mcp_file = claude_code.issue(f"http://{ws.headers.get('host')}")
-                argv = claude_code.argv(resume=ws.query_params.get("resume") or None, mcp_file=mcp_file)
                 cwd = str(claude_code.workdir())
-            except FileNotFoundError as err:
+                argv, _later = claude_code.launch(claude_code.program(), None, ws.query_params.get("resume") or None, mcp_file, token, claude_code.workdir())
+            except (FileNotFoundError, agent_lookup.CommandLineRefused) as err:
                 claude_code.revoke(token)
                 await ws.send_bytes(f"\r\n{err}\r\n".encode())
                 await ws.close()

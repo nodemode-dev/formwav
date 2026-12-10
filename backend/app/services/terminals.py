@@ -23,6 +23,7 @@ from . import claude_code
 SCROLLBACK = 256 * 1024
 SUBSCRIBER_CHUNKS = 4000
 MAX_SESSIONS = 16
+PASTE = ("\x1b[200~", "\x1b[201~")
 SESSIONS: dict[str, "Session"] = {}
 _tasks: set[asyncio.Task] = set()
 
@@ -284,15 +285,37 @@ def open_shell(cols: int, rows: int) -> Session:
     return _open(f"Terminal {n}", "shell", shell_argv(), str(Path.home()), cols, rows)
 
 
+async def _type_when_ready(session: Session, text: str, limit: float = 45.0) -> None:
+    started, seen, still = time.monotonic(), "", 0.0
+    while session.alive and time.monotonic() - started < limit:
+        await asyncio.sleep(0.3)
+        now = "".join(session.chunks)[-2000:]
+        still = still + 0.3 if now and now == seen else 0.0
+        seen = now
+        if still >= 1.5:
+            session.write(PASTE[0] + text + PASTE[1] + "\r")
+            return
+
+
+def type_when_ready(session: Session, text: str) -> None:
+    task = asyncio.get_running_loop().create_task(_type_when_ready(session, text))
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
+
+
 def open_claude(base: str, prompt: str | None, resume: str | None, cols: int, rows: int) -> Session:
+    path = claude_code.program()
     token, mcp_file = claude_code.issue(base)
     try:
-        argv = claude_code.argv(prompt=prompt or None, resume=resume or None, mcp_file=mcp_file)
-        session = _open("Claude Code", "claude", claude_code.shell_wrapped(argv), str(claude_code.workdir()), cols, rows, None, argv[0])
+        folder = claude_code.workdir()
+        argv, later = claude_code.launch(path, prompt or None, resume or None, mcp_file, token, folder)
+        session = _open("Claude Code", "claude", argv, str(folder), cols, rows, None, path)
     except BaseException:
         claude_code.revoke(token)
         raise
     session.token = token
+    if later:
+        type_when_ready(session, later)
     return session
 
 
