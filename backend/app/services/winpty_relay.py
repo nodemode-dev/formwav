@@ -18,7 +18,11 @@ def shell() -> list[str]:
         found = shutil.which(name)
         if found:
             return [found, "-NoLogo"]
-    return [os.environ.get("COMSPEC", "cmd.exe")]
+    system = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    if os.path.isfile(system):
+        return [system, "-NoLogo"]
+    comspec = os.environ.get("COMSPEC") or ""
+    return [comspec if os.path.isfile(comspec) else "cmd.exe"]
 
 
 def runnable(argv: list[str]) -> list[str]:

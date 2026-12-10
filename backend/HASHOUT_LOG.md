@@ -66,6 +66,7 @@ backend/
 
 ## Table of contents
 
+- [The shell tab on Windows finds PowerShell by its system path, and COMSPEC only when it names a file (v2.43.0)](#windows-shell-tab)
 - [Claude Code starts on Windows when its note or first prompt would be refused (v2.43.0)](#windows-claude-words)
 - [Grok is the fifth agent program (v2.43.0)](#grok-tab)
 - [The shared finder is version 1.2.0 (v2.43.0)](#agent-lookup-1-2-0)
@@ -156,6 +157,15 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## services/winpty_relay.py · The shell tab on Windows finds PowerShell by its system path, and COMSPEC only when it names a file (v2.43.0) {#windows-shell-tab}
+
+- refers-to: services/winpty_relay.py :: `shell`; services/terminals.py :: `open_shell`, `_Windows`
+- kind: fix
+- logged: v2.43.0 · 2026-12-10 · the FormAI suite sprint
+- Checked: the shell tab's words are the shell program and `-NoLogo` only; its folder (the home folder, which may have a space) is the process's working folder, never a word, and `runnable` leaves an .exe as it is, so no command interpreter reads app-made words.
+- Before: when neither `pwsh` nor `powershell` was on the engine's PATH (a frozen engine started from the desktop can have a short one), the tab took `COMSPEC` as it was, even when it was unset or named no file, and the tab failed to start.
+- Now: PowerShell from PATH, then the system's own `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`, then `COMSPEC` when it names a file, then `cmd.exe`. Not run on Windows.
 
 ## services/claude_code.py, services/terminals.py, routers/terminal.py · Claude Code starts on Windows when its note or first prompt would be refused (v2.43.0) {#windows-claude-words}
 
