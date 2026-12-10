@@ -66,6 +66,7 @@ backend/
 
 ## Table of contents
 
+- [One-click installs of the five agent programs (v2.43.0)](#install-tab)
 - [Chat gives Claude Code the message on standard input, and its note in a file when Windows would refuse it (v2.43.0)](#chat-stdin)
 - [The shell tab on Windows finds PowerShell by its system path, and COMSPEC only when it names a file (v2.43.0)](#windows-shell-tab)
 - [Claude Code starts on Windows when its note or first prompt would be refused (v2.43.0)](#windows-claude-words)
@@ -158,6 +159,17 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## routers/terminal.py, services/terminals.py, services/agent_programs.py · One-click installs of the five agent programs (v2.43.0) {#install-tab}
+
+- refers-to: routers/terminal.py :: `InstallBody`, `terminal_install` (`POST /api/terminal/install {kind, cols, rows}`); services/terminals.py :: `Session.on_end`, `Session.ended`, `open_install`; services/agent_programs.py :: `title`, `forget`, `PROGRAMS["codex"|"cursor"]["install"]`
+- kind: feature
+- logged: v2.43.0 · 2026-12-10 · the FormAI suite sprint, after formpdf's `install_tab`
+- The route is under `/api/terminal`, so it is window-only like every terminal route (`core/window_key.WINDOW_ONLY`); `/api/agents/install` was already taken by Settings > Agents (it connects a client to formwav's MCP server).
+- It opens a shell tab titled "Install <Program>" running `agent_lookup.install_argv(kind)` (PowerShell on Windows, the login shell elsewhere) in the home folder, writes the line itself at the top of the tab (`> <line>`), and answers with the tab's record and the line. A second press while that tab runs gives the same tab. A kind that is not one of the five, or has no line for this system, is a 404.
+- When the tab ends (`Session.on_end`), `agent_programs.forget` clears the finder's caches and the status and Claude Code caches, so the dock's next status call finds the new program and opens it.
+- Codex and Cursor's lines now come from the finder too, so Cursor's on Windows is its PowerShell line (the same text on macOS and Linux).
+- Checked on Linux with a stand-in line: the tab's title and words, the line shown first, the same tab on a second call, the caches cleared at the end, 404 for an unknown kind.
 
 ## routers/claude.py, services/claude_code.py · Chat gives Claude Code the message on standard input, and its note in a file when Windows would refuse it (v2.43.0) {#chat-stdin}
 

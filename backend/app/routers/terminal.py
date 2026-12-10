@@ -259,6 +259,24 @@ async def terminal_agent(request: Request, body: AgentBody) -> dict:
         raise HTTPException(status_code=501, detail=str(err)) from None
 
 
+class InstallBody(OpenBody):
+    kind: str
+
+
+@router.post("/terminal/install")
+async def terminal_install(body: InstallBody) -> dict:
+    _gate()
+    try:
+        session = terminals.open_install(body.kind, body.cols, body.rows)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"There is no agent program called {body.kind}") from None
+    except LookupError as err:
+        raise HTTPException(status_code=404, detail=str(err)) from None
+    except terminals.Unavailable as err:
+        raise HTTPException(status_code=501, detail=str(err)) from None
+    return session.describe() | {"install": agent_lookup.install(body.kind)}
+
+
 @router.websocket("/terminal/{sid}")
 async def terminal_attach(ws: WebSocket, sid: str) -> None:
     if os.environ.get("FORMWAV_TERMINAL", "1") == "0" or not _allowed(ws.headers.get("origin"), ws.headers.get("host")):

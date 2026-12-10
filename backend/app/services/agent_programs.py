@@ -26,8 +26,8 @@ URL_VAR = "FORMWAV_MCP_URL"
 MARK = "# written by formwav for its Codex tab; formwav rewrites this file each time the tab opens"
 CLAUDE_INSTALL = agent_lookup.install("claude")
 PROGRAMS = {
-    "codex": {"bin": "codex", "title": "Codex", "install": "npm install -g @openai/codex"},
-    "cursor": {"bin": "cursor-agent", "title": "Cursor", "install": "curl https://cursor.com/install -fsS | bash"},
+    "codex": {"bin": "codex", "title": "Codex", "install": agent_lookup.install("codex")},
+    "cursor": {"bin": "cursor-agent", "title": "Cursor", "install": agent_lookup.install("cursor")},
     "antigravity": {"bin": "agy", "title": "Antigravity", "install": agent_lookup.install("antigravity")},
     "grok": {"bin": "grok", "title": "Grok", "install": agent_lookup.install("grok")},
 }
@@ -35,6 +35,16 @@ OWN_FOLDER = ("antigravity", "grok")
 TAB_ENTRY = claude_code.TAB_ENTRY
 TAB_HEADER = "x-formwav-inapp"
 _status: dict = {"at": 0.0, "value": None}
+
+
+def title(kind: str) -> str:
+    return "Claude Code" if kind == "claude" else PROGRAMS[kind]["title"]
+
+
+def forget() -> None:
+    agent_lookup.forget()
+    _status["value"] = None
+    claude_code._info["value"] = None
 
 
 def find(kind: str) -> str | None:

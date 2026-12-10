@@ -25,6 +25,7 @@ export interface Command {
   params?: Record<string, CommandParam>;
   mutates?: boolean;
   risky?: boolean;
+  windowOnly?: boolean;
   enabled?: () => boolean;
   run: (params: Json) => unknown;
 }
@@ -65,9 +66,9 @@ export class Commands {
   }
   /** Checks the parameters against the command's own (unknown names and wrong types refused, numbers given as text
    *  taken), runs it, and names the History step it made. */
-  async call(id: string, params: Json = {}): Promise<RunResult> {
+  async call(id: string, params: Json = {}, agent = false): Promise<RunResult> {
     const c = this.map.get(id);
-    if (!c) return { ok: false, error: `There is no command ${id}; list_commands gives the ids.` };
+    if (!c || (agent && c.windowOnly)) return { ok: false, error: `There is no command ${id}; list_commands gives the ids.` };
     if (c.enabled && !c.enabled()) return { ok: false, error: `${c.label} is not available now.` };
     const spec = c.params ?? {};
     const clean: Json = {};
@@ -95,11 +96,11 @@ export class Commands {
     }
   }
   /** Commands in order as one History group: stops at the first that fails and takes back what the batch did. */
-  async batch(list: { id: string; params?: Json }[]): Promise<{ ok: boolean; results: RunResult[] }> {
+  async batch(list: { id: string; params?: Json }[], agent = false): Promise<{ ok: boolean; results: RunResult[] }> {
     const depth = this.engine?.get("history").undoDepth ?? 0;
     const results: RunResult[] = [];
     for (const step of list) {
-      const r = await this.call(step.id, step.params ?? {});
+      const r = await this.call(step.id, step.params ?? {}, agent);
       results.push(r);
       if (!r.ok) {
         const now = this.engine?.get("history").undoDepth ?? depth;

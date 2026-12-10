@@ -204,6 +204,7 @@ class Session:
         self.size = 0
         self.subscribers: set[Subscriber] = set()
         self.token = ""
+        self.on_end: list = []
 
     def describe(self) -> dict:
         return {"id": self.id, "title": self.title, "kind": self.kind, "alive": self.alive}
@@ -237,6 +238,8 @@ class Session:
         self.alive = False
         proc.stop()
         self.deliver(None)
+        for hook in self.on_end:
+            hook()
 
     def attach(self) -> tuple[str, Subscriber]:
         queue = Subscriber()
@@ -344,6 +347,26 @@ def open_agent(kind: str, base: str, cols: int, rows: int) -> Session:
             agent_programs.drop_tab_folder(folder, kind)
         raise
     session.token = token
+    return session
+
+
+def open_install(kind: str, cols: int, rows: int) -> Session:
+    """A shell tab, Install <Program>, that shows the maker's install line for this system and runs it: PowerShell on
+    Windows, the login shell elsewhere. When it ends the finder looks again, so the dock sees the program."""
+    from . import agent_lookup, agent_programs
+
+    if kind != "claude" and kind not in agent_programs.PROGRAMS:
+        raise KeyError(kind)
+    name = f"Install {agent_programs.title(kind)}"
+    argv = agent_lookup.install_argv(kind, claude_code.child_env())
+    if not argv:
+        raise LookupError(f"formwav has no install line for {agent_programs.title(kind)} on this system")
+    running = next((s for s in SESSIONS.values() if s.kind == "shell" and s.alive and s.title == name), None)
+    if running is not None:
+        return running
+    session = _open(name, "shell", argv, str(Path.home()), cols, rows)
+    session.emit(session.proc, f"\x1b[1m> {agent_lookup.install(kind)}\x1b[0m\r\n")
+    session.on_end.append(agent_programs.forget)
     return session
 
 

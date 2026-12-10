@@ -3,6 +3,7 @@ import { Dock } from "./dock/dock";
 import type { Engine } from "./engine";
 import { WINDOW_KEY_HEADER, windowKey } from "./io/window-key";
 import { ChatPane, el } from "./ui/chat-pane";
+import { commands } from "./ui/commands";
 import { agentIcon } from "./ui/icons-agent";
 import { setText } from "./vendor/nodemode/dom-stable";
 
@@ -142,6 +143,7 @@ interface TermInfo {
   alive?: boolean;
 }
 type Extra = "antigravity" | "grok";
+const PROGRAM_NAMES: [string, string][] = [["claude", "Claude Code"], ["codex", "Codex"], ["cursor", "Cursor"], ["antigravity", "Antigravity"], ["grok", "Grok"]];
 const KINDS: (PtyKind | Extra)[] = ["shell", "claude", "codex", "cursor", "antigravity", "grok"];
 const termRecord = (info: TermInfo): DockTerminal<Extra> => ({ id: info.id, title: info.title, alive: info.alive !== false, kind: KINDS.find((k) => k === info.kind) ?? "shell" });
 
@@ -226,6 +228,7 @@ export function formwavDock(deps: DockDeps): DockAdapter<Extra> {
       }
       return out;
     },
+    install: async (kind, o) => termRecord(await call<TermInfo>("/api/terminal/install", { kind, cols: o.cols, rows: o.rows })),
     chat: {
       pane: (box): DockOwnChat => {
         const chat = new ChatPane(deps.host);
@@ -309,6 +312,17 @@ export function mountFamilyDock(host: HTMLElement, engine: Engine): Dock<Extra> 
   pressed();
 
   button.addEventListener("click", () => dock.toggle());
+  for (const [kind, name] of PROGRAM_NAMES) {
+    commands.add({
+      id: `agents.install-${kind}`,
+      label: `Install ${name}`,
+      group: "Settings",
+      description: `Install ${name} on this computer in a new terminal tab, with the maker's own install command shown`,
+      mutates: false,
+      windowOnly: true,
+      run: async () => ({ started: await dock.install(kind) }),
+    });
+  }
   window.addEventListener("keydown", (e) => {
     const k = dockCombo(e);
     if (k !== "claude" && k !== "chat") return;

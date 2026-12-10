@@ -98,6 +98,7 @@ frontend/
 
 ## Table of contents
 
+- [Install buttons in the dock and Install commands in the palette (v2.43.0)](#dock-install)
 - [Grok in the dock (v2.43.0)](#dock-grok)
 - [The shared dock is module 2.3.0 (v2.43.0)](#dock-2-3-0)
 - [Plug-in instruments' note clips played as MIDI on the native output (v2.42.0)](#notes-plugins)
@@ -214,6 +215,14 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## dock-adapter.ts, ui/commands.ts, ui/agent-pane.ts, ui/extensions.ts · Install buttons in the dock and Install commands in the palette (v2.43.0) {#dock-install}
+
+- refers-to: dock-adapter.ts :: `PROGRAM_NAMES`, `formwavDock().install`, `mountFamilyDock` (the five `agents.install-*` commands); ui/commands.ts :: `Command.windowOnly`, `Commands.call(id, params, agent)`, `Commands.batch(list, agent)`; ui/agent-pane.ts :: `list_commands`, `describe_command`, `run_command`, `run_commands`; ui/extensions.ts :: `appCommands`, `appRun`
+- kind: feature
+- logged: v2.43.0 · 2026-12-10 · the FormAI suite sprint
+- The adapter's `install(kind, {cols, rows})` posts `/api/terminal/install` and returns the tab's record, so the dock module (2.3.0) shows Install in the More agents rows and in Claude Code's not-installed note, and opens the program when its install tab ends.
+- The palette (group Settings) has Install Claude Code, Install Codex, Install Cursor, Install Antigravity and Install Grok, each running the dock's own `install`. They are `windowOnly`: an agent's `list_commands` and an extension's command list leave them out, and `run_command`, `run_commands` and an extension's run answer that there is no such command, so only the person at the window starts an install. The labels are the dock's sentences, already in i18n/added/dock-install.
 
 ## dock-adapter.ts · Grok in the dock (v2.43.0) {#dock-grok}
 
