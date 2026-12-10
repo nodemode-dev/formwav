@@ -66,6 +66,7 @@ backend/
 
 ## Table of contents
 
+- [The README's Live status badge is a version site (v2.43.0)](#status-badge)
 - [One-click installs of the five agent programs (v2.43.0)](#install-tab)
 - [Chat gives Claude Code the message on standard input, and its note in a file when Windows would refuse it (v2.43.0)](#chat-stdin)
 - [The shell tab on Windows finds PowerShell by its system path, and COMSPEC only when it names a file (v2.43.0)](#windows-shell-tab)
@@ -159,6 +160,14 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## tests/test_engine.py, ../README.md · The README's Live status badge is a version site (v2.43.0) {#status-badge}
+
+- refers-to: tests/test_engine.py :: `test_every_version_site_states_the_same_version` (the status badge and its text); ../README.md :: the badge row, the Status note
+- kind: docs
+- logged: v2.43.0 · 2026-12-10 · the FormAI suite sprint
+- The README's status badge is the family's: green, "Live - v<version>", in the old status badge's place. Its link and its alt text carry the version, so the version-site test reads both and a release moves them with the rest.
+- The Status note says FormWav is built and released for macOS, Windows and Linux (it had said "tested on all three", a claim this repository does not show), and the agents' lines name Grok and the Install button.
 
 ## routers/terminal.py, services/terminals.py, services/agent_programs.py · One-click installs of the five agent programs (v2.43.0) {#install-tab}
 

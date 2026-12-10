@@ -10,7 +10,7 @@
 <p align="center">
   <b>Audio editing and music; the multitrack studio of the Form family.</b><br>
   Record, edit, repair, mix and export on your own machine,<br>
-  with no account, no upload and no usage meter. Claude Code, Codex, Cursor and Antigravity work inside it over MCP.
+  with no account, no upload and no usage meter. Claude Code, Codex, Cursor, Antigravity and Grok work inside it over MCP.
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
   <img alt="Rust audio core" src="https://img.shields.io/badge/Rust-audio%20core-b7410e?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-native-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: released" src="https://img.shields.io/badge/status-released-d69e2e?style=flat-square">
+  <img alt="Status: Live - v2.42.0" src="https://img.shields.io/badge/status-Live%20--%20v2.42.0-2ea043?style=flat-square">
 </p>
 
 <p align="center">
@@ -127,7 +127,7 @@ One registry of 141 commands, the menu bar's items and the session tools. The wi
 
 formwav's window must be open, because the commands run in it. The first time an agent from outside formwav reaches the open session (formwav's own command line counts as one), the window asks: Allow (until formwav stops), Always allow (kept) or Block (outside agents are refused until formwav stops). Only the window can change that choice.
 
-In the window, the Terminal button opens a terminal dock with shell tabs, a Chat tab and tabs for Claude Code, Codex, Cursor and Antigravity: each runs your own installed program, already connected to formwav's tools with a token of its own, so the window does not ask about it; setting Outside agents to Blocked in Settings > Agents stops these tabs too.
+In the window, the Terminal button opens a terminal dock with shell tabs, a Chat tab and tabs for Claude Code, Codex, Cursor, Antigravity and Grok: each runs your own installed program, already connected to formwav's tools with a token of its own, so the window does not ask about it; setting Outside agents to Blocked in Settings > Agents stops these tabs too. A program that is not on the computer gets an Install button in the dock's More agents (and Install commands in the palette): one click runs its maker's own install command in a new tab, with the command shown, and the program opens there when it is done.
 
 `.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo, and Settings > Agents adds formwav to Claude Code, Codex, Cursor, Antigravity or Claude Desktop for your user account in one click. The engine also serves MCP at `http://127.0.0.1:8060/mcp`, and `backend/formwav_mcp/serve` runs a standalone stdio server. See [`AGENTS.md`](AGENTS.md).
 
@@ -178,7 +178,7 @@ cd formwav
 
 On Windows use `formwav_oc_install.bat` and `formwav.bat`. Optional keys (`ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `FAL_KEY`) are set in Preferences > Keys and Models, which keeps them in the system password store (a file only you can read where there is none); a key in `backend/.env` or the environment comes first, as in FormVis, and the row says so. Preferences > Models on this computer installs, removes and measures the models the engine runs here, shows each one's download size and about how long it takes before you install it, and opens their folder.
 
-> **Status:** released. FormWav is built and bundled for macOS, Windows and Linux and has been tested on all three.
+> **Status:** live. FormWav is built and released for macOS, Windows and Linux.
 
 **Contributing:** branch from `main`, keep changes to source here, and leave packaging and releases to formcompiler. See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) and [`AGENTS.md`](AGENTS.md). Report security issues privately as [`SECURITY.md`](SECURITY.md) describes.
 
