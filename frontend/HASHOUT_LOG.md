@@ -98,6 +98,7 @@ frontend/
 
 ## Table of contents
 
+- [The Home side panel's header in FormDeck's measures, and the version in About (v2.43.0)](#home-brand-about)
 - [Interface size in Preferences, the View menu and the keys (v2.43.0)](#ui-scale-settings)
 - [The interface size engine (v2.43.0)](#ui-scale)
 - [26 themes with FORM-DARK, the FormWav accent for new people, readable text on any accent (v2.43.0)](#family-themes)
@@ -219,6 +220,15 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## ui/home.ts, styles/home.css, ui/prefs-about.ts, ui/prefs.ts, i18n/added/about-version (25 files) · The Home side panel's header in FormDeck's measures, and the version in About (v2.43.0) {#home-brand-about}
+
+- refers-to: ui/home.ts :: `HOME_HTML` (.fw-home-brand); styles/home.css :: `.fw-home-brand`, `.fw-home-by`; ui/prefs-about.ts :: `aboutMarkup` (the FormWav group, `[data-prefs-version]`), `mountAbout(dialog, engine)`
+- kind: feature
+- logged: v2.43.0 · 2026-12-10 · the FormAI suite sprint
+- Home's side panel already opened with the app's mark, FormWav and "by nodemode.ai"; it takes FormDeck's `fd-home-brand` measures: the mark at 26 px, 10 px between the mark and the words, 14 px under the header, the name in the primary text colour and the credit at its own weight. The name and the credit stay on two lines, as the panel is 232 px wide by default and narrower when resized.
+- Preferences, About, starts with a FormWav group whose Version row shows the engine's version (`core/version.py`'s VERSION, read through `/api/health` into the engine link that the status chip already uses), patched in place when the link changes.
+- Strings in all 25 languages under i18n/added/about-version (FormWav is a name and stays).
 
 ## ui/scale-menu.ts (new), ui/shell.ts, ui/prefs.ts, styles/prefs.css, main.ts, i18n/added/interface-size (25 files) · Interface size in Preferences, the View menu and the keys (v2.43.0) {#ui-scale-settings}
 

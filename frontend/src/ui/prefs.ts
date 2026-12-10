@@ -195,7 +195,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
   }
   host.append(dialog);
   const modelsKeys = mountModelsKeys(dialog);
-  mountAbout(dialog);
+  mountAbout(dialog, engine);
   const pref =<T extends HTMLElement = HTMLInputElement>(k: string) => dialog.querySelector<T>(`[data-pref="${k}"]`);
   const pane = dialog.querySelector<HTMLElement>(".fw-prefs-pane")!;
   const nav = dialog.querySelector<HTMLElement>(".fw-prefs-nav")!;
