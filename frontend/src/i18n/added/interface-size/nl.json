@@ -1,0 +1,11 @@
+{
+"Zoom In": "Inzoomen",
+"Zoom Out": "Uitzoomen",
+"Actual Size": "Werkelijke grootte",
+"A larger interface (Cmd or Ctrl and +)": "Een grotere interface (Cmd of Ctrl en +)",
+"A smaller interface (Cmd or Ctrl and -)": "Een kleinere interface (Cmd of Ctrl en -)",
+"The interface at {0}% (Cmd or Ctrl and {1})": "De interface op {0}% (Cmd of Ctrl en {1})",
+"Interface size": "Interfacegrootte",
+"The size of everything in the window; Cmd or Ctrl with + or - changes it, and {0} goes back to {1}%": "De grootte van alles in het venster; Cmd of Ctrl met + of - verandert die, en {0} gaat terug naar {1}%",
+"Interface size in percent": "Interfacegrootte in procenten"
+}

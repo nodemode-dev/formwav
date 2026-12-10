@@ -74,6 +74,8 @@ dialog.fw-prefs::backdrop { background: var(--fw-scrim); backdrop-filter: none; 
 .fw-prefs-num input { inline-size: 84px; block-size: 30px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface-field); color: var(--text-primary); font: inherit; font-variant-numeric: tabular-nums; }
 .fw-prefs-num input:focus { border-color: var(--accent-color); outline: none; }
 .fw-prefs-accent { display: inline-flex; align-items: center; gap: var(--space-2); }
+.fw-prefs-scale { display: inline-flex; align-items: center; gap: var(--space-2); }
+.fw-prefs-scale .fw-prefs-num input { inline-size: 64px; }
 .fw-prefs-accent input[type="color"] { inline-size: 40px; block-size: 30px; padding: 2px; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface-field); cursor: pointer; }
 .fw-prefs-btn { block-size: 30px; padding: 0 14px; border: 1px solid var(--line-3); border-radius: var(--radius); background: var(--surface-2); color: var(--text-primary); font: inherit; font-size: var(--fs-12); white-space: nowrap; cursor: pointer; }
 .fw-prefs-btn:hover { background: var(--surface-raised); }

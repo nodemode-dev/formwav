@@ -7,6 +7,7 @@ import { dockFloating, HEIGHT_KEY } from "./dock";
 import { DEFAULT_PRESETS, PRESETS_KEY } from "./editing";
 import { desktopEntry, setDesktopEntry, type DesktopEntryStatus } from "./desktop";
 import { language, LANGUAGES, onLanguage, setLanguage } from "./i18n";
+import { readScale, setScale, UI_SCALE_EVENT, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from "./ui-scale";
 import { inputDevices, onInputsChanged, refreshInputs, setTrackInput, trackInput } from "./inputs";
 import { INPUT_QUANTIZE_KEY } from "./midi-input";
 import { MIXER_LAYOUTS, mixerLayout, setMixerLayout } from "./mixer-prefs";
@@ -115,6 +116,8 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       row("Follow the system", "Switch between the light theme and your dark one with the computer's appearance", check("system", "Follow the system's appearance")) +
       row("Accent colour", "Buttons, selection and focus", `<span class="fw-prefs-accent"><input type="color" data-pref="accent" aria-label="Accent colour">${btn("accent-default", "Default")}</span>`) +
       row("Accent strength", "How strongly the accent tints surfaces", slide("intensity", 0, 150, 5, "%", "Accent strength")) +
+      group("Size") +
+      row("Interface size", "The size of everything in the window; Cmd or Ctrl with + or - changes it, and 0 goes back to 100%", `<span class="fw-prefs-scale">${selectOf("ui-scale", "Interface size", [...UI_SCALE_PRESETS.map((v): [string, string] => [String(Math.round(v * 100)), `${Math.round(v * 100)}%`]), ["custom", "Custom"]])}${num("ui-scale-custom", UI_SCALE_MIN * 100, UI_SCALE_MAX * 100, 5, "%", "Interface size in percent")}</span>`) +
       group("Language and motion") +
       row("Language", "The language of the interface; English is the default", `<select data-pref="language" aria-label="Language" translate="no">${langOptions}</select>`) +
       row("Reduce motion", "Turn off transitions and animations", check("motion", "Reduce motion")) +
@@ -393,6 +396,15 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
   applyMotion();
   followSystem();
 
+  const syncScaleRow = () => {
+    const pct = Math.round(readScale() * 100);
+    const preset = UI_SCALE_PRESETS.some((v) => Math.round(v * 100) === pct) ? String(pct) : "custom";
+    const pick = dialog.querySelector<HTMLSelectElement>('[data-pref="ui-scale"]');
+    const typed = dialog.querySelector<HTMLInputElement>('[data-pref="ui-scale-custom"]');
+    if (pick && pick.value !== preset) pick.value = preset;
+    if (typed && typed.value !== String(pct)) typed.value = String(pct);
+  };
+  document.addEventListener(UI_SCALE_EVENT, syncScaleRow);
   const sync = () => {
     const choice = readChoice();
     const set = (k: string, v: string | boolean) => {
@@ -415,6 +427,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     set("system", read(SYSTEM_KEY) === "1");
     set("accent", choice.accentColor);
     set("intensity", String(Math.round((choice.intensity ?? 1) * 100)));
+    syncScaleRow();
     set("language", language());
     set("motion", read(MOTION_KEY) === "1");
     set("latency", field("[data-latency]")?.value ?? "0");
@@ -583,6 +596,8 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     const k = el.dataset.pref;
     if (k === "home") setHomeAtLaunch(el.checked);
     else if (k === "desktop-entry") void setDesktopEntry(el.checked);
+    else if (k === "ui-scale" && el.value !== "custom") void setScale(Number(el.value) / 100);
+    else if (k === "ui-scale-custom" && el.value !== "") void setScale(Number(el.value) / 100);
     else if (k === "theme") setTheme(el.value);
     else if (k === "system") {
       write(SYSTEM_KEY, el.checked ? "1" : "0");

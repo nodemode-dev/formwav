@@ -1,0 +1,11 @@
+{
+"Zoom In": "Perbesar",
+"Zoom Out": "Perkecil",
+"Actual Size": "Ukuran sebenarnya",
+"A larger interface (Cmd or Ctrl and +)": "Antarmuka lebih besar (Cmd atau Ctrl dan +)",
+"A smaller interface (Cmd or Ctrl and -)": "Antarmuka lebih kecil (Cmd atau Ctrl dan -)",
+"The interface at {0}% (Cmd or Ctrl and {1})": "Antarmuka pada {0}% (Cmd atau Ctrl dan {1})",
+"Interface size": "Ukuran antarmuka",
+"The size of everything in the window; Cmd or Ctrl with + or - changes it, and {0} goes back to {1}%": "Ukuran semua yang ada di jendela; Cmd atau Ctrl dengan + atau - mengubahnya, dan {0} mengembalikan ke {1}%",
+"Interface size in percent": "Ukuran antarmuka dalam persen"
+}

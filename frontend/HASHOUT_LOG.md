@@ -98,6 +98,7 @@ frontend/
 
 ## Table of contents
 
+- [Interface size in Preferences, the View menu and the keys (v2.43.0)](#ui-scale-settings)
 - [The interface size engine (v2.43.0)](#ui-scale)
 - [26 themes with FORM-DARK, the FormWav accent for new people, readable text on any accent (v2.43.0)](#family-themes)
 - [The applications menu notice and its switch (v2.43.0)](#desktop-entry)
@@ -218,6 +219,15 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## ui/scale-menu.ts (new), ui/shell.ts, ui/prefs.ts, styles/prefs.css, main.ts, i18n/added/interface-size (25 files) · Interface size in Preferences, the View menu and the keys (v2.43.0) {#ui-scale-settings}
+
+- refers-to: ui/scale-menu.ts :: `mountScale`; ui/shell.ts :: the View pop's Zoom In, Zoom Out and Actual Size (`data-action` zoom-in, zoom-out, zoom-reset); ui/prefs.ts :: the Interface card's Size group (`ui-scale`, `ui-scale-custom`), `syncScaleRow`, the change handler; styles/prefs.css :: `.fw-prefs-scale`
+- kind: feature
+- logged: v2.43.0 · 2026-12-10 · the FormAI suite sprint
+- Preferences, Interface, Size: a list of the presets 75, 90, 100, 110, 125 and 150% with Custom, and beside it a number from 50 to 200%; both are always there (no row appears or goes), the list shows Custom when the size is not a preset, and both follow a change made by the keys or the menu (`formai:ui-scale`).
+- View has Zoom In, Zoom Out and Actual Size with Cmd or Ctrl and =, - and 0 (`scaleChord`, on the window's keydown). The timeline's own zoom keys are =, - and 0 without a modifier (ui/lanes.ts returns early on any modifier), so the chords were free. The items become commands by themselves (`view.zoom-in`, `view.zoom-out`, `view.actual-size`), in the palette, and on macOS the menu bar builds their accelerators from the key caps.
+- Strings in all 25 languages under i18n/added/interface-size ("Size" and "Custom" were already there; the percentages are numbers and units only).
 
 ## ui/ui-scale.ts (new), main.ts · The interface size engine (v2.43.0) {#ui-scale}
 

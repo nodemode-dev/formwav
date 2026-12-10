@@ -1,0 +1,11 @@
+{
+"Zoom In": "Phóng to",
+"Zoom Out": "Thu nhỏ",
+"Actual Size": "Kích thước thật",
+"A larger interface (Cmd or Ctrl and +)": "Giao diện lớn hơn (Cmd hoặc Ctrl và +)",
+"A smaller interface (Cmd or Ctrl and -)": "Giao diện nhỏ hơn (Cmd hoặc Ctrl và -)",
+"The interface at {0}% (Cmd or Ctrl and {1})": "Giao diện ở {0}% (Cmd hoặc Ctrl và {1})",
+"Interface size": "Kích thước giao diện",
+"The size of everything in the window; Cmd or Ctrl with + or - changes it, and {0} goes back to {1}%": "Kích thước của mọi thứ trong cửa sổ; Cmd hoặc Ctrl với + hoặc - để thay đổi, và {0} để về lại {1}%",
+"Interface size in percent": "Kích thước giao diện theo phần trăm"
+}

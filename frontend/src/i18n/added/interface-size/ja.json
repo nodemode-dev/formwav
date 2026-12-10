@@ -1,0 +1,11 @@
+{
+"Zoom In": "拡大",
+"Zoom Out": "縮小",
+"Actual Size": "実際のサイズ",
+"A larger interface (Cmd or Ctrl and +)": "インターフェイスを大きく (Cmd または Ctrl と +)",
+"A smaller interface (Cmd or Ctrl and -)": "インターフェイスを小さく (Cmd または Ctrl と -)",
+"The interface at {0}% (Cmd or Ctrl and {1})": "インターフェイスを {0}% に (Cmd または Ctrl と {1})",
+"Interface size": "インターフェイスのサイズ",
+"The size of everything in the window; Cmd or Ctrl with + or - changes it, and {0} goes back to {1}%": "ウインドウ内のすべての大きさ。Cmd または Ctrl と + か - で変わり、{0} で {1}% に戻ります",
+"Interface size in percent": "インターフェイスのサイズ（パーセント）"
+}

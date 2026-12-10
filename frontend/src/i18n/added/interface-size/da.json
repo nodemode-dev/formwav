@@ -1,0 +1,11 @@
+{
+"Zoom In": "Zoom ind",
+"Zoom Out": "Zoom ud",
+"Actual Size": "Faktisk størrelse",
+"A larger interface (Cmd or Ctrl and +)": "En større brugerflade (Cmd eller Ctrl og +)",
+"A smaller interface (Cmd or Ctrl and -)": "En mindre brugerflade (Cmd eller Ctrl og -)",
+"The interface at {0}% (Cmd or Ctrl and {1})": "Brugerfladen ved {0} % (Cmd eller Ctrl og {1})",
+"Interface size": "Brugerfladens størrelse",
+"The size of everything in the window; Cmd or Ctrl with + or - changes it, and {0} goes back to {1}%": "Størrelsen på alt i vinduet; Cmd eller Ctrl med + eller - ændrer den, og {0} går tilbage til {1} %",
+"Interface size in percent": "Brugerfladens størrelse i procent"
+}

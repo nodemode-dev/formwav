@@ -1,0 +1,11 @@
+{
+"Zoom In": "Ingrandisci",
+"Zoom Out": "Riduci",
+"Actual Size": "Dimensioni reali",
+"A larger interface (Cmd or Ctrl and +)": "Un’interfaccia più grande (Cmd o Ctrl e +)",
+"A smaller interface (Cmd or Ctrl and -)": "Un’interfaccia più piccola (Cmd o Ctrl e -)",
+"The interface at {0}% (Cmd or Ctrl and {1})": "L’interfaccia al {0}% (Cmd o Ctrl e {1})",
+"Interface size": "Dimensione dell’interfaccia",
+"The size of everything in the window; Cmd or Ctrl with + or - changes it, and {0} goes back to {1}%": "La dimensione di tutto ciò che è nella finestra; Cmd o Ctrl con + o - la cambia, e {0} torna al {1}%",
+"Interface size in percent": "Dimensione dell’interfaccia in percentuale"
+}

@@ -1,0 +1,11 @@
+{
+"Zoom In": "放大",
+"Zoom Out": "缩小",
+"Actual Size": "实际大小",
+"A larger interface (Cmd or Ctrl and +)": "更大的界面（Cmd 或 Ctrl 加 +）",
+"A smaller interface (Cmd or Ctrl and -)": "更小的界面（Cmd 或 Ctrl 加 -）",
+"The interface at {0}% (Cmd or Ctrl and {1})": "界面为 {0}%（Cmd 或 Ctrl 加 {1}）",
+"Interface size": "界面大小",
+"The size of everything in the window; Cmd or Ctrl with + or - changes it, and {0} goes back to {1}%": "窗口中所有内容的大小；Cmd 或 Ctrl 加 + 或 - 可以调整，{0} 恢复为 {1}%",
+"Interface size in percent": "界面大小（百分比）"
+}

@@ -98,6 +98,7 @@ import { Player, type OutputChoice } from "./audio/player";
 import { revealApp } from "./vendor/nodemode/dom-stable";
 import { applyTheme } from "./ui/themes";
 import { bootScale } from "./ui/ui-scale";
+import { mountScale } from "./ui/scale-menu";
 import { loadWindowKey, windowKey, WINDOW_KEY_HEADER } from "./io/window-key";
 
 bootScale();
@@ -234,6 +235,7 @@ if (host) {
   mountEditing(host, engine, player);
   const layouts = mountLayouts(host, engine, player); // the four layouts and the layout editor, in View
   mountPalette(host, engine); // PLAN_v14 W2: the command registry's palette, Cmd or Ctrl K
+  mountScale(host);
   commands.gather(host);
   mountNativeMenu(host); // macOS: the menus in the system menu bar, built from the pops gathered above
   mountShortcutsPanel(host); // PLAN_v13 S13: View > Keyboard shortcuts, or ?

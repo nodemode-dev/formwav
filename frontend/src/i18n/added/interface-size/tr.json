@@ -1,0 +1,11 @@
+{
+"Zoom In": "Yakınlaştır",
+"Zoom Out": "Uzaklaştır",
+"Actual Size": "Gerçek boyut",
+"A larger interface (Cmd or Ctrl and +)": "Daha büyük arayüz (Cmd veya Ctrl ve +)",
+"A smaller interface (Cmd or Ctrl and -)": "Daha küçük arayüz (Cmd veya Ctrl ve -)",
+"The interface at {0}% (Cmd or Ctrl and {1})": "Arayüz %{0} boyutunda (Cmd veya Ctrl ve {1})",
+"Interface size": "Arayüz boyutu",
+"The size of everything in the window; Cmd or Ctrl with + or - changes it, and {0} goes back to {1}%": "Penceredeki her şeyin boyutu; Cmd veya Ctrl ile + ya da - bunu değiştirir, {0} ise %{1} boyutuna döndürür",
+"Interface size in percent": "Yüzde olarak arayüz boyutu"
+}
