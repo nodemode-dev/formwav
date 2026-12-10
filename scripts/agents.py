@@ -27,7 +27,7 @@ TRANSPORT_NAMES = {"stdio": "stdio", "streamable-http": "http"}
 DOCK = {
     "present": True,
     "positions": ["bottom", "right"],
-    "tabs": ["chat", "terminal", "claude", "codex", "cursor", "antigravity"],
+    "tabs": ["chat", "terminal", "claude", "codex", "cursor", "antigravity", "grok"],
 }
 DOCK_FOLDER = ROOT / "frontend" / "src" / "dock"
 LOOKUP = ROOT / "backend" / "app" / "services" / "agent_lookup.py"

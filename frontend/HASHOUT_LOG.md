@@ -98,6 +98,7 @@ frontend/
 
 ## Table of contents
 
+- [The shared dock is module 2.3.0 (v2.43.0)](#dock-2-3-0)
 - [Plug-in instruments' note clips played as MIDI on the native output (v2.42.0)](#notes-plugins)
 - [The note editor's side panel: Clip, Notes and Transform (v2.42.0)](#note-side)
 - [Racks and saved device groups in the Devices panel (v2.42.0)](#racks)
@@ -212,6 +213,15 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## dock/ (module 2.3.0), i18n/added/dock-install (25 files), ../scripts/agents.py · The shared dock is module 2.3.0 (v2.43.0) {#dock-2-3-0}
+
+- refers-to: dock/ (every file, MANIFEST.json and CONTRACT.md included); ../scripts/agents.py :: `DOCK["tabs"]`; ../backend/tests/test_dock_manifest.py
+- kind: feature
+- logged: v2.43.0 · 2026-12-10 · the FormAI suite sprint
+- The folder is the family's module 2.3.0 copied whole; it is never edited here. New in it: Grok in `agents.ts`, an Install button in the More agents rows and in Claude Code's not-installed note when the adapter gives `install`, and Claude Code as the tab the dock opens on when no tab is open and Chat was not the last shown.
+- The manifest's dock tabs list `grok`; the manifest test names 2.3.0.
+- The module's new and changed sentences, with each program's name filled in (the tables match the finished sentence), are in all 25 languages under i18n/added/dock-install; product names stay as they are.
 
 ## audio/notes.ts, audio/player.ts · Plug-in instruments' note clips played as MIDI on the native output (v2.42.0) {#notes-plugins}
 
