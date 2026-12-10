@@ -1,6 +1,6 @@
 // The window shows the page the engine serves on 127.0.0.1, which Tauri treats as a remote origin: an app command reaches
-// it only through a capability, and needs a generated "allow-<name>" permission. These six are the page's whole list.
-const APP_COMMANDS: &[&str] = &["app_ready", "set_window_title", "text_edit", "set_menu", "desktop_entry_status", "desktop_entry_set"];
+// it only through a capability, and needs a generated "allow-<name>" permission. These eight are the page's whole list.
+const APP_COMMANDS: &[&str] = &["app_ready", "set_window_title", "text_edit", "set_menu", "desktop_entry_status", "desktop_entry_set", "ui_scale_get", "ui_scale_set"];
 
 fn main() {
     tauri_build::try_build(

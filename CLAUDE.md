@@ -52,7 +52,8 @@ Invariants worth repeating, because breaking them is silent:
   (`remote.GUEST_PATHS`); never widen that set. In the desktop app the page may call only the named commands
   `app_ready`, `set_window_title`, `text_edit`, `set_menu` (the macOS menu bar's labels, ids and shortcuts, which the
   shell builds itself; the page gets no menu API and `core:menu` is never granted), `desktop_entry_status` and
-  `desktop_entry_set` (the Linux AppImage's applications menu entry, v2.43.0), the window calls the caption buttons need and event listening
+  `desktop_entry_set` (the Linux AppImage's applications menu entry, v2.43.0), `ui_scale_get` and `ui_scale_set` with
+  `core:webview:allow-set-webview-zoom` (the interface size as the window's page zoom, v2.43.0), the window calls the caption buttons need and event listening
   (`src-tauri/capabilities/default.json`, `remote.urls` `http://127.0.0.1:*`); never add to that list.
 
 Claude Code runs inside formwav (PLAN_v14 W1): `backend/app/services/claude_code.py` finds the user's `claude` and its

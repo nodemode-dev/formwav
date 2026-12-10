@@ -98,6 +98,7 @@ frontend/
 
 ## Table of contents
 
+- [The interface size engine (v2.43.0)](#ui-scale)
 - [26 themes with FORM-DARK, the FormWav accent for new people, readable text on any accent (v2.43.0)](#family-themes)
 - [The applications menu notice and its switch (v2.43.0)](#desktop-entry)
 - [Install buttons in the dock and Install commands in the palette (v2.43.0)](#dock-install)
@@ -217,6 +218,13 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## ui/ui-scale.ts (new), main.ts · The interface size engine (v2.43.0) {#ui-scale}
+
+- refers-to: ui/ui-scale.ts (the family's file, copied as it is) :: `UI_SCALE_PRESETS`, `clampScale`, `readScale`, `bootScale`, `setScale`, `syncScale`, `zoomIn`, `zoomOut`, `zoomReset`, `scaleChord`; main.ts :: `bootScale()` at the top of the entry
+- kind: feature
+- logged: v2.43.0 · 2026-12-10 · the FormAI suite sprint
+- In the desktop app the scale is the window's page zoom, kept and applied by the shell (src-tauri/HASHOUT_LOG.md #ui-scale); the page keeps a copy under `formai.uiScale`. In a browser tab it is CSS zoom on the root, set by `bootScale()` as main.ts starts, while `#app` is still hidden until the reveal, so nothing paints at the wrong size first.
 
 ## ui/themes.ts (new), index.html, main.ts, ui/prefs.ts, ui/theme-menu.ts, ui/title-tools.ts, styles/tokens.css, styles/mixer.css, i18n/added/family-themes (25 files) · 26 themes with FORM-DARK, the FormWav accent for new people, readable text on any accent (v2.43.0) {#family-themes}
 
