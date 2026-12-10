@@ -66,6 +66,7 @@ backend/
 
 ## Table of contents
 
+- [Chat gives Claude Code the message on standard input, and its note in a file when Windows would refuse it (v2.43.0)](#chat-stdin)
 - [The shell tab on Windows finds PowerShell by its system path, and COMSPEC only when it names a file (v2.43.0)](#windows-shell-tab)
 - [Claude Code starts on Windows when its note or first prompt would be refused (v2.43.0)](#windows-claude-words)
 - [Grok is the fifth agent program (v2.43.0)](#grok-tab)
@@ -157,6 +158,15 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## routers/claude.py, services/claude_code.py · Chat gives Claude Code the message on standard input, and its note in a file when Windows would refuse it (v2.43.0) {#chat-stdin}
+
+- refers-to: routers/claude.py :: `claude_chat`, `_run_chat`; services/claude_code.py :: `argv` (`-p` with no word after it when there is no prompt), `launch` (`print_mode`)
+- kind: fix
+- logged: v2.43.0 · 2026-12-10 · the FormAI suite sprint, after formpdf 0.69.0
+- Before: Chat ran `claude -p <message> ...` with the person's message (and the selection's description in parentheses) as a word, and the note with `--append-system-prompt`. On Windows, with Claude Code installed as a `.cmd`, the command interpreter refused both (parentheses), and any message could be read by it.
+- Now `claude -p` gets no message word: `_run_chat` writes the message to the program's standard input and closes it, which `claude -p` reads as the prompt. The words come from `claude_code.launch(..., print_mode=True)`, so on Windows a refused note goes in a private file with `--append-system-prompt-file` and spaced paths take their short names or copies beside the working folder, as for the tab (#windows-claude-words). A refusal that remains is a 422 with the reason, and the token and files are removed.
+- Checked with a stand-in `claude` on Linux through `/api/claude/chat`: the words carry no message, the stand-in read "level the voices (both)" from its input. Not run on Windows.
 
 ## services/winpty_relay.py · The shell tab on Windows finds PowerShell by its system path, and COMSPEC only when it names a file (v2.43.0) {#windows-shell-tab}
 

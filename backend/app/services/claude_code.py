@@ -188,7 +188,7 @@ def argv(prompt: str | None = None, resume: str | None = None, print_mode: bool 
     holds it), a resumed session when there is one, and for the chat the streaming print mode."""
     args = [path or program()]
     if print_mode:
-        args += ["-p", prompt or "", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
+        args += ["-p", *([prompt] if prompt else []), "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
     args += ["--mcp-config", mcp_file, "--allowedTools", f"mcp__{TAB_ENTRY}"] + (["--append-system-prompt-file", note] if note else ["--append-system-prompt", NOTE])
     if resume:
         args += ["--resume", resume]
@@ -203,20 +203,20 @@ def shell_wrapped(args: list[str]) -> list[str]:
     return agent_lookup.start_argv(args)
 
 
-def launch(path: str, prompt: str | None, resume: str | None, mcp_file: str, token: str, folder: Path) -> tuple[list[str], str | None]:
+def launch(path: str, prompt: str | None, resume: str | None, mcp_file: str, token: str, folder: Path, print_mode: bool = False) -> tuple[list[str], str | None]:
     """The words a Claude Code tab starts with, and the first prompt to type into it once it is ready when the command
     interpreter on Windows would refuse it as a word. The usual words first; when they are refused on Windows, the note
     in a private file, the program, config and note by their short names or as copies beside the working folder, and
     then the prompt left out of the words."""
     try:
-        return shell_wrapped(argv(prompt, resume, mcp_file=mcp_file, path=path)), None
+        return shell_wrapped(argv(prompt, resume, print_mode, mcp_file, path=path)), None
     except agent_lookup.CommandLineRefused:
         if not agent_lookup.windows():
             raise
     path, mcp_file, note = windows_words(path, mcp_file, token, folder)
     try:
-        return shell_wrapped(argv(prompt, resume, mcp_file=mcp_file, note=note, path=path)), None
+        return shell_wrapped(argv(prompt, resume, print_mode, mcp_file, note, path)), None
     except agent_lookup.CommandLineRefused:
         if not prompt:
             raise
-    return shell_wrapped(argv(None, resume, mcp_file=mcp_file, note=note, path=path)), prompt
+    return shell_wrapped(argv(None, resume, print_mode, mcp_file, note, path)), prompt

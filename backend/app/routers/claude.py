@@ -8,8 +8,9 @@ formvis's window bridge).
   ping). Its tools are the window's. Claude Code in the Agent column and the terminal reach it with the engine's
   token; an outside agent added with `claude mcp add --transport http formwav http://127.0.0.1:<port>/mcp` reaches it
   too. The engine binds loopback and the lockdown holds the Host to loopback, so no web page can call it.
-- The chat: /api/claude/chat runs `claude -p` with the user's own login for one message, streams its text, tool calls
-  and results as server-sent events on /api/claude/events, and resumes the same Claude session on the next message.
+- The chat: /api/claude/chat runs `claude -p` with the user's own login for one message, given on its standard input
+  and never as a word, streams its text, tool calls and results as server-sent events on /api/claude/events, and
+  resumes the same Claude session on the next message.
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
-from ..services import claude_code
+from ..services import agent_lookup, claude_code
 
 router = APIRouter()
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26")
@@ -515,15 +516,19 @@ def _finish(run: dict, started: float, tail: list[str]) -> None:
     CHAT.publish("done", error=reply["error"], meta=reply["meta"], usage=dict(usage))
 
 
-def _run_chat(argv: list[str], cwd: str, token: str = "") -> None:
+def _run_chat(argv: list[str], cwd: str, token: str = "", text: str = "", path: str | None = None) -> None:
     started = time.monotonic()
     tail: list[str] = []
     run: dict = {"reply": {"role": "assistant", "parts": [], "error": "", "meta": {}}, "result": None, "done_out": 0, "call_out": 0, "code": None}
     try:
         try:
-            proc = subprocess.Popen(claude_code.shell_wrapped(argv), cwd=cwd, env=claude_code.child_env(argv[0]), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1, encoding="utf-8", errors="replace")
+            proc = subprocess.Popen(argv, cwd=cwd, env=claude_code.child_env(path), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1, encoding="utf-8", errors="replace")
             CHAT.proc = proc
-            assert proc.stdout is not None and proc.stderr is not None
+            assert proc.stdin is not None and proc.stdout is not None and proc.stderr is not None
+            try:
+                proc.stdin.write(text)
+            finally:
+                proc.stdin.close()
 
             def drain() -> None:
                 for row in proc.stderr:
@@ -579,14 +584,19 @@ async def claude_chat(body: Message, request: Request) -> dict:
     note = (body.note or "").strip()
     text = shown + (f"\n\n({body.context})" if body.context else "")
     token, mcp_file = claude_code.issue(base)
-    argv = claude_code.argv(text, CHAT.session, print_mode=True, mcp_file=mcp_file)
+    folder = claude_code.workdir()
+    try:
+        argv, _ = claude_code.launch(found.path, None, CHAT.session, mcp_file, token, folder, print_mode=True)
+    except agent_lookup.CommandLineRefused as err:
+        claude_code.revoke(token)
+        raise HTTPException(status_code=422, detail=str(err)) from None
     with CHAT.lock:
         CHAT.busy = True
         CHAT.cancelled = False
         CHAT.messages.append({"role": "user", "text": shown, "note": note})
         del CHAT.messages[:-MAX_MESSAGES]
     CHAT.publish("start", text=shown, note=note)
-    threading.Thread(target=_run_chat, args=(argv, str(claude_code.workdir()), token), daemon=True).start()
+    threading.Thread(target=_run_chat, args=(argv, str(folder), token, text, found.path), daemon=True).start()
     return {"started": True, "session": CHAT.session}
 
 
