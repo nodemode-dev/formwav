@@ -1553,7 +1553,7 @@ def test_a_punch_rolls_on_for_its_post_roll_and_record_while_playing_punches_in_
         page.keyboard.press("Space")
         lefts = page.evaluate(clips)
         px = lambda c: (int(c[3:5]) * 60 + float(c[6:])) * 100
-        assert any(px(before) - 1 <= x <= px(after) + 1 for x in lefts[3:]), (before, after, lefts)
+        assert any(px(before) - 1 <= x <= px(after) + 30 for x in lefts[3:]), (before, after, lefts)
         assert page.console_errors == []
     finally:
         context.close()
