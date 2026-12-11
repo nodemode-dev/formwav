@@ -3,7 +3,7 @@ import type { Player } from "../audio/player";
 import type { Engine } from "../engine";
 import { cleanSynth, DEFAULT_SYNTH, type ControlEvent, type MediaRef, type MidiFx, type NoteEvent, type SessionDoc } from "../engine/document";
 import { parseGrid } from "../engine/grid";
-import { applySustain, arpCycle, arpPick, BEND_RANGE, expressionOf, quantizeNotes, type QuantizeOptions } from "../engine/midi";
+import { applySustain, arpCycle, arpPick, BEND_RANGE, stackChords, expressionOf, quantizeNotes, type QuantizeOptions } from "../engine/midi";
 import { PPQ, tempoMap, tickToSample } from "../engine/tempo";
 import { frameRate } from "../engine/timebase";
 import { armedTrack, onArm } from "./arm";
@@ -103,7 +103,9 @@ export function mountMidiInput(engine: Engine, player: Player, notice?: (text: s
   engine.subscribe("document", preload);
   onArm(preload);
   const arpFx = () => armedFx()?.midiFx?.find((f): f is Extract<MidiFx, { kind: "arpeggio" }> => f.kind === "arpeggio");
-  const liveFx = () => armedFx()?.midiFx?.filter((f) => f.kind === "transpose" || f.kind === "velocity");
+  const liveFx = () => armedFx()?.midiFx?.filter((f) => f.kind === "transpose" || f.kind === "velocity" || f.kind === "chord");
+  // issue #48: a Chord effect sounds a key's other chord notes beside it, let go with it
+  const chordExtra = new Map<number, number[]>();
   // P2: what is played goes to the armed track's External MIDI device on its channel, else to the live instrument
   const external = () => {
     const i = armedFx()?.instrument;
@@ -164,7 +166,8 @@ export function mountMidiInput(engine: Engine, player: Player, notice?: (text: s
     }
     const doc = engine.get("document");
     const stepMs = (60000 / Math.max(1, doc.tempo?.bpm ?? 120)) * f.beats;
-    const key = arpPick(arpCycle(arp.held, f.mode, f.octaves), f.mode, arp.step++);
+    const keys = f.chord && f.chord !== "none" ? stackChords(arp.held.map((k) => ({ at: 0, length: 1, ...k })), f.chord).map((n) => ({ pitch: n.pitch, velocity: n.velocity })) : arp.held;
+    const key = arpPick(arpCycle(keys, f.mode, f.octaves), f.mode, arp.step++);
     const heard = key ? applyMidiFx([{ at: 0, length: 1, pitch: key.pitch, velocity: key.velocity }], liveFx(), doc.sampleRate)[0] : undefined;
     if (heard) {
       window.clearTimeout(arp.offTimer);
@@ -217,11 +220,15 @@ export function mountMidiInput(engine: Engine, player: Player, notice?: (text: s
       // PT-16: heard through the armed track's MIDI effects (quantize, duration and delay do not apply to notes as they
       // are played)
       const doc = engine.get("document");
-      const heard = applyMidiFx([{ at: 0, length: 1, pitch, velocity }], liveFx(), doc.sampleRate)[0];
+      const all = applyMidiFx([{ at: 0, length: 1, pitch, velocity }], liveFx(), doc.sampleRate);
+      const heard = all[0];
       if (heard) {
         sounding.set(pitch, heard.pitch);
         player.useLiveInstrument(armedFx()?.instrument);
         sound(heard.pitch, heard.velocity);
+        const extra = all.slice(1);
+        if (extra.length) chordExtra.set(pitch, extra.map((n) => n.pitch));
+        for (const n of extra) sound(n.pitch, n.velocity);
       }
     } else if (status === 0x80 || (status === 0x90 && velocity === 0)) {
       down.delete(pitch);
@@ -236,6 +243,8 @@ export function mountMidiInput(engine: Engine, player: Player, notice?: (text: s
       }
       const was = sounding.get(pitch);
       sounding.delete(pitch);
+      for (const p of chordExtra.get(pitch) ?? []) sound(p, 0);
+      chordExtra.delete(pitch);
       if (was === undefined) return;
       if (pedal) pedalKept.set(pitch, was);
       else sound(was, 0);

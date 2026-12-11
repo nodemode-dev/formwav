@@ -594,7 +594,12 @@ export type MidiFx =
   | { kind: "quantize"; beats: number; strength: number }
   | { kind: "duration"; percent: number }
   | { kind: "delay"; ms: number }
-  | { kind: "arpeggio"; mode: "up" | "down" | "updown" | "order" | "random"; beats: number; octaves: number; gate: number };
+  | { kind: "arpeggio"; mode: "up" | "down" | "updown" | "downup" | "order" | "random"; beats: number; octaves: number; gate: number; chord?: ChordName; timing?: "sync" | "free" | "sort" }
+  | { kind: "chord"; chord: ChordName; inversion: number };
+
+/** Issue #48: the chord ids of engine/midi.ts's CHORDS (kept here as names so the document needs no import from it). */
+export const CHORD_NAMES = ["none", "major", "minor", "sus2", "sus4", "dim", "aug", "maj7", "min7", "dom7", "add9", "power", "octave"] as const;
+export type ChordName = (typeof CHORD_NAMES)[number];
 
 const FX_KINDS: ReadonlySet<string> = new Set(["highpass", "lowpass", "peak", "lowshelf", "highshelf", "compressor", "denoise", "reverb", "echo", "chorus", "limiter", "tremolo", "gate", "phaser", "flanger", "voice", "dehum", "declick", "dereverb", "processor", "plugin", "rack"]);
 
@@ -1845,9 +1850,12 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
         else if (f.kind === "delay") clean.push({ kind: "delay", ms: Math.round(num(f.ms, -1000, 1000, 0)) });
         else if (f.kind === "arpeggio") {
           // P1: up, down, up and down, as played or random; a step of 1/64 to 4 beats, 1 to 4 octaves, a gate of 10 to 100 percent
-          const mode = (["up", "down", "updown", "order", "random"] as const).find((m) => m === f.mode) ?? "up";
-          clean.push({ kind: "arpeggio", mode, beats: num(f.beats, 0.015625, 4, 0.25), octaves: Math.round(num(f.octaves, 1, 4, 1)), gate: Math.round(num(f.gate, 10, 100, 80)) });
-        }
+          const mode = (["up", "down", "updown", "downup", "order", "random"] as const).find((m) => m === f.mode) ?? "up";
+          // issue #48: a chord built on each key and the timing (sync, free, sort), both optional so older sessions load as they were
+          const chord = CHORD_NAMES.find((c) => c === f.chord && c !== "none");
+          const timing = (["free", "sort"] as const).find((t) => t === f.timing);
+          clean.push({ kind: "arpeggio", mode, beats: num(f.beats, 0.015625, 4, 0.25), octaves: Math.round(num(f.octaves, 1, 4, 1)), gate: Math.round(num(f.gate, 10, 100, 80)), ...(chord ? { chord } : {}), ...(timing ? { timing } : {}) });
+        } else if (f.kind === "chord") clean.push({ kind: "chord", chord: CHORD_NAMES.find((c) => c === f.chord) ?? "major", inversion: Math.round(num(f.inversion, 0, 3, 0)) });
       }
       return mapTrack(doc, cmd.trackId, (t) => {
         if (JSON.stringify(t.midiFx ?? []) === JSON.stringify(clean)) return t;

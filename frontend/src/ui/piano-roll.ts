@@ -11,6 +11,7 @@ import { durationSplit, lyricWords, notePhonemes, parsePhonemes, type Piece } fr
 export type Sung = { phonemes: (string[] | null)[]; edited: boolean[]; guessed: boolean[]; pieces: Piece[][] };
 import { midiFile, playsAsMidi, renderNoteMedia, scheduleBounce } from "../audio/notes";
 import type { Player } from "../audio/player";
+import { CHORD_SHAPES, type ChordId } from "../engine/midi";
 import { setText } from "../vendor/nodemode/dom-stable";
 import { fpsOf } from "./midi-input";
 
@@ -67,7 +68,25 @@ const TRANSFORMS: [string, string][] = [
   ["legato", "Legato"],
   ["double", "Twice as long"],
   ["half", "Half as long"],
+  ["stack-scale", "Stack chords in the scale"],
+  ["stack-major", "Stack major chords"],
+  ["stack-minor", "Stack minor chords"],
+  ["stack-maj7", "Stack major 7th chords"],
+  ["stack-min7", "Stack minor 7th chords"],
 ];
+
+/** Issue #48, chord stacking: the notes above `pitch` that make its chord: the scale's own triad (every other scale
+ *  note, counted up from the pitch) when `kind` is scale and a scale is chosen, else the named chord's steps. */
+export function chordAbove(pitch: number, kind: string, scale: { root: number; scale: ScaleId } | null): number[] {
+  if (kind === "scale") {
+    if (!scale) return [];
+    const up: number[] = [];
+    for (let p = pitch + 1; p <= Math.min(127, pitch + 24) && up.length < 4; p++) if (inScale(p, scale.root, scale.scale)) up.push(p);
+    return [up[1], up[3]].filter((p): p is number => p !== undefined);
+  }
+  const shape = CHORD_SHAPES[kind as ChordId];
+  return shape ? shape.steps.slice(1).map((s) => pitch + s).filter((p) => p <= 127) : [];
+}
 const TOOLS_HEAD =
   `<span class="fw-piano-toolset" role="group" aria-label="Note tool">${TOOLS.map(([id, label, path]) => `<button type="button" class="fw-ibtn fw-piano-tool" data-piano-tool="${id}" aria-pressed="${id === "select"}" aria-label="${label}" title="${TOOL_TITLE[id]}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">${path}</svg></button>`).join("")}</span>` +
   `<button type="button" class="fw-ibtn" data-fold aria-pressed="false" title="Fold: only the rows that hold notes, each named">Fold</button>` +
@@ -265,6 +284,32 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine, player?: Playe
     if (!pick || !target || dragging || !notes.length) return;
     const kind = pick in SEMITONES ? "transpose" : pick;
     const scale = scaleNow();
+    if (pick.startsWith("stack-")) {
+      const chord = pick.slice(6);
+      if (chord === "scale" && !scale) {
+        setText(state, "Choose a scale first");
+        return;
+      }
+      const picked = selected.size ? [...selected] : notes.map((_, i) => i);
+      const taken = new Set(notes.map((n) => `${n.at}:${n.pitch}`));
+      const added: NoteEvent[] = [];
+      const addedOwner: number[] = [];
+      for (const i of picked) {
+        for (const pitch of chordAbove(notes[i].pitch, chord, scale)) {
+          if (taken.has(`${notes[i].at}:${pitch}`)) continue;
+          taken.add(`${notes[i].at}:${pitch}`);
+          added.push({ ...notes[i], pitch, lyric: undefined, phonemes: undefined });
+          addedOwner.push(owner[i]);
+        }
+      }
+      if (!added.length) return;
+      selected = new Set([...picked, ...added.map((_, k) => notes.length + k)]);
+      notes.push(...added);
+      owner.push(...addedOwner);
+      draw();
+      void commit("Stacked chords");
+      return;
+    }
     if (kind === "fit" && !scale) {
       setText(state, "Choose a scale first");
       return;

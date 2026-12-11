@@ -296,9 +296,46 @@ export function chordsByBar(doc: SessionDoc, notes: readonly NoteEvent[], from: 
 
 /** P1: the arpeggiator's ways through the held keys: lowest to highest, highest to lowest, up then down (the ends
  *  played once), in the order the keys went down, or at random from the held keys (the same each render). */
-export type ArpMode = "up" | "down" | "updown" | "order" | "random";
-export const ARP_MODES: readonly ArpMode[] = ["up", "down", "updown", "order", "random"];
-export const ARP_MODE_NAMES: Readonly<Record<ArpMode, string>> = { up: "Up", down: "Down", updown: "Up and down", order: "As played", random: "Random" };
+export type ArpMode = "up" | "down" | "updown" | "downup" | "order" | "random";
+export const ARP_MODES: readonly ArpMode[] = ["up", "down", "updown", "downup", "order", "random"];
+export const ARP_MODE_NAMES: Readonly<Record<ArpMode, string>> = { up: "Up", down: "Down", updown: "Up and down", downup: "Down and up", order: "As played", random: "Random" };
+
+/** Issue #48: how an arpeggio keeps time. Sync: every held key in one pattern on the session's grid. Free: each note
+ *  plays its own pattern (its chord) from its own start. Sort: every held key in one pattern, counted from when the
+ *  first key went down rather than from the grid. */
+export type ArpTiming = "sync" | "free" | "sort";
+export const ARP_TIMINGS: readonly ArpTiming[] = ["sync", "free", "sort"];
+export const ARP_TIMING_NAMES: Readonly<Record<ArpTiming, string>> = { sync: "Sync", free: "Free", sort: "Sort" };
+
+/** Issue #48: the chords a note can be stacked into (the Chord MIDI effect, and the arpeggio's chord), as semitones
+ *  above the played note; the ids are document.ts's CHORD_NAMES. */
+export const CHORD_SHAPES = {
+  none: { name: "Note only", steps: [0] },
+  major: { name: "Major", steps: [0, 4, 7] },
+  minor: { name: "Minor", steps: [0, 3, 7] },
+  sus2: { name: "Sus2", steps: [0, 2, 7] },
+  sus4: { name: "Sus4", steps: [0, 5, 7] },
+  dim: { name: "Diminished", steps: [0, 3, 6] },
+  aug: { name: "Augmented", steps: [0, 4, 8] },
+  maj7: { name: "Major 7th", steps: [0, 4, 7, 11] },
+  min7: { name: "Minor 7th", steps: [0, 3, 7, 10] },
+  dom7: { name: "Dominant 7th", steps: [0, 4, 7, 10] },
+  add9: { name: "Add 9", steps: [0, 4, 7, 14] },
+  power: { name: "Power (5th)", steps: [0, 7] },
+  octave: { name: "Octave", steps: [0, 12] },
+} as const;
+export type ChordId = keyof typeof CHORD_SHAPES;
+export const CHORD_IDS = Object.keys(CHORD_SHAPES) as ChordId[];
+
+/** Issue #48, stacking: each note becomes the chord built on it, turned `inversion` times (the lowest note an octave
+ *  up each time), every chord note as long and as loud as the note; pitches past 0 to 127 are dropped. */
+export function stackChords(notes: readonly NoteEvent[], chord: ChordId, inversion = 0): NoteEvent[] {
+  const steps: number[] = [...(CHORD_SHAPES[chord] ?? CHORD_SHAPES.none).steps];
+  for (let i = 0; i < Math.max(0, Math.round(inversion)) % Math.max(1, steps.length); i++) steps.push((steps.shift() ?? 0) + 12);
+  const out: NoteEvent[] = [];
+  for (const n of notes) for (const s of steps) if (n.pitch + s >= 0 && n.pitch + s <= 127) out.push({ ...n, pitch: n.pitch + s });
+  return out;
+}
 
 /** P1: one cycle of the arpeggio over `held` (in the order the keys went down), spread over `octaves` octaves up. */
 export function arpCycle(held: readonly { pitch: number; velocity: number }[], mode: ArpMode, octaves: number): { pitch: number; velocity: number }[] {
@@ -307,6 +344,10 @@ export function arpCycle(held: readonly { pitch: number; velocity: number }[], m
   for (let o = 0; o < Math.max(1, Math.round(octaves)); o++) for (const k of base) if (k.pitch + 12 * o <= 127) spread.push({ pitch: k.pitch + 12 * o, velocity: k.velocity });
   if (mode === "down") return spread.reverse();
   if (mode === "updown" && spread.length > 2) return [...spread, ...spread.slice(1, -1).reverse()];
+  if (mode === "downup") {
+    const down = [...spread].reverse();
+    return down.length > 2 ? [...down, ...down.slice(1, -1).reverse()] : down;
+  }
   return spread;
 }
 
@@ -323,10 +364,30 @@ export function arpPick<T>(cycle: readonly T[], mode: ArpMode, step: number): T 
 /** P1: notes played as an arpeggio: on a grid of `beats` at `bpm` from frame 0, each step plays the next key of the
  *  ones held there (a key counts from half a step before it starts, so one played a little late joins its step),
  *  `gate` percent of a step long; the pattern starts again when every key has been let go. */
-export function arpeggiate(notes: readonly NoteEvent[], f: { mode: ArpMode; beats: number; octaves: number; gate: number }, rate: number, bpm: number): NoteEvent[] {
+export function arpeggiate(notes: readonly NoteEvent[], f: { mode: ArpMode; beats: number; octaves: number; gate: number; chord?: ChordId; timing?: ArpTiming }, rate: number, bpm: number): NoteEvent[] {
   if (!notes.length) return [];
   const step = (60 / Math.max(1, bpm)) * Math.max(1 / 64, f.beats) * rate;
-  const sounding = notes.filter((n) => n.length > 0 && n.velocity > 0);
+  const gateLength = Math.max(1, Math.round((step * Math.min(100, Math.max(10, f.gate))) / 100));
+  // issue #48: Free, each note its own pattern (its chord, octaves and direction) from its own start
+  if (f.timing === "free") {
+    const out: NoteEvent[] = [];
+    for (const n of notes) {
+      if (n.length <= 0 || n.velocity <= 0) continue;
+      const own = stackChords([{ ...n, at: 0 }], f.chord ?? "none").map((c) => ({ pitch: c.pitch, velocity: c.velocity }));
+      const cycle = arpCycle(own, f.mode, f.octaves);
+      for (let k = 0; k * step < n.length; k++) {
+        const key = arpPick(cycle, f.mode, k);
+        if (key) out.push({ at: Math.round(n.at + k * step), length: Math.min(gateLength, Math.max(1, Math.round(n.length - k * step))), pitch: key.pitch, velocity: key.velocity });
+      }
+    }
+    return out.sort((a, b) => a.at - b.at || a.pitch - b.pitch);
+  }
+  const sounding = (f.chord && f.chord !== "none" ? stackChords(notes, f.chord) : [...notes]).filter((n) => n.length > 0 && n.velocity > 0);
+  // issue #48: Sort counts the steps from the first key down, not from the session's grid
+  if (f.timing === "sort" && sounding.length) {
+    const origin = Math.min(...sounding.map((n) => n.at));
+    return arpeggiate(sounding.map((n) => ({ ...n, at: n.at - origin })), { ...f, chord: "none", timing: "sync" }, rate, bpm).map((n) => ({ ...n, at: n.at + origin }));
+  }
   const first = Math.min(...sounding.map((n) => n.at));
   const last = Math.max(...sounding.map((n) => n.at + n.length));
   const out: NoteEvent[] = [];
