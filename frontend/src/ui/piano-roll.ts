@@ -68,11 +68,11 @@ const TRANSFORMS: [string, string][] = [
   ["legato", "Legato"],
   ["double", "Twice as long"],
   ["half", "Half as long"],
-  ["stack-scale", "Stack chords in the scale"],
-  ["stack-major", "Stack major chords"],
-  ["stack-minor", "Stack minor chords"],
-  ["stack-maj7", "Stack major 7th chords"],
-  ["stack-min7", "Stack minor 7th chords"],
+  ["stack-scale", "Chords in scale"],
+  ["stack-major", "Major chords"],
+  ["stack-minor", "Minor chords"],
+  ["stack-maj7", "Major 7th chords"],
+  ["stack-min7", "Minor 7th chords"],
 ];
 
 /** Issue #48, chord stacking: the notes above `pitch` that make its chord: the scale's own triad (every other scale
