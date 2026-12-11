@@ -107,14 +107,25 @@ def test_a_quoted_program_path_allows_no_other_quoted_word(tmp_path):
     bat.write_text("@echo off\r\n")
     env = {"PATH": "", "COMSPEC": "cmd.exe"}
     assert agent_lookup.start_argv([str(bat), "--version", "plain"], env, "win32") == ["cmd.exe", "/c", str(bat), "--version", "plain"]
-    for word in ("plain words", "", "a\tb", "a & b"):
+    short = agent_lookup.short_name(str(bat))
+    for word in ("plain words", ""):
+        if short == str(bat):
+            with pytest.raises(agent_lookup.CommandLineRefused):
+                agent_lookup.start_argv([str(bat), word], env, "win32")
+        else:
+            assert agent_lookup.start_argv([str(bat), word], env, "win32") == ["cmd.exe", "/c", short, word]
+    for word in ("a\tb", "a & b"):
         with pytest.raises(agent_lookup.CommandLineRefused):
             agent_lookup.start_argv([str(bat), word], env, "win32")
     at = tmp_path / "at @ space"
     at.mkdir()
     (at / "tool.bat").write_text("@echo off\r\n")
-    with pytest.raises(agent_lookup.CommandLineRefused):
-        agent_lookup.start_argv([str(at / "tool.bat"), "--version"], env, "win32")
+    at_short = agent_lookup.short_name(str(at / "tool.bat"))
+    if at_short == str(at / "tool.bat"):
+        with pytest.raises(agent_lookup.CommandLineRefused):
+            agent_lookup.start_argv([str(at / "tool.bat"), "--version"], env, "win32")
+    else:
+        assert agent_lookup.start_argv([str(at / "tool.bat"), "--version"], env, "win32") == ["cmd.exe", "/c", at_short, "--version"]
 
 
 def test_a_shim_whose_node_cannot_be_found_falls_back_to_the_checked_interpreter(npm_folder):
