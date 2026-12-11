@@ -23,8 +23,7 @@ from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisco
 from pydantic import BaseModel
 
 from ..core import window_key
-from ..core.config import cors_origins
-from ..services import agent_lookup, claude_code, terminals
+from ..services import agent_lookup, terminals
 
 router = APIRouter()
 

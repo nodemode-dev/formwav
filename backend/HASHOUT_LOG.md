@@ -66,6 +66,7 @@ backend/
 
 ## Table of contents
 
+- [Two imports nothing used (v2.43.0)](#terminal-imports)
 - [The README's Live status badge is a version site (v2.43.0)](#status-badge)
 - [One-click installs of the five agent programs (v2.43.0)](#install-tab)
 - [Chat gives Claude Code the message on standard input, and its note in a file when Windows would refuse it (v2.43.0)](#chat-stdin)
@@ -160,6 +161,13 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## routers/terminal.py · Two imports nothing used (v2.43.0) {#terminal-imports}
+
+- refers-to: routers/terminal.py :: the imports
+- kind: fix
+- logged: v2.43.0 · 2026-12-10 · the FormAI suite sprint
+- `cors_origins` (the socket checks origins through `core.security.ws_allowed`) and the module-level `claude_code` (both socket branches import it where they run) were imported and never used; ruff's F401 named both. Removed; ruff's E9, F63, F7 and F82 and the engine suite pass.
 
 ## tests/test_engine.py, ../README.md · The README's Live status badge is a version site (v2.43.0) {#status-badge}
 

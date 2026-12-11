@@ -98,6 +98,7 @@ frontend/
 
 ## Table of contents
 
+- [Reset all preferences also resets the interface size (v2.43.0)](#reset-scale)
 - [The Home side panel's header in FormDeck's measures, and the version in About (v2.43.0)](#home-brand-about)
 - [Interface size in Preferences, the View menu and the keys (v2.43.0)](#ui-scale-settings)
 - [The interface size engine (v2.43.0)](#ui-scale)
@@ -220,6 +221,13 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## ui/prefs.ts · Reset all preferences also resets the interface size (v2.43.0) {#reset-scale}
+
+- refers-to: ui/prefs.ts :: the `reset` action
+- kind: fix
+- logged: v2.43.0 · 2026-12-10 · the FormAI suite sprint
+- Reset removed every `formwav.` key and `nodemode_ui_settings` and reloaded, but the interface size is kept under the family's `formai.uiScale` and, in the desktop app, in the shell's `ui-scale.json`, so a reset window came back at the old size. It now sets the size to 100% through `setScale(1)` (both places) and reloads when that is done.
 
 ## ui/home.ts, styles/home.css, ui/prefs-about.ts, ui/prefs.ts, i18n/added/about-version (25 files) · The Home side panel's header in FormDeck's measures, and the version in About (v2.43.0) {#home-brand-about}
 

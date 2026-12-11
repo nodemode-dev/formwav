@@ -691,7 +691,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       } catch {
         /* storage blocked: nothing kept to reset */
       }
-      location.reload();
+      void setScale(1).finally(() => location.reload());
     } else {
       dialog.close();
       if (act === "shortcuts") host.dispatchEvent(new CustomEvent("fw-shortcuts"));
