@@ -37,6 +37,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define KX_EXTERNAL_UI_WIDGET "http://kxstudio.sf.net/ns/lv2ext/external-ui#Widget"
+#define KX_EXTERNAL_UI_HOST "http://kxstudio.sf.net/ns/lv2ext/external-ui#Host"
+#define LV2_EXTERNAL_UI_WIDGET "http://lv2plug.in/ns/extensions/ui#external"
+#define LV2_EXTERNAL_UI_HOST "http://lv2plug.in/ns/extensions/ui#externalHost"
+
 /* ---- the URID map: a growing table, ids from 1 ---- */
 static char **uri_table = NULL;
 static uint32_t uri_count = 0;
@@ -259,10 +264,17 @@ static int list(void) {
         int editor = 0;
 #if defined(__linux__) || defined(__FreeBSD__)
         LilvNode *x11ui = lilv_new_uri(world, "http://lv2plug.in/ns/extensions/ui#X11UI");
+        LilvNode *kxui = lilv_new_uri(world, KX_EXTERNAL_UI_WIDGET);
+        LilvNode *extui = lilv_new_uri(world, LV2_EXTERNAL_UI_WIDGET);
         LilvUIs *uis = lilv_plugin_get_uis(p);
-        LILV_FOREACH (uis, k, uis) editor = editor || lilv_ui_is_a(lilv_uis_get(uis, k), x11ui);
+        LILV_FOREACH (uis, k, uis) {
+            const LilvUI *one = lilv_uis_get(uis, k);
+            editor = editor || lilv_ui_is_a(one, x11ui) || lilv_ui_is_a(one, kxui) || lilv_ui_is_a(one, extui);
+        }
         lilv_uis_free(uis);
         lilv_node_free(x11ui);
+        lilv_node_free(kxui);
+        lilv_node_free(extui);
 #endif
         printf(", \"editor\": %s", editor ? "true" : "false");
         if (refused) {
@@ -908,11 +920,16 @@ static int live(int argc, char **argv) {
    UI; until the window is closed, a line `close` (or the end) on standard input, or the seconds pass; then its state is
    written as text. */
 #include <X11/Xlib.h>
+#include <X11/Xutil.h>
 #include <dlfcn.h>
 #include <lv2/atom/util.h>
+#include <lv2/data-access/data-access.h>
 #include <lv2/instance-access/instance-access.h>
+#include <lv2/log/log.h>
+#include <lv2/parameters/parameters.h>
 #include <lv2/ui/ui.h>
 #include <poll.h>
+#include <stdarg.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -923,6 +940,94 @@ typedef struct {
     uint8_t **atoms;
     LV2_URID event_transfer;
 } UiCtx;
+
+typedef struct {
+    void (*run)(void *widget);
+    void (*show)(void *widget);
+    void (*hide)(void *widget);
+} ExternalWidget;
+
+typedef struct {
+    void (*ui_closed)(LV2UI_Controller controller);
+    const char *plugin_human_id;
+} ExternalHost;
+
+typedef struct {
+    Display *dpy;
+    Window top;
+    int width, height, asked;
+} Frame;
+
+static int external_closed = 0;
+
+static void external_ui_closed(LV2UI_Controller controller) {
+    (void)controller;
+    external_closed = 1;
+}
+
+static int frame_resize(LV2UI_Feature_Handle handle, int width, int height) {
+    Frame *f = handle;
+    if (width < 1 || height < 1) return 1;
+    f->width = width;
+    f->height = height;
+    f->asked = 1;
+    XResizeWindow(f->dpy, f->top, (unsigned)width, (unsigned)height);
+    XFlush(f->dpy);
+    return 0;
+}
+
+static uint32_t ui_port_index(LV2UI_Feature_Handle handle, const char *symbol) {
+    PortCtx *c = handle;
+    long i = port_of(c, symbol);
+    return i < 0 ? LV2UI_INVALID_PORT_INDEX : (uint32_t)i;
+}
+
+static uint32_t ui_subscribe(LV2UI_Feature_Handle handle, uint32_t port, uint32_t protocol, const LV2_Feature *const *features) {
+    (void)handle, (void)port, (void)protocol, (void)features;
+    return 0;
+}
+
+static void ui_touch(LV2UI_Feature_Handle handle, uint32_t port, bool grabbed) {
+    (void)handle, (void)port, (void)grabbed;
+}
+
+static int ui_vprintf(LV2_Log_Handle handle, LV2_URID type, const char *fmt, va_list ap) {
+    (void)handle, (void)type;
+    return vfprintf(stderr, fmt, ap);
+}
+
+static int ui_printf(LV2_Log_Handle handle, LV2_URID type, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    int n = ui_vprintf(handle, type, fmt, ap);
+    va_end(ap);
+    return n;
+}
+
+/* The X window a UI handed back, as the child to size with the frame, or 0 when it is not a child of the frame. */
+static Window child_of(Display *dpy, Window top, LV2UI_Widget widget) {
+    Window root, parent, *kids = NULL;
+    unsigned int count = 0;
+    Window found = 0;
+    if (XQueryTree(dpy, top, &root, &parent, &kids, &count)) {
+        for (unsigned int i = 0; i < count; ++i)
+            if (kids[i] == (Window)(uintptr_t)widget) found = kids[i];
+        if (!found && count == 1) found = kids[0];
+    }
+    if (kids) XFree(kids);
+    return found;
+}
+
+static void size_hints(Display *dpy, Window top, int width, int height, int fixed) {
+    XSizeHints *hints = XAllocSizeHints();
+    if (!hints) return;
+    hints->flags = PSize | PMinSize | (fixed ? PMaxSize : 0);
+    hints->width = hints->min_width = hints->max_width = width;
+    hints->height = hints->min_height = hints->max_height = height;
+    if (!fixed) hints->min_width = hints->min_height = 64;
+    XSetWMNormalHints(dpy, top, hints);
+    XFree(hints);
+}
 
 static void ui_write(LV2UI_Controller controller, uint32_t port, uint32_t size, uint32_t protocol, const void *buffer) {
     UiCtx *c = controller;
@@ -964,16 +1069,26 @@ static int edit(int argc, char **argv) {
     if (refused) return fail("cannot host this plugin:", refused);
     /* its X11 UI */
     LilvNode *x11 = lilv_new_uri(world, LV2_UI__X11UI);
+    LilvNode *kxui = lilv_new_uri(world, KX_EXTERNAL_UI_WIDGET);
+    LilvNode *extui = lilv_new_uri(world, LV2_EXTERNAL_UI_WIDGET);
     const LilvUI *ui = NULL;
+    int external = 0;
     LilvUIs *uis = lilv_plugin_get_uis(p);
     LILV_FOREACH (uis, i, uis) {
         const LilvUI *candidate = lilv_uis_get(uis, i);
         if (lilv_ui_is_a(candidate, x11)) {
             ui = candidate;
+            external = 0;
             break;
         }
+        if (!ui && (lilv_ui_is_a(candidate, kxui) || lilv_ui_is_a(candidate, extui))) {
+            ui = candidate;
+            external = 1;
+        }
     }
-    if (!ui) return fail("the plugin has no X11 editor of its own", uri);
+    lilv_node_free(kxui);
+    lilv_node_free(extui);
+    if (!ui) return fail("the plugin has no editor of its own that opens here", uri);
     uint32_t n = lilv_plugin_get_num_ports(p);
     Kind *kinds = calloc(n, sizeof(Kind));
     float *controls = calloc(n, sizeof(float));
@@ -1020,7 +1135,7 @@ static int edit(int argc, char **argv) {
             seq->body.unit = 0;
             seq->body.pad = 0;
         }
-    /* the window */
+    /* the window, mapped once the editor has said its size */
     Display *dpy = XOpenDisplay(NULL);
     if (!dpy) return fail("no X display", NULL);
     Window win = XCreateSimpleWindow(dpy, DefaultRootWindow(dpy), 40, 40, 400, 300, 0, 0, BlackPixel(dpy, DefaultScreen(dpy)));
@@ -1032,8 +1147,14 @@ static int edit(int argc, char **argv) {
     Atom delete_window = XInternAtom(dpy, "WM_DELETE_WINDOW", False);
     XSetWMProtocols(dpy, win, &delete_window, 1);
     XSelectInput(dpy, win, StructureNotifyMask);
-    XMapWindow(dpy, win);
-    XFlush(dpy);
+    Frame frame = {dpy, win, 400, 300, 0};
+    LilvNode *no_user_resize = lilv_new_uri(world, LV2_UI__noUserResize);
+    LilvNode *optional = lilv_new_uri(world, LV2_CORE__optionalFeature);
+    LilvNode *required = lilv_new_uri(world, LV2_CORE__requiredFeature);
+    int fixed = lilv_world_ask(world, lilv_ui_get_uri(ui), optional, no_user_resize) || lilv_world_ask(world, lilv_ui_get_uri(ui), required, no_user_resize);
+    lilv_node_free(no_user_resize);
+    lilv_node_free(optional);
+    lilv_node_free(required);
     /* the UI's library, its descriptor and its instance */
     char *binary = lilv_file_uri_parse(lilv_node_as_uri(lilv_ui_get_binary_uri(ui)), NULL);
     char *bundle = lilv_file_uri_parse(lilv_node_as_uri(lilv_ui_get_bundle_uri(ui)), NULL);
@@ -1045,21 +1166,72 @@ static int edit(int argc, char **argv) {
         if (!strcmp(desc->URI, lilv_node_as_uri(lilv_ui_get_uri(ui)))) break;
     if (!desc) return fail("the editor's library has no such editor", binary);
     UiCtx uictx = {controls, kinds, n, atoms, map_uri(NULL, LV2_ATOM__eventTransfer)};
+    /* what editors made with the common toolkits ask for: a size they can set, an idle call, the plugin's own data,
+       ports by symbol, a log, and the rate; without ui:resize some dereference a null and crash */
+    float ui_rate = (float)rate, update_rate = 60.0f;
+    LV2_URID atom_float = map_uri(NULL, LV2_ATOM__Float);
+    LV2_Options_Option ui_options[] = {
+        options[0],
+        options[1],
+        {LV2_OPTIONS_INSTANCE, 0, map_uri(NULL, LV2_PARAMETERS__sampleRate), sizeof(float), atom_float, &ui_rate},
+        {LV2_OPTIONS_INSTANCE, 0, map_uri(NULL, LV2_UI__updateRate), sizeof(float), atom_float, &update_rate},
+        {LV2_OPTIONS_INSTANCE, 0, 0, 0, 0, NULL},
+    };
+    LV2UI_Resize resize = {&frame, frame_resize};
+    LV2UI_Port_Map port_map = {&ctx, ui_port_index};
+    LV2UI_Port_Subscribe subscribe = {&ctx, ui_subscribe, ui_subscribe};
+    LV2UI_Touch touch = {&ctx, ui_touch};
+    LV2_Log_Log log = {NULL, ui_printf, ui_vprintf};
+    const LV2_Descriptor *plugin_desc = lilv_instance_get_descriptor(inst);
+    LV2_Extension_Data_Feature data_access = {plugin_desc ? plugin_desc->extension_data : NULL};
+    ExternalHost kx_host = {external_ui_closed, title};
+    LV2_Feature f_ui_options = {LV2_OPTIONS__options, ui_options};
     LV2_Feature f_parent = {LV2_UI__parent, (void *)(uintptr_t)win};
     LV2_Feature f_instance = {LV2_INSTANCE_ACCESS_URI, lilv_instance_get_handle(inst)};
-    const LV2_Feature *ui_features[] = {&f_map, &f_unmap, &f_options, &f_parent, &f_instance, NULL};
+    LV2_Feature f_data = {LV2_DATA_ACCESS_URI, &data_access};
+    LV2_Feature f_resize = {LV2_UI__resize, &resize};
+    LV2_Feature f_idle = {LV2_UI__idleInterface, NULL};
+    LV2_Feature f_port_map = {LV2_UI__portMap, &port_map};
+    LV2_Feature f_subscribe = {LV2_UI__portSubscribe, &subscribe};
+    LV2_Feature f_touch = {LV2_UI__touch, &touch};
+    LV2_Feature f_log = {LV2_LOG__log, &log};
+    LV2_Feature f_kx_host = {KX_EXTERNAL_UI_HOST, &kx_host};
+    LV2_Feature f_ext_host = {LV2_EXTERNAL_UI_HOST, &kx_host};
+    const LV2_Feature *ui_features[] = {&f_map, &f_unmap, &f_ui_options, &f_instance, &f_data, &f_idle, &f_port_map, &f_subscribe, &f_touch, &f_log, external ? &f_kx_host : &f_parent, external ? &f_ext_host : &f_resize, NULL};
     LV2UI_Widget widget = NULL;
+    external_closed = 0;
     LV2UI_Handle handle = desc->instantiate(desc, lilv_node_as_uri(lilv_plugin_get_uri(p)), bundle, ui_write, &uictx, &widget, ui_features);
     if (!handle) return fail("the editor would not open", binary);
     const LV2UI_Idle_Interface *idle = desc->extension_data ? desc->extension_data(LV2_UI__idleInterface) : NULL;
     const LV2UI_Show_Interface *show = desc->extension_data ? desc->extension_data(LV2_UI__showInterface) : NULL;
-    if (show && show->show) show->show(handle);
+    const LV2UI_Resize *ui_resize = desc->extension_data ? desc->extension_data(LV2_UI__resize) : NULL;
+    ExternalWidget *ext = external ? (ExternalWidget *)widget : NULL;
+    if (external && !ext) return fail("the editor gave no window to show", binary);
+    Window child = 0;
+    if (!external) {
+        /* the frame takes the editor's own size when it did not ask for one */
+        child = child_of(dpy, win, widget);
+        if (!frame.asked && child) {
+            XWindowAttributes at;
+            if (XGetWindowAttributes(dpy, child, &at) && at.width > 1 && at.height > 1) {
+                frame.width = at.width;
+                frame.height = at.height;
+                XResizeWindow(dpy, win, (unsigned)at.width, (unsigned)at.height);
+            }
+        }
+        size_hints(dpy, win, frame.width, frame.height, fixed);
+        XMapWindow(dpy, win);
+        XFlush(dpy);
+        if (show && show->show) show->show(handle);
+    } else if (ext->show) {
+        ext->show(ext);
+    }
+    fprintf(stderr, "fwlv2: %s editor %dx%d\n", external ? "external" : "embedded", frame.width, frame.height);
     /* the UI shown the values as they are */
     if (desc->port_event)
         for (uint32_t i = 0; i < n; ++i)
             if (kinds[i] == CONTROL_IN || kinds[i] == CONTROL_OUT) desc->port_event(handle, i, sizeof(float), 0, &controls[i]);
     memcpy(last, controls, n * sizeof(float));
-    fprintf(stderr, "fwlv2: editor in X11 window 0x%lx\n", (unsigned long)win);
     const char *ended = "time";
     double deadline = now_s() + (seconds < 1 ? 1 : seconds);
     char line[256];
@@ -1085,7 +1257,16 @@ static int edit(int argc, char **argv) {
             XEvent ev;
             XNextEvent(dpy, &ev);
             if ((ev.type == ClientMessage && (Atom)ev.xclient.data.l[0] == delete_window) || (ev.type == DestroyNotify && ev.xdestroywindow.window == win)) closed = 1;
+            /* the person resized the frame: the editor follows, through its own resize call when it has one */
+            if (ev.type == ConfigureNotify && ev.xconfigure.window == win && !fixed && (ev.xconfigure.width != frame.width || ev.xconfigure.height != frame.height)) {
+                frame.width = ev.xconfigure.width;
+                frame.height = ev.xconfigure.height;
+                if (child) XResizeWindow(dpy, child, (unsigned)frame.width, (unsigned)frame.height);
+                if (ui_resize && ui_resize->ui_resize) ui_resize->ui_resize(handle, frame.width, frame.height);
+            }
         }
+        if (ext && ext->run) ext->run(ext);
+        if (external_closed) closed = 1;
         if (closed) {
             ended = "window closed";
             break;
@@ -1119,6 +1300,7 @@ static int edit(int argc, char **argv) {
         }
         usleep(10000);
     }
+    if (ext && ext->hide && !external_closed) ext->hide(ext);
     desc->cleanup(handle);
     XDestroyWindow(dpy, win);
     XCloseDisplay(dpy);
