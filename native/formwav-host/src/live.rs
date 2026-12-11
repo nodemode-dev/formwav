@@ -489,9 +489,7 @@ mod vst3s {
     impl Vst3Session {
         pub unsafe fn open(path: &Path, rate: u32, instrument: bool, state: Option<&[u8]>, values: &[(u32, f64)]) -> Result<Vst3Session, String> {
             let (lib, factory) = crate::offline::vst3_open(path)?;
-            let effects = crate::offline::vst3_effects(&factory);
-            let instruments = crate::offline::vst3_instruments(&factory);
-            let cid = if instrument { instruments.first().copied().or_else(|| effects.first().map(|e| e.0)) } else { effects.first().map(|e| e.0) }.ok_or("the module holds no such class")?;
+            let cid = crate::offline::vst3_class(&factory, path, instrument).ok_or("the module holds no such class")?;
             let mut obj: *mut c_void = ptr::null_mut();
             if factory.createInstance(cid.as_ptr(), IComponent::IID.as_ptr() as *const std::ffi::c_char, &mut obj) != kResultOk {
                 return Err("the factory would not create the component".into());

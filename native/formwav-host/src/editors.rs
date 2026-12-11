@@ -25,6 +25,11 @@ pub struct Edited {
 fn run(window: &mut Window, seconds: f64, mut each: impl FnMut(Option<(u32, u32)>)) -> &'static str {
     let watch = StdinWatch::start();
     let deadline = Instant::now() + Duration::from_secs_f64(seconds.max(1.0));
+    // issue #48: while the editor is open, a size its own window keeps for two checks in a row (250 ms apart, none
+    // during a person's resize) is given to the window, so no part of an editor is cut off or left empty when the
+    // size the plug-in answered is not the one it draws at (Gridline's Membrane Pad answers 181 and draws 260)
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let (mut next_check, mut last_drawn) = (Instant::now(), None::<(u32, u32)>);
     while Instant::now() < deadline {
         if !window.pump() {
             return "window closed";
@@ -37,8 +42,23 @@ fn run(window: &mut Window, seconds: f64, mut each: impl FnMut(Option<(u32, u32)
             if let Some((w, h)) = crate::take_gui_resize() {
                 let keep = window.resizable();
                 window.resize(w, h, keep);
+                last_drawn = None;
+                next_check = Instant::now() + Duration::from_millis(750);
             }
-            window.resized()
+            let given = window.resized();
+            if given.is_some() {
+                last_drawn = None;
+                next_check = Instant::now() + Duration::from_millis(750);
+            } else if Instant::now() >= next_check {
+                next_check = Instant::now() + Duration::from_millis(250);
+                let drawn = window.drawn();
+                if let Some(d) = drawn.filter(|&d| Some(d) == last_drawn && d != window.size()) {
+                    let keep = window.resizable();
+                    window.resize(d.0, d.1, keep);
+                }
+                last_drawn = drawn;
+            }
+            given
         };
         #[cfg(not(all(unix, not(target_os = "macos"))))]
         let given = None;
@@ -220,9 +240,8 @@ pub fn edit_vst3(path: &Path, state_in: Option<&[u8]>, seconds: f64, instrument:
     let platform = vst3::Steinberg::kPlatformTypeHWND;
     unsafe {
         let (lib, factory) = crate::offline::vst3_open(path)?;
-        let effects = crate::offline::vst3_effects(&factory);
-        let instruments = crate::offline::vst3_instruments(&factory);
-        let cid = if instrument { instruments.first().copied().or_else(|| effects.first().map(|e| e.0)) } else { effects.first().map(|e| e.0) }.ok_or("the module holds no such class")?;
+        let cid = crate::offline::vst3_class(&factory, path, instrument).ok_or("the module holds no such class")?;
+        let title = crate::offline::vst3_effects(&factory).into_iter().find(|e| e.0 == cid).map_or_else(|| "VST3".to_string(), |e| e.1);
         let mut obj: *mut c_void = ptr::null_mut();
         if factory.createInstance(cid.as_ptr(), IComponent::IID.as_ptr() as *const std::ffi::c_char, &mut obj) != kResultOk {
             return Err("the factory would not create the component".into());
@@ -277,7 +296,7 @@ pub fn edit_vst3(path: &Path, state_in: Option<&[u8]>, seconds: f64, instrument:
         let mut rect: ViewRect = std::mem::zeroed();
         view.getSize(&mut rect);
         let (width, height) = ((rect.right - rect.left).max(1) as u32, (rect.bottom - rect.top).max(1) as u32);
-        let mut window = Window::open("formwav plug-in editor (VST3)", width, height)?;
+        let mut window = Window::open(&format!("{title} (formwav)"), width, height)?;
         if view.attached(window.handle(), platform) != kResultOk {
             return Err("the editor would not attach to the window".into());
         }
@@ -292,6 +311,15 @@ pub fn edit_vst3(path: &Path, state_in: Option<&[u8]>, seconds: f64, instrument:
                 rect.bottom = h as i32;
                 view.checkSizeConstraint(&mut rect);
                 view.onSize(&mut rect);
+                // issue #48: a view that keeps its proportions takes a nearby size; the window follows it, so no
+                // strip of the window is left empty beside the editor
+                let (cw, ch) = ((rect.right - rect.left).max(1) as u32, (rect.bottom - rect.top).max(1) as u32);
+                #[cfg(all(unix, not(target_os = "macos")))]
+                if (cw, ch) != (w, h) {
+                    *crate::GUI_RESIZE.lock().unwrap() = Some((cw, ch));
+                }
+                #[cfg(not(all(unix, not(target_os = "macos"))))]
+                let _ = (cw, ch);
             }
             // on Linux the view's descriptors and timers are the host's to call (IRunLoop, on the frame)
             #[cfg(all(unix, not(target_os = "macos")))]

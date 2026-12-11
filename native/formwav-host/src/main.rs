@@ -828,7 +828,7 @@ fn main() {
                 _ => None,
             };
             // S17: a .vst3 module plays through VST3's event list, anything else as CLAP
-            let channels = if plugin.trim_end_matches('/').ends_with(".vst3") { instrument::render_vst3(std::path::Path::new(plugin), rate, &notes, frames)? } else { instrument::render(std::path::Path::new(plugin), rate, &notes, frames, state.as_deref())? };
+            let channels = if offline::vst3_target(std::path::Path::new(plugin)).0.to_string_lossy().trim_end_matches('/').ends_with(".vst3") { instrument::render_vst3(std::path::Path::new(plugin), rate, &notes, frames)? } else { instrument::render(std::path::Path::new(plugin), rate, &notes, frames, state.as_deref())? };
             wav::write(&args[4], &wav::Audio { rate, channels: channels.to_vec() })?;
             println!("{{\"frames\": {frames}, \"rate\": {rate}, \"channels\": 2, \"notes\": {}}}", notes.len());
             Ok(())

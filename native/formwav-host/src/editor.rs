@@ -120,6 +120,12 @@ pub fn edit_clap(path: &Path, state_in: Option<&[u8]>, seconds: f64) -> Result<E
             hints.set_normal_hints(&conn, win).map_err(|e| e.to_string())?;
             conn.flush().map_err(|e| e.to_string())
         };
+        // issue #48: an editor can settle on its size only once it has its window, without a request_resize
+        // (Zebralette 3 answers 1200 x 600 before set_parent and draws at 1550 x 930 after it); asking get_size again
+        // is no cure, as an editor may answer it in other units once shown (Gridline's answer doubles), so the size
+        // the editor gave its own window inside ours is read every 250 ms while it is open, and one it keeps for two
+        // reads in a row (none during a person's resize) is given to ours
+        let drawn = || crate::window::drawn_in(&conn, win);
         if let Some((w, h)) = crate::take_gui_resize() {
             (width, height) = (w, h);
         } else if width == 0 || height == 0 {
@@ -134,6 +140,8 @@ pub fn edit_clap(path: &Path, state_in: Option<&[u8]>, seconds: f64) -> Result<E
         let deadline = Instant::now() + Duration::from_secs_f64(seconds.max(1.0));
         let mut why = "time";
         let mut line = Vec::new();
+        let mut next_settle = Instant::now();
+        let mut last_drawn: Option<(u32, u32)> = None;
         'run: while Instant::now() < deadline {
             let fds: Vec<(i32, u32)> = crate::FDS.lock().unwrap().clone();
             let mut polls: Vec<libc::pollfd> = fds
@@ -201,6 +209,17 @@ pub fn edit_clap(path: &Path, state_in: Option<&[u8]>, seconds: f64) -> Result<E
                     (width, height) = (w, h);
                     let _ = fit(w, h);
                 }
+                // the editor's own window follows its request a moment later: it is not read until then
+                last_drawn = None;
+                next_settle = Instant::now() + Duration::from_millis(750);
+            } else if Instant::now() >= next_settle {
+                next_settle = Instant::now() + Duration::from_millis(250);
+                let now_drawn = drawn();
+                if let Some((w, h)) = now_drawn.filter(|&s| Some(s) == last_drawn && s != (width, height)) {
+                    (width, height) = (w, h);
+                    let _ = fit(w, h);
+                }
+                last_drawn = now_drawn;
             }
             while let Ok(Some(event)) = conn.poll_for_event() {
                 match event {
@@ -211,6 +230,8 @@ pub fn edit_clap(path: &Path, state_in: Option<&[u8]>, seconds: f64) -> Result<E
                     // the person resized the window: a resizable editor takes the nearest size it allows
                     XEvent::ConfigureNotify(c) if c.window == win && resizable && (c.width as u32, c.height as u32) != (width, height) => {
                         let (mut w, mut h) = (c.width as u32, c.height as u32);
+                        last_drawn = None;
+                        next_settle = Instant::now() + Duration::from_millis(750);
                         if let Some(adjust) = gui.adjust_size {
                             adjust(plugin, &mut w, &mut h);
                         }

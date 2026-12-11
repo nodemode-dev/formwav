@@ -51,6 +51,18 @@ mod imp {
     use x11rb::protocol::Event as XEvent;
     use x11rb::wrapper::ConnectionExt as _;
 
+    /// The size of the largest window an editor shows inside `win`: what it draws at, whatever size it answered.
+    pub fn drawn_in(conn: &impl Connection, win: u32) -> Option<(u32, u32)> {
+        let tree = conn.query_tree(win).ok()?.reply().ok()?;
+        tree.children
+            .iter()
+            .filter(|&&c| conn.get_window_attributes(c).ok().and_then(|a| a.reply().ok()).is_some_and(|a| a.map_state == x11rb::protocol::xproto::MapState::VIEWABLE))
+            .filter_map(|&c| conn.get_geometry(c).ok()?.reply().ok())
+            .filter(|g| g.width > 1 && g.height > 1)
+            .max_by_key(|g| g.width as u32 * g.height as u32)
+            .map(|g| (g.width as u32, g.height as u32))
+    }
+
     pub struct Window {
         conn: x11rb::rust_connection::RustConnection,
         win: u32,
@@ -105,6 +117,16 @@ mod imp {
         /// A size the person gave the window since the last call, if it differs from the one it had.
         pub fn resized(&mut self) -> Option<(u32, u32)> {
             self.moved.take()
+        }
+
+        /// The size the editor gave its own window inside this one (the largest it shows there), if it has one.
+        pub fn drawn(&self) -> Option<(u32, u32)> {
+            drawn_in(&self.conn, self.win)
+        }
+
+        /// The size the window has now.
+        pub fn size(&self) -> (u32, u32) {
+            self.size
         }
 
         /// The window's events; false once the person has closed it.
@@ -425,3 +447,5 @@ mod imp {
 }
 
 pub use imp::Window;
+#[cfg(all(unix, not(target_os = "macos")))]
+pub use imp::drawn_in;
