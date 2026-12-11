@@ -86,8 +86,8 @@ export function mountBeatMaker(host: HTMLElement, engine: Engine, player: Player
     rack.innerHTML = pitches
       .map(
         (p, r) =>
-          `<div class="fw-beats-row" role="row" data-row="${r}"><button type="button" class="fw-beats-mute" data-mute="${r}" aria-pressed="${muted.has(r)}" aria-label="Mute ${nameOf(p)}" title="Mute this row">M</button><span class="fw-beats-name">${nameOf(p)}</span><button type="button" class="fw-beats-remove" data-remove="${r}" aria-label="Remove ${nameOf(p)}" title="Remove this row">×</button>` +
-          steps[r].map((v, s) => `<button type="button" class="fw-step fw-beats-step" role="gridcell" data-row="${r}" data-step="${s}" data-beat="${Math.floor(s / 4) % 2}" aria-pressed="${v > 0}"${v > 0 ? ` data-vel="${level(v)}"` : ""} aria-label="${nameOf(p)}, step ${s + 1}"></button>`).join("") +
+          `<div class="fw-beats-row" role="row" data-row="${r}" aria-label="${nameOf(p)}"><button type="button" class="fw-beats-mute" data-mute="${r}" aria-pressed="${muted.has(r)}" aria-label="Mute this row" title="Mute this row">M</button><span class="fw-beats-name">${nameOf(p)}</span><button type="button" class="fw-beats-remove" data-remove="${r}" aria-label="Remove this row" title="Remove this row">×</button>` +
+          steps[r].map((v, s) => `<button type="button" class="fw-step fw-beats-step" role="gridcell" data-row="${r}" data-step="${s}" data-beat="${Math.floor(s / 4) % 2}" aria-pressed="${v > 0}"${v > 0 ? ` data-vel="${level(v)}"` : ""} aria-label="Step ${s + 1}"></button>`).join("") +
           `</div>`,
       )
       .join("");
@@ -278,7 +278,7 @@ export function mountBeatMaker(host: HTMLElement, engine: Engine, player: Player
         engine.dispatch({ type: "import-media", media, at: engine.get("transport").positionSamples, trackId, notes });
         const made = engine.get("document").tracks.find((x) => x.id === trackId)?.clips.find((c) => !before.has(c.id));
         if (made) await renderNotes(engine, trackId, made.id, notes);
-        setText(notice, `Placed a beat on ${track.name}: ${notes.length} hits over ${bars} bar${bars === 1 ? "" : "s"} at ${bpm} BPM`);
+        setText(notice, `Placed a beat on ${track.name}: ${notes.length} hits at ${bpm} BPM`);
       } catch (err) {
         setText(notice, `Could not place the beat: ${err instanceof Error ? err.message : String(err)}`);
       }

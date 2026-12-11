@@ -132,7 +132,8 @@ const host = document.getElementById("app");
 const i18nReady = startI18n(() => {
   const doc = engine.get("document");
   return [
-    ...doc.tracks.flatMap((t) => [t.name, ...t.clips.map((c) => c.name ?? "")]),
+    ...doc.tracks.flatMap((t) => [t.name, ...t.clips.map((c) => c.name ?? ""), ...(t.fx ?? []).map((f) => (f.kind === "plugin" ? f.label ?? "" : "")), t.instrument?.kind === "plugin" ? t.instrument.name : ""]),
+    ...(doc.patterns ?? []).map((p) => p.name),
     ...Object.values(doc.media).map((m) => m.name),
     ...(doc.buses ?? []).map((b) => b.name),
     ...(doc.vcas ?? []).map((v) => v.name),

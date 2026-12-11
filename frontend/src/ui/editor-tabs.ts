@@ -87,7 +87,7 @@ export const MIDI_KINDS: Record<MidiFx["kind"], Kind> = {
   duration: { label: "Duration", sub: "MIDI effect", params: [["percent", "Percent", 10, 400, "%"]], init: { percent: 100 } },
   delay: { label: "Delay", sub: "MIDI effect", params: [["ms", "Milliseconds", -1000, 1000, "ms"]], init: { ms: 0 } },
   arpeggio: { label: "Arpeggio", sub: "MIDI effect", params: [["mode", "Direction", 0, 5, "", false, ["Up", "Down", "Up and down", "Down and up", "As played", "Random"]], ["chord", "Chord", 0, 12, "", false, CHORD_LABELS], ["timing", "Mode", 0, 2, "", false, ["Sync", "Free", "Sort"]], ["beats", "Step beats", 0.015625, 4, "", true], ["octaves", "Octaves", 1, 4, "", false, ["1", "2", "3", "4"]], ["gate", "Gate percent", 10, 100, "%"]], init: { mode: 0, chord: 0, timing: 0, beats: 0.25, octaves: 1, gate: 80 } },
-  chord: { label: "Chord", sub: "MIDI effect", params: [["chord", "Chord", 0, 12, "", false, CHORD_LABELS], ["inversion", "Inversion", 0, 3, "", false, ["Root", "1st", "2nd", "3rd"]]], init: { chord: 1, inversion: 0 } },
+  chord: { label: "Chord", sub: "MIDI effect", params: [["chord", "Chord", 0, 12, "", false, CHORD_LABELS], ["inversion", "Inversion", 0, 3, "", false, ["Root", "1st inversion", "2nd inversion", "3rd inversion"]]], init: { chord: 1, inversion: 0 } },
 };
 const MIDI_INT = new Set(["semitones", "offset", "percent", "ms", "gate"]);
 const midiValues = (f: MidiFx): Record<string, number> =>

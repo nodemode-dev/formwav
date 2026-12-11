@@ -27,7 +27,7 @@ const groups = (rows: Listed[], data: string, verb: string) =>
         `<div class="fw-fxlib-group" role="group" aria-label="${FORMAT_LABEL[f]} plug-ins" data-fx-label="${FORMAT_LABEL[f]} plug-ins"><span class="fw-fxlib-label">${FORMAT_LABEL[f]}</span>${rows
           .filter((r) => r.format === f)
           .sort((a, b) => a.name.localeCompare(b.name))
-          .map((r) => `<button type="button" class="fw-fxlib-item" ${data}="plugin:${escape(r.format)}:${escape(r.path)}" data-label="${escape(r.name)}" title="${verb}"><span translate="no">${escape(r.name)}</span><span class="fw-fxlib-sub">${FORMAT_LABEL[f]}</span></button>`)
+          .map((r) => `<button type="button" class="fw-fxlib-item" ${data}="plugin:${escape(r.format)}:${escape(r.path)}" data-plug-name="${escape(r.name)}" title="${verb}"><span translate="no">${escape(r.name)}</span><span class="fw-fxlib-sub">${FORMAT_LABEL[f]}</span></button>`)
           .join("")}</div>`,
     )
     .join("");
@@ -86,30 +86,30 @@ export function mountBrowserLibrary(host: HTMLElement, engine: Engine): void {
       setText(notice, "Add a track first, then pick the plug-in for it");
       return;
     }
-    engine.dispatch({ type: "set-track-fx", trackId: track.id, fx: [...(track.fx ?? []), { kind: "plugin", name, label: b.dataset.label ?? name }] });
-    setText(notice, `Added ${b.dataset.label ?? name} to ${track.name}`);
+    engine.dispatch({ type: "set-track-fx", trackId: track.id, fx: [...(track.fx ?? []), { kind: "plugin", name, label: b.dataset.plugName ?? name }] });
+    setText(notice, `Added to ${track.name}: ${b.dataset.plugName ?? name}`);
     if (host.querySelector<HTMLElement>(".fw-chain")?.hidden) host.querySelector<HTMLButtonElement>(".fw-tool-tray [data-chain]")?.click();
   });
 
   lib.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-inst], [data-pluginst]");
     if (!b) return;
-    const instrument: Instrument = b.dataset.inst ? { kind: b.dataset.inst as InstrumentKind, values: {} } : { kind: "plugin", id: b.dataset.pluginst ?? "", name: b.dataset.label ?? "" };
+    const instrument: Instrument = b.dataset.inst ? { kind: b.dataset.inst as InstrumentKind, values: {} } : { kind: "plugin", id: b.dataset.pluginst ?? "", name: b.dataset.plugName ?? "" };
     let doc = engine.get("document");
     let track = (() => {
       const picked = selectedTrack();
       return picked && isNoteTrack(picked) ? picked : (doc.tracks.find(isNoteTrack) ?? picked);
     })();
     if (!track) {
-      engine.dispatch({ type: "add-track", name: b.dataset.label ?? INSTRUMENT_NAMES[instrument.kind as InstrumentKind] ?? "Instrument" });
+      engine.dispatch({ type: "add-track", name: b.dataset.plugName ?? INSTRUMENT_NAMES[instrument.kind as InstrumentKind] ?? "Instrument" });
       doc = engine.get("document");
       track = doc.tracks.at(-1);
     }
     if (!track) return;
     const trackId = track.id;
     engine.dispatch({ type: "set-track-instrument", trackId, instrument });
-    const label = b.dataset.label ?? INSTRUMENT_NAMES[instrument.kind as InstrumentKind] ?? "";
-    setText(notice, `${track.name} plays through ${label}`);
+    const label = b.dataset.plugName ?? INSTRUMENT_NAMES[instrument.kind as InstrumentKind] ?? "";
+    setText(notice, `Instrument for ${track.name}: ${label}`);
     const clips = (engine.get("document").tracks.find((t) => t.id === trackId)?.clips ?? []).filter((c) => c.notes?.length);
     void (async () => {
       for (const c of clips) await renderNotes(engine, trackId, c.id, c.notes ?? []).catch(() => undefined);
