@@ -1,0 +1,11 @@
+{
+  "Duplicate track": "Dupliquer la piste",
+  "Insert track above": "Insérer une piste au-dessus",
+  "Rename track": "Renommer la piste",
+  "The track's name, as the lanes, the mixer and exports show it.": "Le nom de la piste, tel que l'affichent les couloirs, la console de mixage et les exports.",
+  "Close formwav": "Fermer formwav",
+  "Changes": "Modifications",
+  "Save them, then close": "Les enregistrer, puis fermer",
+  "Close without saving": "Fermer sans enregistrer",
+  "This session has changes that are not saved. Cancel keeps the window open.": "Cette session a des modifications non enregistrées. Annuler garde la fenêtre ouverte."
+}

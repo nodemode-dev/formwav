@@ -20,8 +20,9 @@ pub struct Edited {
     pub size: (u32, u32),
 }
 
-/// Runs the window until something ends it, calling `each` every turn; why it ended.
-fn run(window: &mut Window, seconds: f64, mut each: impl FnMut()) -> &'static str {
+/// Runs the window until something ends it, calling `each` every turn with a size the person gave the window, if
+/// any; on Linux the window also takes a size the editor asked for. Why it ended.
+fn run(window: &mut Window, seconds: f64, mut each: impl FnMut(Option<(u32, u32)>)) -> &'static str {
     let watch = StdinWatch::start();
     let deadline = Instant::now() + Duration::from_secs_f64(seconds.max(1.0));
     while Instant::now() < deadline {
@@ -31,7 +32,17 @@ fn run(window: &mut Window, seconds: f64, mut each: impl FnMut()) -> &'static st
         if let Some(why) = watch.ended() {
             return why;
         }
-        each();
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let given = {
+            if let Some((w, h)) = crate::take_gui_resize() {
+                let keep = window.resizable();
+                window.resize(w, h, keep);
+            }
+            window.resized()
+        };
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
+        let given = None;
+        each(given);
     }
     "time"
 }
@@ -84,7 +95,7 @@ pub fn edit_clap(path: &Path, state_in: Option<&[u8]>, seconds: f64) -> Result<E
             get_extension: Some(crate::host_get_extension),
             request_restart: Some(crate::host_request),
             request_process: Some(crate::host_request),
-            request_callback: Some(crate::host_request),
+            request_callback: Some(crate::host_callback),
         });
         let plugin = ((*factory).create_plugin.ok_or("no create")?)(factory, &*host, (*desc).id);
         if plugin.is_null() || !((*plugin).init.ok_or("no init")?)(plugin) {
@@ -120,7 +131,12 @@ pub fn edit_clap(path: &Path, state_in: Option<&[u8]>, seconds: f64) -> Result<E
         }
         (gui.show.ok_or("gui without show")?)(plugin);
         let timer_ext = (ext(clap_sys::ext::timer_support::CLAP_EXT_TIMER_SUPPORT) as *const clap_sys::ext::timer_support::clap_plugin_timer_support).as_ref();
-        let why = run(&mut window, seconds, || {
+        let why = run(&mut window, seconds, |_| {
+            if crate::take_main_callback() {
+                if let Some(on_main) = (*plugin).on_main_thread {
+                    on_main(plugin);
+                }
+            }
             let now = Instant::now();
             let due: Vec<u32> = crate::TIMERS
                 .lock()
@@ -265,7 +281,18 @@ pub fn edit_vst3(path: &Path, state_in: Option<&[u8]>, seconds: f64, instrument:
         if view.attached(window.handle(), platform) != kResultOk {
             return Err("the editor would not attach to the window".into());
         }
-        let why = run(&mut window, seconds, || {
+        let resizable = view.canResize() == kResultTrue;
+        #[cfg(all(unix, not(target_os = "macos")))]
+        window.resize(width, height, resizable);
+        let why = run(&mut window, seconds, |given| {
+            // the person resized the window: a resizable view takes the nearest size it allows
+            if let (true, Some((w, h))) = (resizable, given) {
+                let mut rect: ViewRect = std::mem::zeroed();
+                rect.right = w as i32;
+                rect.bottom = h as i32;
+                view.checkSizeConstraint(&mut rect);
+                view.onSize(&mut rect);
+            }
             // on Linux the view's descriptors and timers are the host's to call (IRunLoop, on the frame)
             #[cfg(all(unix, not(target_os = "macos")))]
             {

@@ -48,6 +48,7 @@ import { mountMixer } from "./ui/mixer";
 import { mountMediaPane } from "./ui/media-pane";
 import { mountModelsPane } from "./ui/models-pane";
 import { mountInspector } from "./ui/inspector-pane";
+import { mountContextMenu } from "./ui/context-menu";
 import { mountVoicePane } from "./ui/voice-pane";
 import { mountTranscriptPane } from "./ui/transcript-pane";
 import { mountLabelsPane } from "./ui/labels-pane";
@@ -188,7 +189,7 @@ if (host) {
   });
   mountDrawTool(host, engine); // AU-13: the Draw tool, drawing samples in the lanes at sample zoom
   mountPicture(host, engine); // PT-26: a video in step with the transport, for sound to picture
-  const notesEditor = mountPianoRoll(host, engine);
+  const notesEditor = mountPianoRoll(host, engine, player);
   if (notesEditor) mountNoteEvents(host, engine, notesEditor);
   if (notesEditor) mountNoteSide(host, engine, notesEditor); // v2.42.0: Clip, Notes and Transform beside the grid
   mountSpectrum(host, engine, player);
@@ -197,6 +198,7 @@ if (host) {
   mountMediaPane(host, engine, player);
   mountModelsPane(host, engine);
   mountInspector(host, engine);
+  mountContextMenu(host, engine); // issue #48: no web view menu on a right-click; a track's head opens the track menu
   mountVoicePane(host, engine);
   mountTranscriptPane(host, engine, player);
   mountLabelsPane(host, engine, player);

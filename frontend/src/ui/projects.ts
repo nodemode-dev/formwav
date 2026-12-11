@@ -20,6 +20,11 @@ function when(savedAt: string | null): string {
 let savedSession: () => string | null = () => null;
 export const savedSessionName = (): string | null => savedSession();
 
+/** issue #48: whether the window may close now; with unsaved changes it asks first (save, close without saving, or
+ *  stay), so the window's Close never drops work unasked. */
+let guardClose: () => Promise<boolean> = async () => true;
+export const confirmClose = (): Promise<boolean> => guardClose();
+
 export function mountProjects(host: HTMLElement, engine: Engine, player: Player): void {
   const nameField = host.querySelector<HTMLInputElement>("input.fw-session-name");
   const saveButton = host.querySelector<HTMLButtonElement>('[data-action="save"]');
@@ -247,6 +252,29 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
   };
   host.querySelector('[data-action="new"]')?.addEventListener("click", startNew);
   savedSession = () => (known && !unsaved() ? known.name : null);
+  guardClose = async () => {
+    if (!unsaved()) return true;
+    const answer = await new Promise<Record<string, unknown> | null>((done) =>
+      host.dispatchEvent(
+        new CustomEvent("fw-ask", {
+          detail: {
+            title: "Close formwav",
+            note: "This session has changes that are not saved. Cancel keeps the window open.",
+            fields: [{ key: "what", label: "Changes", value: "save", options: [["save", "Save them, then close"], ["discard", "Close without saving"]] }],
+            ok: "Close",
+            done,
+          },
+        }),
+      ),
+    );
+    if (!answer) return false;
+    if (answer.what === "save") {
+      await save();
+      return !unsaved();
+    }
+    await fetch("/api/autosave", { method: "DELETE" }).catch(() => undefined);
+    return true;
+  };
   const docState = host.querySelector<HTMLElement>(".fw-doc-state");
   let savedAt: Date | null = null;
   const writeState = () => {

@@ -1,0 +1,11 @@
+{
+  "Duplicate track": "트랙 복제",
+  "Insert track above": "위에 트랙 삽입",
+  "Rename track": "트랙 이름 바꾸기",
+  "The track's name, as the lanes, the mixer and exports show it.": "레인, 믹서, 내보내기에 표시되는 트랙 이름입니다.",
+  "Close formwav": "formwav 닫기",
+  "Changes": "변경 사항",
+  "Save them, then close": "저장한 다음 닫기",
+  "Close without saving": "저장하지 않고 닫기",
+  "This session has changes that are not saved. Cancel keeps the window open.": "이 세션에 저장되지 않은 변경 사항이 있습니다. 취소하면 창이 열린 상태로 유지됩니다."
+}

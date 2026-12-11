@@ -66,7 +66,7 @@ pub fn edit_clap(path: &Path, state_in: Option<&[u8]>, seconds: f64) -> Result<E
             get_extension: Some(crate::host_get_extension),
             request_restart: Some(crate::host_request),
             request_process: Some(crate::host_request),
-            request_callback: Some(crate::host_request),
+            request_callback: Some(crate::host_callback),
         });
         let plugin = ((*factory).create_plugin.ok_or("no create")?)(factory, &*host, (*desc).id);
         if plugin.is_null() || !((*plugin).init.ok_or("no init")?)(plugin) {
@@ -101,14 +101,34 @@ pub fn edit_clap(path: &Path, state_in: Option<&[u8]>, seconds: f64) -> Result<E
         let protocols = conn.intern_atom(false, b"WM_PROTOCOLS").map_err(|e| e.to_string())?.reply().map_err(|e| e.to_string())?.atom;
         let delete = conn.intern_atom(false, b"WM_DELETE_WINDOW").map_err(|e| e.to_string())?.reply().map_err(|e| e.to_string())?.atom;
         conn.change_property32(PropMode::REPLACE, win, protocols, AtomEnum::ATOM, &[delete]).map_err(|e| e.to_string())?;
-        conn.map_window(win).map_err(|e| e.to_string())?;
         conn.flush().map_err(|e| e.to_string())?;
         let parent = clap_window { api: CLAP_WINDOW_API_X11.as_ptr(), specific: clap_window_handle { x11: win as std::ffi::c_ulong } };
         if !(gui.set_parent.ok_or("gui without set_parent")?)(plugin, &parent) {
             return Err("the editor would not take the window".into());
         }
         (gui.show.ok_or("gui without show")?)(plugin);
-        eprintln!("fwhost: editor {width}x{height} in X11 window 0x{win:x}");
+        // an editor that answers 0 x 0 until it is shown asks for its size then (request_resize)
+        let resizable = gui.can_resize.map_or(false, |f| f(plugin));
+        let fit = |w: u32, h: u32| -> Result<(), String> {
+            conn.configure_window(win, &x11rb::protocol::xproto::ConfigureWindowAux::new().width(w.max(1)).height(h.max(1))).map_err(|e| e.to_string())?;
+            let mut hints = x11rb::properties::WmSizeHints::new();
+            hints.size = Some((x11rb::properties::WmSizeHintsSpecification::ProgramSpecified, w as i32, h as i32));
+            hints.min_size = Some(if resizable { (64, 64) } else { (w as i32, h as i32) });
+            if !resizable {
+                hints.max_size = Some((w as i32, h as i32));
+            }
+            hints.set_normal_hints(&conn, win).map_err(|e| e.to_string())?;
+            conn.flush().map_err(|e| e.to_string())
+        };
+        if let Some((w, h)) = crate::take_gui_resize() {
+            (width, height) = (w, h);
+        } else if width == 0 || height == 0 {
+            (gui.get_size.ok_or("gui without get_size")?)(plugin, &mut width, &mut height);
+        }
+        fit(width, height)?;
+        conn.map_window(win).map_err(|e| e.to_string())?;
+        conn.flush().map_err(|e| e.to_string())?;
+        eprintln!("fwhost: editor {width}x{height} in X11 window 0x{win:x}, resizable {resizable}");
         let timer_ext = (ext(CLAP_EXT_TIMER_SUPPORT) as *const clap_plugin_timer_support).as_ref();
         let fd_ext = (ext(CLAP_EXT_POSIX_FD_SUPPORT) as *const clap_plugin_posix_fd_support).as_ref();
         let deadline = Instant::now() + Duration::from_secs_f64(seconds.max(1.0));
@@ -171,11 +191,36 @@ pub fn edit_clap(path: &Path, state_in: Option<&[u8]>, seconds: f64) -> Result<E
                     on_timer(plugin, id);
                 }
             }
+            if crate::take_main_callback() {
+                if let Some(on_main) = (*plugin).on_main_thread {
+                    on_main(plugin);
+                }
+            }
+            if let Some((w, h)) = crate::take_gui_resize() {
+                if (w, h) != (width, height) {
+                    (width, height) = (w, h);
+                    let _ = fit(w, h);
+                }
+            }
             while let Ok(Some(event)) = conn.poll_for_event() {
                 match event {
                     XEvent::ClientMessage(m) if m.data.as_data32()[0] == delete => {
                         why = "window closed";
                         break 'run;
+                    }
+                    // the person resized the window: a resizable editor takes the nearest size it allows
+                    XEvent::ConfigureNotify(c) if c.window == win && resizable && (c.width as u32, c.height as u32) != (width, height) => {
+                        let (mut w, mut h) = (c.width as u32, c.height as u32);
+                        if let Some(adjust) = gui.adjust_size {
+                            adjust(plugin, &mut w, &mut h);
+                        }
+                        if gui.set_size.map_or(false, |set| set(plugin, w, h)) {
+                            (width, height) = (w, h);
+                            if (w, h) != (c.width as u32, c.height as u32) {
+                                let _ = conn.configure_window(win, &x11rb::protocol::xproto::ConfigureWindowAux::new().width(w).height(h));
+                                let _ = conn.flush();
+                            }
+                        }
                     }
                     XEvent::DestroyNotify(d) if d.window == win => {
                         why = "window closed";

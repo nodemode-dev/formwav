@@ -3,6 +3,7 @@
 // browser: it speaks to Tauri only through window.__TAURI_INTERNALS__, so there is no @tauri-apps/api dependency.
 
 import { t } from "./i18n";
+import { confirmClose } from "./projects";
 import { toast } from "./toast";
 
 type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -107,7 +108,7 @@ function mountCaptionButtons(actions: HTMLElement): void {
     const action = target.dataset.action;
     if (action === "win-min") windowCall("minimize");
     else if (action === "win-max") { windowCall("toggle_maximize"); window.setTimeout(look, 150); }
-    else if (action === "win-close") windowCall("close");
+    else if (action === "win-close") void confirmClose().then((ok) => ok && windowCall("close"));
   });
   window.addEventListener("resize", look, { passive: true });
   look();

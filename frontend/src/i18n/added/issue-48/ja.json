@@ -1,0 +1,11 @@
+{
+  "Duplicate track": "トラックを複製",
+  "Insert track above": "上にトラックを挿入",
+  "Rename track": "トラック名を変更",
+  "The track's name, as the lanes, the mixer and exports show it.": "レーン、ミキサー、書き出しに表示されるトラックの名前。",
+  "Close formwav": "formwav を閉じる",
+  "Changes": "変更",
+  "Save them, then close": "保存してから閉じる",
+  "Close without saving": "保存せずに閉じる",
+  "This session has changes that are not saved. Cancel keeps the window open.": "このセッションには保存されていない変更があります。キャンセルするとウィンドウは開いたままです。"
+}

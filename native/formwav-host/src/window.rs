@@ -55,6 +55,9 @@ mod imp {
         conn: x11rb::rust_connection::RustConnection,
         win: u32,
         delete: u32,
+        size: (u32, u32),
+        moved: Option<(u32, u32)>,
+        free: bool,
     }
 
     impl Window {
@@ -70,12 +73,38 @@ mod imp {
             conn.change_property32(PropMode::REPLACE, win, protocols, AtomEnum::ATOM, &[delete]).map_err(|e| e.to_string())?;
             conn.map_window(win).map_err(|e| e.to_string())?;
             conn.flush().map_err(|e| e.to_string())?;
-            Ok(Window { conn, win, delete })
+            Ok(Window { conn, win, delete, size: (width.max(1), height.max(1)), moved: None, free: true })
         }
 
         /// The X11 window id, as a VST3 view (X11EmbedWindowID) and a CLAP editor take it.
         pub fn handle(&self) -> *mut c_void {
             self.win as usize as *mut c_void
+        }
+
+        /// Gives the window this size, and lets the person resize it only when the editor can follow.
+        pub fn resize(&mut self, width: u32, height: u32, resizable: bool) {
+            let (w, h) = (width.max(1), height.max(1));
+            let _ = self.conn.configure_window(self.win, &x11rb::protocol::xproto::ConfigureWindowAux::new().width(w).height(h));
+            let mut hints = x11rb::properties::WmSizeHints::new();
+            hints.size = Some((x11rb::properties::WmSizeHintsSpecification::ProgramSpecified, w as i32, h as i32));
+            hints.min_size = Some(if resizable { (64, 64) } else { (w as i32, h as i32) });
+            if !resizable {
+                hints.max_size = Some((w as i32, h as i32));
+            }
+            let _ = hints.set_normal_hints(&self.conn, self.win);
+            let _ = self.conn.flush();
+            self.size = (w, h);
+            self.free = resizable;
+        }
+
+        /// Whether the person may resize the window (as last set by resize).
+        pub fn resizable(&self) -> bool {
+            self.free
+        }
+
+        /// A size the person gave the window since the last call, if it differs from the one it had.
+        pub fn resized(&mut self) -> Option<(u32, u32)> {
+            self.moved.take()
         }
 
         /// The window's events; false once the person has closed it.
@@ -84,6 +113,10 @@ mod imp {
                 match event {
                     XEvent::ClientMessage(m) if m.data.as_data32()[0] == self.delete => return false,
                     XEvent::DestroyNotify(d) if d.window == self.win => return false,
+                    XEvent::ConfigureNotify(c) if c.window == self.win && (c.width as u32, c.height as u32) != self.size => {
+                        self.size = (c.width as u32, c.height as u32);
+                        self.moved = Some(self.size);
+                    }
                     _ => {}
                 }
             }

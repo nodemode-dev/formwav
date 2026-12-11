@@ -1,0 +1,11 @@
+{
+  "Duplicate track": "ทำสำเนาแทร็ก",
+  "Insert track above": "แทรกแทร็กด้านบน",
+  "Rename track": "เปลี่ยนชื่อแทร็ก",
+  "The track's name, as the lanes, the mixer and exports show it.": "ชื่อของแทร็กตามที่เลน มิกเซอร์ และการส่งออกแสดง",
+  "Close formwav": "ปิด formwav",
+  "Changes": "การเปลี่ยนแปลง",
+  "Save them, then close": "บันทึกแล้วปิด",
+  "Close without saving": "ปิดโดยไม่บันทึก",
+  "This session has changes that are not saved. Cancel keeps the window open.": "เซสชันนี้มีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก ยกเลิกจะเปิดหน้าต่างไว้"
+}

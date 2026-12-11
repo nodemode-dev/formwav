@@ -6,7 +6,8 @@
  * technology read); this mounts the one place those messages are shown: a change to the notice's text raises a toast
  * with it, and `toast()` raises one directly. The notice keeps its text, visually hidden, so nothing that reads it
  * changes. A message that is replaced within a moment by its translation (the interface translates text in place) is
- * the same toast, not a second one. Toasts are decoration over the live region, so they are hidden from it.
+ * the same toast, not a second one. Toasts are decoration over the live region, so they are hidden from it, except a
+ * toast with an action, whose button assistive technology can reach.
  */
 
 import { onLanguage } from "./i18n";
@@ -29,7 +30,6 @@ const ensure = (): HTMLElement => {
   if (layer && layer.isConnected) return layer;
   layer = document.createElement("div");
   layer.className = "fw-toasts";
-  layer.setAttribute("aria-hidden", "true");
   document.body.append(layer);
   return layer;
 };
@@ -69,6 +69,13 @@ export function toast(text: string, kind?: ToastKind, action?: ToastAction): HTM
   el.dataset.kind = as;
   el.dataset.text = message;
   el.setAttribute("translate", "no");
+  // the message is the notice's (the live region) and stays hidden here; a toast's action button is reachable, so
+  // assistive technology can press Remove and the like (it was hidden with the whole layer before v2.44.0)
+  if (!action) el.setAttribute("aria-hidden", "true");
+  else {
+    el.setAttribute("role", "group");
+    el.setAttribute("aria-label", message);
+  }
   if (action) {
     const button = document.createElement("button");
     button.type = "button";

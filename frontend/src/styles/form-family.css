@@ -234,3 +234,19 @@ body.theme-light .fw-piano { --fw-piano-white: var(--surface-raised, #fff); --fw
 /* L2: the event list's timing cell, one line of phonemes and milliseconds */
 .fw-piano-timing { min-inline-size: 24ch; font-family: var(--font-mono); font-size: var(--fs-11); color: var(--text-muted); }
 .fw-piano-list input[data-f="phonemes"] { min-inline-size: 16ch; font-family: var(--font-mono); }
+/* issue #48: the track menu a right-click on a track's head opens, in the menus' glass */
+.fw-ctx-menu { position: fixed; inset-block-start: 0; inset-inline-start: 0; z-index: var(--z-context); display: grid; gap: 1px; min-inline-size: 220px; padding: 6px; border-radius: 10px; }
+.fw-ctx-menu[hidden] { display: none; }
+.fw-ctx-menu .fw-ibtn { display: flex; align-items: center; justify-content: flex-start; block-size: 28px; padding: 0 var(--space-2); border: 0; border-radius: 6px; background: transparent; color: var(--text-primary); font-size: var(--fs-13); text-align: start; }
+.fw-ctx-menu .fw-ibtn:is(:hover, :focus-visible) { background: var(--accent-soft); outline: none; }
+.fw-ctx-menu .fw-ibtn:disabled { color: var(--text-muted); background: transparent; }
+.fw-ctx-menu .fw-ibtn[aria-checked]::after { content: ""; inline-size: 8px; block-size: 8px; margin-inline-start: auto; border-radius: 50%; border: 1px solid var(--line-3); }
+.fw-ctx-menu .fw-ibtn[aria-checked="true"]::after { background: var(--accent-color); border-color: var(--accent-color); }
+.fw-ctx-title { padding: var(--space-1) var(--space-2); color: var(--text-secondary); font-size: var(--fs-11); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-inline-size: 260px; }
+.fw-ctx-sep { block-size: 1px; margin: var(--space-1) 0; background: var(--line-2); }
+.fw-ctx-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); }
+.fw-ctx-label { margin-inline-end: auto; color: var(--text-secondary); font-size: var(--fs-12); }
+.fw-ctx-swatch { inline-size: 18px; block-size: 18px; padding: 0; border: 2px solid transparent; border-radius: 50%; background: var(--swatch); cursor: pointer; }
+.fw-ctx-swatch[aria-checked="true"], .fw-ctx-swatch:focus-visible { border-color: var(--text-primary); outline: none; }
+.fw-ctx-chip { block-size: 22px; padding: 0 var(--space-2); border: 1px solid var(--line-2); border-radius: 999px; background: transparent; color: var(--text-secondary); font-size: var(--fs-11); cursor: pointer; }
+.fw-ctx-chip[aria-checked="true"] { border-color: var(--accent-color); background: var(--accent-soft); color: var(--text-primary); }

@@ -10,6 +10,7 @@ import { durationSplit, lyricWords, notePhonemes, parsePhonemes, type Piece } fr
 /** L2: what the editor knows of each note's pronunciation, by its index in the editor. */
 export type Sung = { phonemes: (string[] | null)[]; edited: boolean[]; guessed: boolean[]; pieces: Piece[][] };
 import { midiFile, playsAsMidi, renderNoteMedia, scheduleBounce } from "../audio/notes";
+import type { Player } from "../audio/player";
 import { setText } from "../vendor/nodemode/dom-stable";
 import { fpsOf } from "./midi-input";
 
@@ -141,7 +142,7 @@ export interface NoteEditor {
   setPhonemes(index: number, text: string): boolean;
 }
 
-export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | null {
+export function mountPianoRoll(host: HTMLElement, engine: Engine, player?: Player): NoteEditor | null {
   const pane = host.querySelector<HTMLElement>(".fw-pane-timeline");
   const transport = pane?.querySelector<HTMLElement>(".fw-dock-anchor");
   const view = host.querySelector<HTMLElement>('.fw-tool-tray [data-group="view"]') ?? host.querySelector<HTMLElement>(".fw-tool-tray");
@@ -437,6 +438,28 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
   const pitchAtRow = (i: number) => (foldRows ? foldRows[Math.min(foldRows.length - 1, Math.max(0, i))] : low + rows - 1 - i);
   const rowOf = (pitch: number) => (foldRows ? foldRows.indexOf(pitch) : low + rows - 1 - pitch);
   const pitchAtY = (y: number) => Math.min(127, Math.max(0, pitchAtRow(Math.floor(y / rowH))));
+  // issue #48, scale snapping: with a scale chosen, a note drawn, added or dragged lands on the scale's nearest note
+  // (the lower on a tie, as Change notes > Fit to scale does); Alt held places it on the row as it is
+  const inKey = (pitch: number, free = false) => (free ? pitch : (transformNotes([{ at: 0, length: 1, pitch, velocity: 1 }], "fit", scaleNow(), 0)[0]?.pitch ?? pitch));
+  // issue #48: a key pressed in the keyboard column sounds until it is let go; a note pressed, added or moved sounds
+  // briefly while the transport is stopped; both on the clip's track instrument (its plug-in included)
+  let sounding: number | null = null;
+  let soundOff = 0;
+  const audition = (pitch: number | null, hold = false, always = false) => {
+    if (!player) return;
+    window.clearTimeout(soundOff);
+    if (sounding !== null && sounding !== pitch) void player.liveNote(sounding, 0);
+    if (pitch === null || (!always && engine.get("transport").playing)) {
+      sounding = null;
+      return;
+    }
+    if (sounding !== pitch) {
+      player.useLiveInstrument(engine.get("document").tracks.find((t) => t.id === target?.trackId)?.instrument);
+      void player.liveNote(pitch, 100);
+      sounding = pitch;
+    }
+    if (!hold) soundOff = window.setTimeout(() => audition(null), 320);
+  };
   const yOf = (pitch: number) => rowOf(pitch) * rowH;
   const xOf = (frame: number) => KEY_W + (frame - origin) * pxPerFrame;
 
@@ -889,7 +912,23 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
     const x = e.clientX - r.left;
     const y = e.clientY - r.top;
     const h = canvas.clientHeight;
-    if (x < KEY_W) return;
+    if (x < KEY_W) {
+      if (y > h - VEL_H - LYR_H) return;
+      // the keyboard column plays the key under the pointer, gliding from key to key while it is held
+      canvas.setPointerCapture(e.pointerId);
+      audition(pitchAtY(y), true, true);
+      const glide = (ev: PointerEvent) => audition(pitchAtY(Math.min(h - VEL_H - LYR_H - 1, Math.max(0, ev.clientY - r.top))), true, true);
+      const off = () => {
+        canvas.removeEventListener("pointermove", glide);
+        canvas.removeEventListener("pointerup", off);
+        canvas.removeEventListener("pointercancel", off);
+        audition(null);
+      };
+      canvas.addEventListener("pointermove", glide);
+      canvas.addEventListener("pointerup", off);
+      canvas.addEventListener("pointercancel", off);
+      return;
+    }
     if (y > h - VEL_H - LYR_H && y <= h - VEL_H) {
       // the lyric lane selects the note it names (a double-click edits it), it never adds one
       const index = laneNote(x);
@@ -954,11 +993,12 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
       // draw: the note lands at the press, and dragging right sets its length (a grid step at least)
       const step = snapFrames() || Math.round(beatFrames() / 2);
       const at = Math.max(0, snap(origin + (x - KEY_W) / pxPerFrame));
-      notes.push({ at, length: step, pitch: pitchAtY(y), velocity: 100 });
+      notes.push({ at, length: step, pitch: inKey(pitchAtY(y), e.altKey), velocity: 100 });
       owner.push(Math.max(0, targets.findIndex((t) => at >= t.start && at < t.start + t.length)));
       const index = notes.length - 1;
       selected = new Set([index]);
       changed = true;
+      audition(notes[index].pitch);
       draw();
       move = (ev) => {
         const end = snap(origin + (ev.clientX - r.left - KEY_W) / pxPerFrame);
@@ -994,10 +1034,11 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
           }
           const length = snapFrames() || Math.round(beatFrames() / 2);
           const at = Math.max(0, snap(origin + (x - KEY_W) / pxPerFrame));
-          notes.push({ at, length, pitch: pitchAtY(y), velocity: 100 });
+          notes.push({ at, length, pitch: inKey(pitchAtY(y), e.altKey), velocity: 100 });
           owner.push(Math.max(0, targets.findIndex((t) => at >= t.start && at < t.start + t.length)));
           selected = new Set([notes.length - 1]);
           changed = true;
+          audition(notes[notes.length - 1].pitch);
           draw();
         };
       } else {
@@ -1006,6 +1047,7 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
         const start = notes.map((n) => ({ ...n }));
         const resizing = found.edge;
         const shortest = snapFrames() || Math.round(rate / 100);
+        if (!resizing) audition(notes[found.index].pitch);
         move = (ev) => {
           const dFrames = (ev.clientX - r.left - x) / pxPerFrame;
           const dRows = Math.round((ev.clientY - r.top - y) / rowH);
@@ -1017,8 +1059,9 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine): NoteEditor | 
               ? { ...n, length: Math.max(shortest, snap(n.length + dFrames)) }
               : resizing === "start"
               ? { ...n, at: from, length: end - from }
-              : { ...n, at: Math.max(0, snap(n.at + dFrames)), pitch: foldRows ? pitchAtRow(Math.min(foldRows.length - 1, Math.max(0, rowOf(n.pitch) + dRows))) : Math.min(127, Math.max(0, n.pitch - dRows)) };
+              : { ...n, at: Math.max(0, snap(n.at + dFrames)), pitch: foldRows ? pitchAtRow(Math.min(foldRows.length - 1, Math.max(0, rowOf(n.pitch) + dRows))) : dRows ? inKey(Math.min(127, Math.max(0, n.pitch - dRows)), ev.altKey) : n.pitch };
           }
+          if (!resizing && notes[found.index].pitch !== sounding) audition(notes[found.index].pitch);
           changed = true;
           draw();
         };
