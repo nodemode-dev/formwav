@@ -485,7 +485,9 @@ body:not(:has(.fw-spectral-toggle[aria-pressed="true"])) .fw-needs-spectral { di
 .fw-pane-timeline > .fw-dock { grid-template-columns: minmax(0, 1fr); block-size: var(--fw-dock-h, var(--cv-editor-h)); max-block-size: 70%; background: var(--bg-secondary); border-block-start: 1px solid var(--border-color); }
 @container (max-width: 880px) {
   .fw-dock .fw-dock-tab { padding: 0 9px; }
-  .fw-dock-detail { display: none; }
+  /* v2.45.0: kept in place and only not drawn, so a column opening early (the Windows runner) narrowing the editor
+     past 880 px moves nothing; display: none took it out of the row and the row's other parts moved */
+  .fw-dock-detail { visibility: hidden; }
 }
 @container (max-width: 940px) {
   .fw-tool-tray > .fw-st-hint { display: none; }
