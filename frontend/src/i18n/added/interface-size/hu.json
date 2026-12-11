@@ -1,0 +1,11 @@
+{
+"Zoom In": "Nagyítás",
+"Zoom Out": "Kicsinyítés",
+"Actual Size": "Tényleges méret",
+"A larger interface (Cmd or Ctrl and +)": "Nagyobb felület (Cmd vagy Ctrl és +)",
+"A smaller interface (Cmd or Ctrl and -)": "Kisebb felület (Cmd vagy Ctrl és -)",
+"The interface at {0}% (Cmd or Ctrl and {1})": "A felület {0}%-on (Cmd vagy Ctrl és {1})",
+"Interface size": "Felület mérete",
+"The size of everything in the window; Cmd or Ctrl with + or - changes it, and {0} goes back to {1}%": "Az ablakban minden méret; a Cmd vagy Ctrl a + vagy - billentyűvel módosítja, a {0} pedig visszaállítja {1}%-ra",
+"Interface size in percent": "Felület mérete százalékban"
+}

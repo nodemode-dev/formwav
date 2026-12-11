@@ -1,0 +1,11 @@
+{
+"Zoom In": "Збільшити",
+"Zoom Out": "Зменшити",
+"Actual Size": "Фактичний розмір",
+"A larger interface (Cmd or Ctrl and +)": "Більший інтерфейс (Cmd або Ctrl і +)",
+"A smaller interface (Cmd or Ctrl and -)": "Менший інтерфейс (Cmd або Ctrl і -)",
+"The interface at {0}% (Cmd or Ctrl and {1})": "Інтерфейс у масштабі {0} % (Cmd або Ctrl і {1})",
+"Interface size": "Розмір інтерфейсу",
+"The size of everything in the window; Cmd or Ctrl with + or - changes it, and {0} goes back to {1}%": "Розмір усього у вікні; Cmd або Ctrl з + або - змінює його, а {0} повертає {1} %",
+"Interface size in percent": "Розмір інтерфейсу у відсотках"
+}

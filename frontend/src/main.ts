@@ -96,8 +96,12 @@ import { mountShare } from "./ui/share";
 import { mountAgents } from "./ui/agents";
 import { Player, type OutputChoice } from "./audio/player";
 import { revealApp } from "./vendor/nodemode/dom-stable";
-import { applyTheme } from "./vendor/formvis/themes";
+import { applyTheme } from "./ui/themes";
+import { bootScale } from "./ui/ui-scale";
+import { mountScale } from "./ui/scale-menu";
 import { loadWindowKey, windowKey, WINDOW_KEY_HEADER } from "./io/window-key";
+
+bootScale();
 
 // The engine refuses a change (POST, PUT, PATCH, DELETE under /api) without x-formwav-local, which a foreign page
 // cannot send; every request this app makes goes through fetch, so the header is added here once, for its own origin.
@@ -231,6 +235,7 @@ if (host) {
   mountEditing(host, engine, player);
   const layouts = mountLayouts(host, engine, player); // the four layouts and the layout editor, in View
   mountPalette(host, engine); // PLAN_v14 W2: the command registry's palette, Cmd or Ctrl K
+  mountScale(host);
   commands.gather(host);
   mountNativeMenu(host); // macOS: the menus in the system menu bar, built from the pops gathered above
   mountShortcutsPanel(host); // PLAN_v13 S13: View > Keyboard shortcuts, or ?

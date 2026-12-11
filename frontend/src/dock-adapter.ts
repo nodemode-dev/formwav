@@ -3,6 +3,7 @@ import { Dock } from "./dock/dock";
 import type { Engine } from "./engine";
 import { WINDOW_KEY_HEADER, windowKey } from "./io/window-key";
 import { ChatPane, el } from "./ui/chat-pane";
+import { commands } from "./ui/commands";
 import { agentIcon } from "./ui/icons-agent";
 import { setText } from "./vendor/nodemode/dom-stable";
 
@@ -141,8 +142,10 @@ interface TermInfo {
   kind?: string;
   alive?: boolean;
 }
-const KINDS: (PtyKind | "antigravity")[] = ["shell", "claude", "codex", "cursor", "antigravity"];
-const termRecord = (info: TermInfo): DockTerminal<"antigravity"> => ({ id: info.id, title: info.title, alive: info.alive !== false, kind: KINDS.find((k) => k === info.kind) ?? "shell" });
+type Extra = "antigravity" | "grok";
+const PROGRAM_NAMES: [string, string][] = [["claude", "Claude Code"], ["codex", "Codex"], ["cursor", "Cursor"], ["antigravity", "Antigravity"], ["grok", "Grok"]];
+const KINDS: (PtyKind | Extra)[] = ["shell", "claude", "codex", "cursor", "antigravity", "grok"];
+const termRecord = (info: TermInfo): DockTerminal<Extra> => ({ id: info.id, title: info.title, alive: info.alive !== false, kind: KINDS.find((k) => k === info.kind) ?? "shell" });
 
 export interface DockDeps {
   host: HTMLElement;
@@ -155,7 +158,7 @@ export interface DockDeps {
   homeShowing(): boolean;
 }
 
-export function formwavDock(deps: DockDeps): DockAdapter<"antigravity"> {
+export function formwavDock(deps: DockDeps): DockAdapter<Extra> {
   return {
     words: {
       app: "formwav",
@@ -182,7 +185,7 @@ export function formwavDock(deps: DockDeps): DockAdapter<"antigravity"> {
     passKey: (e) => dockCombo(e) !== null,
     isDockChord: (e) => dockCombo(e) === "toggle",
     chordLabel: () => (isMac ? "Cmd+J" : "Ctrl+J"),
-    tabs: () => ({ builtin: ["chat", "shell", "claude", "codex", "cursor", "antigravity"] }),
+    tabs: () => ({ builtin: ["chat", "shell", "claude", "codex", "cursor", "antigravity", "grok"] }),
     classes: { iconButton: "fw-ibtn fw-ibtn-icon", button: "fw-ibtn", primaryButton: "fw-dock-primary", input: "fw-dock-input", select: "fw-dock-select", note: "fw-dock-note" },
     t: (_key, english) => english,
     onTheme: (handler) => document.addEventListener("nm:ui-settings-changed", handler),
@@ -218,13 +221,14 @@ export function formwavDock(deps: DockDeps): DockAdapter<"antigravity"> {
     },
     agentStatus: async () => {
       const said = await call<Record<string, { installed?: boolean; version?: string | null; install?: string; signedIn?: boolean | null; finding?: string; said?: string } | undefined>>("/api/agents/status");
-      const out: DockAgentStatus<"antigravity"> = {};
-      for (const kind of ["claude", "codex", "cursor", "antigravity"] as const) {
+      const out: DockAgentStatus<Extra> = {};
+      for (const kind of ["claude", "codex", "cursor", "antigravity", "grok"] as const) {
         const p = said[kind];
         if (p) out[kind] = { installed: p.installed === true, version: p.version ?? null, install: p.install ?? "", signedIn: p.signedIn ?? null, ...(p.finding && p.finding !== "runs" && p.said ? { note: p.said } : {}) };
       }
       return out;
     },
+    install: async (kind, o) => termRecord(await call<TermInfo>("/api/terminal/install", { kind, cols: o.cols, rows: o.rows })),
     chat: {
       pane: (box): DockOwnChat => {
         const chat = new ChatPane(deps.host);
@@ -253,7 +257,7 @@ export function formwavDock(deps: DockDeps): DockAdapter<"antigravity"> {
   };
 }
 
-export function mountFamilyDock(host: HTMLElement, engine: Engine): Dock<"antigravity"> {
+export function mountFamilyDock(host: HTMLElement, engine: Engine): Dock<Extra> {
   const pane = host.querySelector<HTMLElement>(".fw-pane-timeline");
   const anchor = host.querySelector<HTMLElement>(".fw-dock-anchor");
   const button = el<HTMLButtonElement>(`<button type="button" class="fw-ibtn" data-action="terminal" aria-pressed="false" title="A real shell on this machine (Ctrl+\`)">${agentIcon("terminal", 14)}<span>Terminal</span></button>`);
@@ -281,7 +285,7 @@ export function mountFamilyDock(host: HTMLElement, engine: Engine): Dock<"antigr
     }
   };
 
-  const dock: Dock<"antigravity"> = new Dock(
+  const dock: Dock<Extra> = new Dock(
     formwavDock({
       host,
       pane,
@@ -308,6 +312,17 @@ export function mountFamilyDock(host: HTMLElement, engine: Engine): Dock<"antigr
   pressed();
 
   button.addEventListener("click", () => dock.toggle());
+  for (const [kind, name] of PROGRAM_NAMES) {
+    commands.add({
+      id: `agents.install-${kind}`,
+      label: `Install ${name}`,
+      group: "Settings",
+      description: `Install ${name} on this computer in a new terminal tab, with the maker's own install command shown`,
+      mutates: false,
+      windowOnly: true,
+      run: async () => ({ started: await dock.install(kind) }),
+    });
+  }
   window.addEventListener("keydown", (e) => {
     const k = dockCombo(e);
     if (k !== "claude" && k !== "chat") return;

@@ -30,10 +30,10 @@
 .fw-home[data-rail="1"] .fw-home-item,
 .fw-home[data-rail="1"] .fw-home-brand { justify-content: center; padding-inline: 0; }
 .fw-home-nav { display: flex; flex-direction: column; gap: 2px; min-block-size: 0; padding: 14px 10px 12px; background: var(--surface-0); border-inline-end: 1px solid var(--line-0); overflow-y: auto; }
-.fw-home-brand { display: flex; align-items: center; gap: var(--space-2); flex: none; block-size: 36px; margin-block-end: 10px; padding: 0 8px; font-size: 15px; }
+.fw-home-brand { display: flex; align-items: center; gap: 10px; flex: none; block-size: 36px; margin-block-end: 14px; padding: 0 8px; color: var(--text-primary); font-size: 15px; }
 .fw-home-brand b { font-weight: 600; letter-spacing: -0.005em; }
 .fw-home-logo { display: inline-grid; color: var(--accent-color); }
-.fw-home-by { color: var(--text-muted); font-size: var(--fs-12); }
+.fw-home-by { color: var(--text-muted); font-size: var(--fs-12); font-weight: 400; letter-spacing: 0; }
 .fw-home-group { display: flex; flex-direction: column; gap: 2px; padding-block: 6px; }
 .fw-home-label { padding: 10px 10px 6px; color: var(--text-muted); font-size: var(--fs-11); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 .fw-home-item { display: flex; align-items: center; gap: 10px; flex: none; block-size: 34px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--fs-13); text-align: start; cursor: pointer; }

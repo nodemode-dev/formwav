@@ -1,0 +1,11 @@
+{
+"Zoom In": "Přiblížit",
+"Zoom Out": "Oddálit",
+"Actual Size": "Skutečná velikost",
+"A larger interface (Cmd or Ctrl and +)": "Větší rozhraní (Cmd nebo Ctrl a +)",
+"A smaller interface (Cmd or Ctrl and -)": "Menší rozhraní (Cmd nebo Ctrl a -)",
+"The interface at {0}% (Cmd or Ctrl and {1})": "Rozhraní na {0} % (Cmd nebo Ctrl a {1})",
+"Interface size": "Velikost rozhraní",
+"The size of everything in the window; Cmd or Ctrl with + or - changes it, and {0} goes back to {1}%": "Velikost všeho v okně; Cmd nebo Ctrl s + nebo - ji mění a {0} vrátí {1} %",
+"Interface size in percent": "Velikost rozhraní v procentech"
+}

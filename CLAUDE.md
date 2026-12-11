@@ -50,8 +50,10 @@ Invariants worth repeating, because breaking them is silent:
   `remote.GUEST_PATHS`); keep it that way. Its link for guests from anywhere (also off by default) opens a second one on 127.0.0.1
   only, for the user's cloudflared to tunnel to, and it admits pairing and the recording room and nothing else
   (`remote.GUEST_PATHS`); never widen that set. In the desktop app the page may call only the named commands
-  `app_ready`, `set_window_title`, `text_edit` and `set_menu` (the macOS menu bar's labels, ids and shortcuts, which the
-  shell builds itself; the page gets no menu API and `core:menu` is never granted), the window calls the caption buttons need and event listening
+  `app_ready`, `set_window_title`, `text_edit`, `set_menu` (the macOS menu bar's labels, ids and shortcuts, which the
+  shell builds itself; the page gets no menu API and `core:menu` is never granted), `desktop_entry_status` and
+  `desktop_entry_set` (the Linux AppImage's applications menu entry, v2.43.0), `ui_scale_get` and `ui_scale_set` with
+  `core:webview:allow-set-webview-zoom` (the interface size as the window's page zoom, v2.43.0), the window calls the caption buttons need and event listening
   (`src-tauri/capabilities/default.json`, `remote.urls` `http://127.0.0.1:*`); never add to that list.
 
 Claude Code runs inside formwav (PLAN_v14 W1): `backend/app/services/claude_code.py` finds the user's `claude` and its
@@ -60,7 +62,7 @@ tools are the open window's (the in-app agent's tools, relayed through `/api/bri
 session as undoable steps. A new session tool is added once, in `frontend/src/ui/agent-pane.ts`, and reaches both.
 Every menu bar item and session tool is a command in `frontend/src/ui/commands.ts` (W2): a new menu item becomes a
 command by itself (menu.words), so give it clear words and a title; agents reach commands through `run_command`.
-The terminal dock (`frontend/src/dock/agents.ts`, `frontend/src/dock-adapter.ts`) offers tabs for Claude Code, Codex, Cursor and Antigravity (`agy`), started by `backend/app/services/terminals.py` with a token per tab (`agent_programs.py`), so the window never asks about them; Settings > Agents connects any of the four, or Claude Desktop (`backend/app/routers/agents.py`).
+The terminal dock (`frontend/src/dock/agents.ts`, `frontend/src/dock-adapter.ts`) offers tabs for Claude Code, Codex, Cursor, Antigravity (`agy`) and Grok (`grok`), started by `backend/app/services/terminals.py` with a token per tab (`agent_programs.py`; Antigravity and Grok tabs each run in a folder of their own whose MCP file carries the tab's entry), so the window never asks about them; Settings > Agents connects any of the four, or Claude Desktop (`backend/app/routers/agents.py`).
 
 Agents drive formwav through two surfaces; extend them rather than adding a third. The MCP server in
 `backend/formwav_mcp` (started by `backend/formwav_mcp/serve`, or from a checkout by `mcp/formwav_mcp.py`; `.mcp.json`

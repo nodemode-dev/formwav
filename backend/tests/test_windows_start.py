@@ -107,14 +107,25 @@ def test_a_quoted_program_path_allows_no_other_quoted_word(tmp_path):
     bat.write_text("@echo off\r\n")
     env = {"PATH": "", "COMSPEC": "cmd.exe"}
     assert agent_lookup.start_argv([str(bat), "--version", "plain"], env, "win32") == ["cmd.exe", "/c", str(bat), "--version", "plain"]
-    for word in ("plain words", "", "a\tb", "a & b"):
+    short = agent_lookup.short_name(str(bat))
+    for word in ("plain words", ""):
+        if short == str(bat):
+            with pytest.raises(agent_lookup.CommandLineRefused):
+                agent_lookup.start_argv([str(bat), word], env, "win32")
+        else:
+            assert agent_lookup.start_argv([str(bat), word], env, "win32") == ["cmd.exe", "/c", short, word]
+    for word in ("a\tb", "a & b"):
         with pytest.raises(agent_lookup.CommandLineRefused):
             agent_lookup.start_argv([str(bat), word], env, "win32")
     at = tmp_path / "at @ space"
     at.mkdir()
     (at / "tool.bat").write_text("@echo off\r\n")
-    with pytest.raises(agent_lookup.CommandLineRefused):
-        agent_lookup.start_argv([str(at / "tool.bat"), "--version"], env, "win32")
+    at_short = agent_lookup.short_name(str(at / "tool.bat"))
+    if at_short == str(at / "tool.bat"):
+        with pytest.raises(agent_lookup.CommandLineRefused):
+            agent_lookup.start_argv([str(at / "tool.bat"), "--version"], env, "win32")
+    else:
+        assert agent_lookup.start_argv([str(at / "tool.bat"), "--version"], env, "win32") == ["cmd.exe", "/c", at_short, "--version"]
 
 
 def test_a_shim_whose_node_cannot_be_found_falls_back_to_the_checked_interpreter(npm_folder):
@@ -149,13 +160,13 @@ def _write(path, text=""):
     return path
 
 
-def test_the_shared_finder_is_the_recorded_version_1_1_0():
+def test_the_shared_finder_is_the_recorded_version_1_2_0():
     import hashlib
     from pathlib import Path
 
     raw = Path(agent_lookup.__file__).read_bytes()
-    assert agent_lookup.VERSION == "1.1.0"
-    assert hashlib.sha256(raw).hexdigest() == "313fcd40541199c920314516026a0b225aeb4915e9a5dc26bf51d1ba05f1da8e"
+    assert agent_lookup.VERSION == "1.2.0"
+    assert hashlib.sha256(raw).hexdigest() == "83cce4f6826747d70ade7f0340e69602187ca27b8e386e0f913ac06b5bfd911b"
 
 
 def test_a_pnpm_shim_that_sets_node_path_starts_node_and_its_script_without_carrying_node_path(tmp_path):

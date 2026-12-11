@@ -1053,12 +1053,13 @@ dependencies = [
 
 [[package]]
 name = "formwav-desktop"
-version = "2.42.0"
+version = "2.43.0"
 dependencies = [
  "objc2",
  "objc2-app-kit",
  "regex",
  "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

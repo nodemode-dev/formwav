@@ -591,7 +591,7 @@ export function mountAgent(host: HTMLElement, engine: Engine): void {
         const text = String(i.text ?? "").toLowerCase();
         return commands
           .all()
-          .filter((c) => (!i.group || c.group.toLowerCase() === String(i.group).toLowerCase()) && (!text || `${c.label} ${c.description ?? ""}`.toLowerCase().includes(text)))
+          .filter((c) => !c.windowOnly && (!i.group || c.group.toLowerCase() === String(i.group).toLowerCase()) && (!text || `${c.label} ${c.description ?? ""}`.toLowerCase().includes(text)))
           .map((c) => ({ id: c.id, label: c.label, group: c.group, keys: c.keys, mutates: c.mutates ?? true, risky: c.risky ?? false }));
       },
     },
@@ -601,7 +601,7 @@ export function mountAgent(host: HTMLElement, engine: Engine): void {
       input_schema: obj({ id: commandId }, ["id"]),
       run: (i) => {
         const c = commands.get(String(i.id));
-        if (!c) throw new Error(`There is no command ${String(i.id)}; call list_commands.`);
+        if (!c || c.windowOnly) throw new Error(`There is no command ${String(i.id)}; call list_commands.`);
         return commands.describe(c);
       },
     },
@@ -610,7 +610,7 @@ export function mountAgent(host: HTMLElement, engine: Engine): void {
       description: "Runs one command with its parameters, as one undoable step; answers with its result and the History step it made.",
       input_schema: obj({ id: commandId, params: { type: "object", description: "The command's parameters by name" } }, ["id"]),
       run: async (i) => {
-        const r = await commands.call(String(i.id), (i.params ?? {}) as Json);
+        const r = await commands.call(String(i.id), (i.params ?? {}) as Json, true);
         if (!r.ok) throw new Error(r.error);
         return r;
       },
@@ -619,7 +619,7 @@ export function mountAgent(host: HTMLElement, engine: Engine): void {
       name: "run_commands",
       description: "Runs several commands in order; stops at the first that fails and takes back what the batch did.",
       input_schema: obj({ commands: { type: "array", description: "[{id, params}] in order" } }, ["commands"]),
-      run: async (i) => commands.batch((Array.isArray(i.commands) ? i.commands : []) as { id: string; params?: Json }[]),
+      run: async (i) => commands.batch((Array.isArray(i.commands) ? i.commands : []) as { id: string; params?: Json }[], true),
     },
     {
       name: "extensions_list",

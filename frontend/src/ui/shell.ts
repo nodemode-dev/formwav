@@ -59,6 +59,10 @@ function shellHtml(): string {
             <button class="fw-ibtn" type="button" role="menuitem" data-proxy='.fw-panel-toggle[data-pane="editor"]'><span>Editor</span></button>
             <button class="fw-ibtn" type="button" role="menuitem" data-proxy='[data-action="agent"]'><span>Agent</span></button>
             <button class="fw-ibtn" type="button" role="menuitem" data-proxy=".fw-identity"><span>Home</span></button>
+            <span class="fw-menu-sep"></span>
+            <button class="fw-ibtn" type="button" role="menuitem" data-action="zoom-in" title="A larger interface (Cmd or Ctrl and +)"><span>Zoom In</span><kbd>⌘=</kbd></button>
+            <button class="fw-ibtn" type="button" role="menuitem" data-action="zoom-out" title="A smaller interface (Cmd or Ctrl and -)"><span>Zoom Out</span><kbd>⌘-</kbd></button>
+            <button class="fw-ibtn" type="button" role="menuitem" data-action="zoom-reset" title="The interface at 100% (Cmd or Ctrl and 0)"><span>Actual Size</span><kbd>⌘0</kbd></button>
           </div>
         </div>
         <div class="fw-menu">

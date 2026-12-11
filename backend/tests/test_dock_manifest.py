@@ -16,7 +16,7 @@ def _script():
 
 def test_every_file_of_the_shared_dock_matches_its_manifest():
     listed = json.loads((DOCK / "MANIFEST.json").read_text(encoding="utf-8"))
-    assert listed["module"] == "dock" and listed["version"] == "2.2.1"
+    assert listed["module"] == "dock" and listed["version"] == "2.3.0"
     for name, wanted in listed["files"].items():
         assert hashlib.sha256((DOCK / name).read_bytes()).hexdigest() == wanted, name
     assert sorted(p.name for p in DOCK.iterdir()) == sorted([*listed["files"], "MANIFEST.json"])
@@ -54,7 +54,7 @@ def test_the_shared_finder_imports_nothing_from_the_app():
     import re
 
     imports = set(re.findall(r"^\s*(?:from|import)\s+([\w.]+)", _script().LOOKUP.read_text(encoding="utf-8"), re.M))
-    assert imports == {"__future__", "dataclasses", "os", "pathlib", "re", "shutil", "signal", "subprocess", "sys", "threading", "time", "winreg"}
+    assert imports == {"__future__", "ctypes", "dataclasses", "os", "pathlib", "re", "shutil", "signal", "subprocess", "sys", "threading", "time", "winreg"}
 
 
 def test_the_sync_names_a_dock_file_that_was_changed(tmp_path):

@@ -1,0 +1,11 @@
+{
+"Zoom In": "ขยาย",
+"Zoom Out": "ย่อ",
+"Actual Size": "ขนาดจริง",
+"A larger interface (Cmd or Ctrl and +)": "อินเทอร์เฟซใหญ่ขึ้น (Cmd หรือ Ctrl กับ +)",
+"A smaller interface (Cmd or Ctrl and -)": "อินเทอร์เฟซเล็กลง (Cmd หรือ Ctrl กับ -)",
+"The interface at {0}% (Cmd or Ctrl and {1})": "อินเทอร์เฟซที่ {0}% (Cmd หรือ Ctrl กับ {1})",
+"Interface size": "ขนาดอินเทอร์เฟซ",
+"The size of everything in the window; Cmd or Ctrl with + or - changes it, and {0} goes back to {1}%": "ขนาดของทุกอย่างในหน้าต่าง Cmd หรือ Ctrl กับ + หรือ - ใช้เปลี่ยนขนาด และ {0} ใช้กลับไปที่ {1}%",
+"Interface size in percent": "ขนาดอินเทอร์เฟซเป็นเปอร์เซ็นต์"
+}

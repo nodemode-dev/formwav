@@ -1,11 +1,13 @@
 import { icon as fvIcon } from "../vendor/formvis/icons";
-import { DEFAULT_ACCENT, readChoice, setAccent, setIntensity, setTheme, THEMES } from "../vendor/formvis/themes";
+import { DEFAULT_ACCENT, DEFAULT_THEME, isLight, readChoice, setAccent, setIntensity, setTheme, THEMES } from "./themes";
 import { homeAtLaunch, setHomeAtLaunch } from "./home";
 import type { Engine } from "../engine";
 import { armedTrack } from "./arm";
 import { dockFloating, HEIGHT_KEY } from "./dock";
 import { DEFAULT_PRESETS, PRESETS_KEY } from "./editing";
+import { desktopEntry, setDesktopEntry, type DesktopEntryStatus } from "./desktop";
 import { language, LANGUAGES, onLanguage, setLanguage } from "./i18n";
+import { readScale, setScale, UI_SCALE_EVENT, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from "./ui-scale";
 import { inputDevices, onInputsChanged, refreshInputs, setTrackInput, trackInput } from "./inputs";
 import { INPUT_QUANTIZE_KEY } from "./midi-input";
 import { MIXER_LAYOUTS, mixerLayout, setMixerLayout } from "./mixer-prefs";
@@ -17,7 +19,6 @@ import { patchList } from "../vendor/nodemode/dom-stable";
 const MOTION_KEY = "formwav.reduceMotion";
 const SYSTEM_KEY = "formwav.followSystem";
 const DARK_KEY = "formwav.darkTheme";
-const LIGHT = new Set(["light", "sand"]);
 
 const read = (key: string) => {
   try {
@@ -105,6 +106,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     general:
       group("Startup") +
       row("Home at launch", "Show Start when formwav starts with no session open", check("home", "Show Start at launch")) +
+      `<div data-prefs-desktop-entry hidden>${row("Applications menu", "This AppImage's entry in the system's applications menu, with its icon", check("desktop-entry", "Add to the applications menu (AppImage)"))}</div>` +
       group("Reset") +
       row("Reset all preferences", "Theme, language, layout, recording and every other setting of this window go back to their defaults; sessions are kept", btn("reset", "Reset…")),
     interface:
@@ -114,6 +116,8 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       row("Follow the system", "Switch between the light theme and your dark one with the computer's appearance", check("system", "Follow the system's appearance")) +
       row("Accent colour", "Buttons, selection and focus", `<span class="fw-prefs-accent"><input type="color" data-pref="accent" aria-label="Accent colour">${btn("accent-default", "Default")}</span>`) +
       row("Accent strength", "How strongly the accent tints surfaces", slide("intensity", 0, 150, 5, "%", "Accent strength")) +
+      group("Size") +
+      row("Interface size", "The size of everything in the window; Cmd or Ctrl with + or - changes it, and 0 goes back to 100%", `<span class="fw-prefs-scale">${selectOf("ui-scale", "Interface size", [...UI_SCALE_PRESETS.map((v): [string, string] => [String(Math.round(v * 100)), `${Math.round(v * 100)}%`]), ["custom", "Custom"]])}${num("ui-scale-custom", UI_SCALE_MIN * 100, UI_SCALE_MAX * 100, 5, "%", "Interface size in percent")}</span>`) +
       group("Language and motion") +
       row("Language", "The language of the interface; English is the default", `<select data-pref="language" aria-label="Language" translate="no">${langOptions}</select>`) +
       row("Reduce motion", "Turn off transitions and animations", check("motion", "Reduce motion")) +
@@ -191,7 +195,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
   }
   host.append(dialog);
   const modelsKeys = mountModelsKeys(dialog);
-  mountAbout(dialog);
+  mountAbout(dialog, engine);
   const pref =<T extends HTMLElement = HTMLInputElement>(k: string) => dialog.querySelector<T>(`[data-pref="${k}"]`);
   const pane = dialog.querySelector<HTMLElement>(".fw-prefs-pane")!;
   const nav = dialog.querySelector<HTMLElement>(".fw-prefs-nav")!;
@@ -383,15 +387,24 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
   const followSystem = () => {
     if (read(SYSTEM_KEY) !== "1" || !system) return;
     const now = readChoice().theme;
-    if (system.matches && !LIGHT.has(now)) {
+    if (system.matches && !isLight(now)) {
       write(DARK_KEY, now);
       setTheme("light");
-    } else if (!system.matches && LIGHT.has(now)) setTheme(read(DARK_KEY) || "studio");
+    } else if (!system.matches && isLight(now)) setTheme(read(DARK_KEY) || DEFAULT_THEME);
   };
   system?.addEventListener?.("change", followSystem);
   applyMotion();
   followSystem();
 
+  const syncScaleRow = () => {
+    const pct = Math.round(readScale() * 100);
+    const preset = UI_SCALE_PRESETS.some((v) => Math.round(v * 100) === pct) ? String(pct) : "custom";
+    const pick = dialog.querySelector<HTMLSelectElement>('[data-pref="ui-scale"]');
+    const typed = dialog.querySelector<HTMLInputElement>('[data-pref="ui-scale-custom"]');
+    if (pick && pick.value !== preset) pick.value = preset;
+    if (typed && typed.value !== String(pct)) typed.value = String(pct);
+  };
+  document.addEventListener(UI_SCALE_EVENT, syncScaleRow);
   const sync = () => {
     const choice = readChoice();
     const set = (k: string, v: string | boolean) => {
@@ -414,6 +427,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     set("system", read(SYSTEM_KEY) === "1");
     set("accent", choice.accentColor);
     set("intensity", String(Math.round((choice.intensity ?? 1) * 100)));
+    syncScaleRow();
     set("language", language());
     set("motion", read(MOTION_KEY) === "1");
     set("latency", field("[data-latency]")?.value ?? "0");
@@ -424,7 +438,15 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     set("mixer-float", dockFloating().some((s) => s.id === "mixer"));
     set("pane-media", host.querySelector('.fw-panel-toggle[data-pane="media"]')?.getAttribute("aria-pressed") === "true");
     set("pane-editor", host.querySelector('.fw-panel-toggle[data-pane="editor"]')?.getAttribute("aria-pressed") === "true");
+    void desktopEntry().then(showDesktopEntry);
   };
+  const showDesktopEntry = (status: DesktopEntryStatus | null) => {
+    const box = dialog.querySelector<HTMLElement>("[data-prefs-desktop-entry]");
+    if (box && box.hidden !== !status?.appimage) box.hidden = !status?.appimage;
+    const tick = box?.querySelector<HTMLInputElement>('[data-pref="desktop-entry"]');
+    if (status?.appimage && tick && tick.checked !== status.enabled) tick.checked = status.enabled;
+  };
+  void desktopEntry().then(showDesktopEntry);
   // the plug-in folders added here, each with Remove, and those FORMWAV_PLUGIN_PATH named, shown without one
   let addedFolders: string[] = [];
   const folderList = dialog.querySelector<HTMLUListElement>("[data-prefs-folders]");
@@ -573,6 +595,9 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     const el = e.target as HTMLInputElement;
     const k = el.dataset.pref;
     if (k === "home") setHomeAtLaunch(el.checked);
+    else if (k === "desktop-entry") void setDesktopEntry(el.checked);
+    else if (k === "ui-scale" && el.value !== "custom") void setScale(Number(el.value) / 100);
+    else if (k === "ui-scale-custom" && el.value !== "") void setScale(Number(el.value) / 100);
     else if (k === "theme") setTheme(el.value);
     else if (k === "system") {
       write(SYSTEM_KEY, el.checked ? "1" : "0");
@@ -666,7 +691,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       } catch {
         /* storage blocked: nothing kept to reset */
       }
-      location.reload();
+      void setScale(1).finally(() => location.reload());
     } else {
       dialog.close();
       if (act === "shortcuts") host.dispatchEvent(new CustomEvent("fw-shortcuts"));

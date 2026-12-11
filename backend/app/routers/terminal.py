@@ -23,8 +23,7 @@ from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisco
 from pydantic import BaseModel
 
 from ..core import window_key
-from ..core.config import cors_origins
-from ..services import agent_lookup, claude_code, terminals
+from ..services import agent_lookup, terminals
 
 router = APIRouter()
 
@@ -65,9 +64,9 @@ async def terminal(ws: WebSocket) -> None:
         if ws.query_params.get("run") == "claude":
             try:
                 token, mcp_file = claude_code.issue(f"http://{ws.headers.get('host')}")
-                argv = claude_code.argv(resume=ws.query_params.get("resume") or None, mcp_file=mcp_file)
                 cwd = str(claude_code.workdir())
-            except FileNotFoundError as err:
+                argv, _later = claude_code.launch(claude_code.program(), None, ws.query_params.get("resume") or None, mcp_file, token, claude_code.workdir())
+            except (FileNotFoundError, agent_lookup.CommandLineRefused) as err:
                 claude_code.revoke(token)
                 await ws.send_bytes(f"\r\n{err}\r\n".encode())
                 await ws.close()
@@ -243,7 +242,7 @@ async def claudecode_open(request: Request, body: ClaudeBody | None = None) -> d
 
 
 class AgentBody(OpenBody):
-    kind: Literal["codex", "cursor", "antigravity"]
+    kind: Literal["codex", "cursor", "antigravity", "grok"]
 
 
 @router.post("/terminal/agent")
@@ -257,6 +256,24 @@ async def terminal_agent(request: Request, body: AgentBody) -> dict:
         raise HTTPException(status_code=422, detail=str(err)) from None
     except terminals.Unavailable as err:
         raise HTTPException(status_code=501, detail=str(err)) from None
+
+
+class InstallBody(OpenBody):
+    kind: str
+
+
+@router.post("/terminal/install")
+async def terminal_install(body: InstallBody) -> dict:
+    _gate()
+    try:
+        session = terminals.open_install(body.kind, body.cols, body.rows)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"There is no agent program called {body.kind}") from None
+    except LookupError as err:
+        raise HTTPException(status_code=404, detail=str(err)) from None
+    except terminals.Unavailable as err:
+        raise HTTPException(status_code=501, detail=str(err)) from None
+    return session.describe() | {"install": agent_lookup.install(body.kind)}
 
 
 @router.websocket("/terminal/{sid}")

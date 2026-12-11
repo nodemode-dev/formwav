@@ -1,0 +1,11 @@
+{
+"Zoom In": "Zooma in",
+"Zoom Out": "Zooma ut",
+"Actual Size": "Verklig storlek",
+"A larger interface (Cmd or Ctrl and +)": "Ett större gränssnitt (Cmd eller Ctrl och +)",
+"A smaller interface (Cmd or Ctrl and -)": "Ett mindre gränssnitt (Cmd eller Ctrl och -)",
+"The interface at {0}% (Cmd or Ctrl and {1})": "Gränssnittet på {0} % (Cmd eller Ctrl och {1})",
+"Interface size": "Gränssnittets storlek",
+"The size of everything in the window; Cmd or Ctrl with + or - changes it, and {0} goes back to {1}%": "Storleken på allt i fönstret; Cmd eller Ctrl med + eller - ändrar den, och {0} går tillbaka till {1} %",
+"Interface size in percent": "Gränssnittets storlek i procent"
+}

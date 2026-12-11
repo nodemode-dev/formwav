@@ -1,11 +1,13 @@
-"""The agent programs formwav can run in a terminal tab: Claude Code, Codex, Cursor's agent and Antigravity (Google's agy).
+"""The agent programs formwav can run in a terminal tab: Claude Code, Codex, Cursor's agent, Antigravity (Google's agy)
+and Grok (xAI's grok, Grok Build).
 
 status() answers in one call which of them are on this computer, each with its version, whether it is signed in when
-that can be told without a model call, and the line that installs it. Codex, Cursor and Antigravity tabs get a token of
+that can be told without a model call, and the line that installs it. Codex, Cursor, Antigravity and Grok tabs get a token of
 their own in the child's environment (FORMWAV_INAPP_TOKEN, with FORMWAV_MCP_URL beside it), never on a command line, and
 the token ends when the tab is closed. configure() leaves a small file in the agent folder that names formwav's MCP
 server through those two variables, so the file itself holds no secret. Antigravity reads its servers from a file that
-cannot name a variable, so write_tab_entry() puts the tab's own entry there and remove_tab_entry() takes it out at close.
+cannot name a variable, so write_tab_entry() puts the tab's own entry there and remove_tab_entry() takes it out at close;
+Grok reads a project's .mcp.json (Claude Code's format), which gets the tab's entry the same way, in a folder of its own.
 """
 
 from __future__ import annotations
@@ -24,13 +26,25 @@ URL_VAR = "FORMWAV_MCP_URL"
 MARK = "# written by formwav for its Codex tab; formwav rewrites this file each time the tab opens"
 CLAUDE_INSTALL = agent_lookup.install("claude")
 PROGRAMS = {
-    "codex": {"bin": "codex", "title": "Codex", "install": "npm install -g @openai/codex"},
-    "cursor": {"bin": "cursor-agent", "title": "Cursor", "install": "curl https://cursor.com/install -fsS | bash"},
+    "codex": {"bin": "codex", "title": "Codex", "install": agent_lookup.install("codex")},
+    "cursor": {"bin": "cursor-agent", "title": "Cursor", "install": agent_lookup.install("cursor")},
     "antigravity": {"bin": "agy", "title": "Antigravity", "install": agent_lookup.install("antigravity")},
+    "grok": {"bin": "grok", "title": "Grok", "install": agent_lookup.install("grok")},
 }
+OWN_FOLDER = ("antigravity", "grok")
 TAB_ENTRY = claude_code.TAB_ENTRY
 TAB_HEADER = "x-formwav-inapp"
 _status: dict = {"at": 0.0, "value": None}
+
+
+def title(kind: str) -> str:
+    return "Claude Code" if kind == "claude" else PROGRAMS[kind]["title"]
+
+
+def forget() -> None:
+    agent_lookup.forget()
+    _status["value"] = None
+    claude_code._info["value"] = None
 
 
 def find(kind: str) -> str | None:
@@ -90,32 +104,32 @@ def configure(kind: str, base: str, folder: Path) -> bool:
     return _keep(folder / ".codex" / "config.toml", text, lambda found: found.startswith(MARK))
 
 
-def _tab_file(folder: Path) -> Path:
-    return folder / ".agents" / "mcp_config.json"
+def _tab_file(folder: Path, kind: str = "antigravity") -> Path:
+    return folder / ".mcp.json" if kind == "grok" else folder / ".agents" / "mcp_config.json"
 
 
-def _tabs_root() -> Path:
+def _tabs_root(kind: str = "antigravity") -> Path:
     from ..core.paths import data_dir
 
-    return data_dir() / "agent-tabs" / "antigravity"
+    return data_dir() / "agent-tabs" / kind
 
 
-def tab_folder() -> Path:
-    folder = _tabs_root() / secrets.token_hex(8)
+def tab_folder(kind: str = "antigravity") -> Path:
+    folder = _tabs_root(kind) / secrets.token_hex(8)
     folder.mkdir(parents=True, exist_ok=False)
     return folder
 
 
-def drop_tab_folder(folder: Path) -> None:
-    if folder.parent != _tabs_root():
+def drop_tab_folder(folder: Path, kind: str = "antigravity") -> None:
+    if folder.parent != _tabs_root(kind):
         return
-    path = _tab_file(folder)
+    path = _tab_file(folder, kind)
     try:
         if _servers(path) in ({}, {"mcpServers": {}}):
             path.unlink(missing_ok=True)
     except OSError:
         return
-    for empty in (folder / ".agents", folder):
+    for empty in dict.fromkeys((path.parent, folder)):
         try:
             empty.rmdir()
         except OSError:
@@ -140,18 +154,20 @@ def _replace(path: Path, data: dict) -> None:
     os.replace(part, path)
 
 
-def write_tab_entry(folder: Path, base: str, token: str) -> None:
-    """An Antigravity tab's own entry, formwav_tab, in the agent folder's .agents/mcp_config.json: the engine's address
-    and the tab's token. Every other entry and key in the file is kept; the file is replaced whole and is the user's alone."""
-    path = _tab_file(folder)
+def write_tab_entry(folder: Path, base: str, token: str, kind: str = "antigravity") -> None:
+    """An Antigravity tab's own entry, formwav_tab, in the agent folder's .agents/mcp_config.json, or a Grok tab's in its
+    .mcp.json: the engine's address and the tab's token. Every other entry and key in the file is kept; the file is
+    replaced whole and is the user's alone."""
+    path = _tab_file(folder, kind)
     data = _servers(path)
-    data.setdefault("mcpServers", {})[TAB_ENTRY] = {"serverUrl": f"{base}/mcp", "headers": {TAB_HEADER: token}}
+    entry = {"type": "http", "url": f"{base}/mcp"} if kind == "grok" else {"serverUrl": f"{base}/mcp"}
+    data.setdefault("mcpServers", {})[TAB_ENTRY] = entry | {"headers": {TAB_HEADER: token}}
     _replace(path, data)
 
 
-def remove_tab_entry(folder: Path, token: str) -> None:
+def remove_tab_entry(folder: Path, token: str, kind: str = "antigravity") -> None:
     """Takes the tab's entry out when the tab closes, only while it still carries this tab's token; nothing else is touched."""
-    path = _tab_file(folder)
+    path = _tab_file(folder, kind)
     try:
         data = _servers(path)
         entry = data.get("mcpServers", {}).get(TAB_ENTRY)

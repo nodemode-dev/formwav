@@ -19,8 +19,10 @@ from pathlib import Path
 from . import agent_lookup
 
 TOKENS: dict[str, Path | None] = {}
+FILES: dict[str, list[Path]] = {}
+BESIDE = ".formwav-tab"
 KEEP = agent_lookup.KEEP_ENV
-OVERRIDES = {"claude": ("FORMWAV_CLAUDE_BIN",), "codex": ("FORMWAV_CODEX_BIN",), "cursor": ("FORMWAV_CURSOR_BIN",), "antigravity": ("FORMWAV_ANTIGRAVITY_BIN",)}
+OVERRIDES = {"claude": ("FORMWAV_CLAUDE_BIN",), "codex": ("FORMWAV_CODEX_BIN",), "cursor": ("FORMWAV_CURSOR_BIN",), "antigravity": ("FORMWAV_ANTIGRAVITY_BIN",), "grok": ("FORMWAV_GROK_BIN",)}
 SHELL_WAIT = 10.0
 CHECK_WAIT = 15.0
 OTHERWISE = ""
@@ -55,6 +57,13 @@ def usable(kind: str) -> agent_lookup.Found:
 
 def said(found: agent_lookup.Found) -> str:
     return agent_lookup.sentence(found, agent_lookup.install(found.program), OTHERWISE)
+
+
+def program() -> str:
+    found = usable("claude")
+    if found.state != "runs":
+        raise FileNotFoundError(said(found))
+    return found.path
 
 
 def cli() -> str | None:
@@ -114,11 +123,58 @@ def issue_token() -> str:
 
 def revoke(token: str) -> None:
     path = TOKENS.pop(token, None)
-    if path is not None:
+    for gone in ([path] if path is not None else []) + FILES.pop(token, []):
         try:
-            path.unlink()
+            gone.unlink()
+            if gone.parent.name == BESIDE:
+                gone.parent.rmdir()
         except OSError:
             pass
+
+
+def _private_file(path: Path, text: str) -> Path:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as out:
+        out.write(text)
+    return path
+
+
+def note_file(token: str, text: str = NOTE) -> str:
+    from ..core.paths import data_dir
+
+    folder = data_dir() / "AgentTokens"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = _private_file(folder / f"note-{secrets.token_hex(8)}.txt", text)
+    FILES.setdefault(token, []).append(path)
+    return str(path)
+
+
+def spaced(word: str) -> bool:
+    return any(c in word for c in " \t")
+
+
+def plain(path: str) -> str:
+    return agent_lookup.short_name(path) if spaced(path) else path
+
+
+def beside(folder: Path, token: str, *paths: str) -> list[str]:
+    home = folder / BESIDE
+    home.mkdir(mode=0o700, exist_ok=True)
+    out = []
+    for path in paths:
+        source = Path(path) if Path(path).is_absolute() else folder / path
+        copy = _private_file(home / f"{secrets.token_hex(8)}{source.suffix}", source.read_text(encoding="utf-8"))
+        FILES.setdefault(token, []).append(copy)
+        out.append(os.path.join(BESIDE, copy.name))
+    return out
+
+
+def windows_words(path: str, mcp_file: str, token: str, folder: Path, text: str = NOTE) -> tuple[str, str, str]:
+    note = note_file(token, text)
+    path, mcp_file, note = plain(path), plain(mcp_file), plain(note)
+    if spaced(mcp_file) or spaced(note):
+        mcp_file, note = beside(folder, token, mcp_file, note)
+    return path, mcp_file, note
 
 
 def is_inapp(value) -> bool:
@@ -127,16 +183,13 @@ def is_inapp(value) -> bool:
     return any(hmac.compare_digest(value.encode("utf-8"), t.encode("utf-8")) for t in list(TOKENS))
 
 
-def argv(prompt: str | None = None, resume: str | None = None, print_mode: bool = False, mcp_file: str = "") -> list[str]:
-    """The `claude` command line: formwav's tools inline and allowed, the note on working in formwav, a resumed session
-    when there is one, and for the chat the streaming print mode."""
-    found = usable("claude")
-    if found.state != "runs":
-        raise FileNotFoundError(said(found))
-    args = [found.path]
+def argv(prompt: str | None = None, resume: str | None = None, print_mode: bool = False, mcp_file: str = "", note: str | None = None, path: str | None = None) -> list[str]:
+    """The `claude` command line: formwav's tools inline and allowed, the note on working in formwav (or the file that
+    holds it), a resumed session when there is one, and for the chat the streaming print mode."""
+    args = [path or program()]
     if print_mode:
-        args += ["-p", prompt or "", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
-    args += ["--mcp-config", mcp_file, "--allowedTools", f"mcp__{TAB_ENTRY}", "--append-system-prompt", NOTE]
+        args += ["-p", *([prompt] if prompt else []), "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
+    args += ["--mcp-config", mcp_file, "--allowedTools", f"mcp__{TAB_ENTRY}"] + (["--append-system-prompt-file", note] if note else ["--append-system-prompt", NOTE])
     if resume:
         args += ["--resume", resume]
     if prompt and not print_mode:
@@ -148,3 +201,22 @@ def shell_wrapped(args: list[str]) -> list[str]:
     """On macOS and Linux through a login shell, so the user's PATH (node, npm) applies; on Windows as it is, with
     the command interpreter in front of a .cmd or .bat."""
     return agent_lookup.start_argv(args)
+
+
+def launch(path: str, prompt: str | None, resume: str | None, mcp_file: str, token: str, folder: Path, print_mode: bool = False) -> tuple[list[str], str | None]:
+    """The words a Claude Code tab starts with, and the first prompt to type into it once it is ready when the command
+    interpreter on Windows would refuse it as a word. The usual words first; when they are refused on Windows, the note
+    in a private file, the program, config and note by their short names or as copies beside the working folder, and
+    then the prompt left out of the words."""
+    try:
+        return shell_wrapped(argv(prompt, resume, print_mode, mcp_file, path=path)), None
+    except agent_lookup.CommandLineRefused:
+        if not agent_lookup.windows():
+            raise
+    path, mcp_file, note = windows_words(path, mcp_file, token, folder)
+    try:
+        return shell_wrapped(argv(prompt, resume, print_mode, mcp_file, note, path)), None
+    except agent_lookup.CommandLineRefused:
+        if not prompt:
+            raise
+    return shell_wrapped(argv(None, resume, print_mode, mcp_file, note, path)), prompt

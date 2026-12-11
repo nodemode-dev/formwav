@@ -192,7 +192,7 @@ export function mountExtensions(host: HTMLElement, engine: Engine): void {
   const appCommands = () =>
     commands
       .all()
-      .filter((c) => !c.id.startsWith("extension."))
+      .filter((c) => !c.id.startsWith("extension.") && !c.windowOnly)
       .map((c) => {
         const d = commands.describe(c);
         return { id: d.id, title: d.label, group: d.group, args: d.params, mutates: d.mutates, risky: d.risky };
@@ -200,7 +200,7 @@ export function mountExtensions(host: HTMLElement, engine: Engine): void {
 
   const appRun = async (_ext: ExtensionRecord, id: string, args: unknown) => {
     if (id.startsWith("extension.")) throw new HostError(ERR.REFUSED, "an extension cannot run another extension's command");
-    const r = await commands.call(id, args && typeof args === "object" && !Array.isArray(args) ? (args as Json) : {});
+    const r = await commands.call(id, args && typeof args === "object" && !Array.isArray(args) ? (args as Json) : {}, true);
     if (!r.ok) throw new HostError(ERR.REFUSED, r.error ?? `${id} failed`);
     return { result: r.result ?? null, step: r.undoName ?? null };
   };

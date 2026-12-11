@@ -1,0 +1,11 @@
+{
+"Zoom In": "확대",
+"Zoom Out": "축소",
+"Actual Size": "실제 크기",
+"A larger interface (Cmd or Ctrl and +)": "더 큰 인터페이스 (Cmd 또는 Ctrl과 +)",
+"A smaller interface (Cmd or Ctrl and -)": "더 작은 인터페이스 (Cmd 또는 Ctrl과 -)",
+"The interface at {0}% (Cmd or Ctrl and {1})": "인터페이스 {0}% (Cmd 또는 Ctrl과 {1})",
+"Interface size": "인터페이스 크기",
+"The size of everything in the window; Cmd or Ctrl with + or - changes it, and {0} goes back to {1}%": "창 안의 모든 것의 크기입니다. Cmd 또는 Ctrl과 + 또는 -로 바꾸고, {0}을 누르면 {1}%로 돌아갑니다",
+"Interface size in percent": "인터페이스 크기(퍼센트)"
+}

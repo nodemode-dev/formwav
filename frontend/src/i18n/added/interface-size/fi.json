@@ -1,0 +1,11 @@
+{
+"Zoom In": "Lähennä",
+"Zoom Out": "Loitonna",
+"Actual Size": "Todellinen koko",
+"A larger interface (Cmd or Ctrl and +)": "Suurempi käyttöliittymä (Cmd tai Ctrl ja +)",
+"A smaller interface (Cmd or Ctrl and -)": "Pienempi käyttöliittymä (Cmd tai Ctrl ja -)",
+"The interface at {0}% (Cmd or Ctrl and {1})": "Käyttöliittymä {0} %:n koossa (Cmd tai Ctrl ja {1})",
+"Interface size": "Käyttöliittymän koko",
+"The size of everything in the window; Cmd or Ctrl with + or - changes it, and {0} goes back to {1}%": "Kaiken koko ikkunassa; Cmd tai Ctrl ja + tai - muuttaa sitä, ja {0} palauttaa {1} %:iin",
+"Interface size in percent": "Käyttöliittymän koko prosentteina"
+}

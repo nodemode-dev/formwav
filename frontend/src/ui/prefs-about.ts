@@ -6,12 +6,17 @@
  * and is tried again at the next opening.
  */
 
+import type { Engine } from "../engine";
+import { setText } from "../vendor/nodemode/dom-stable";
+
 const LOADING = "Loading the notices…";
 const FAILED = "The notices could not be loaded; THIRD-PARTY-NOTICES.txt beside the app holds the same text";
 
 /** The section's rows, in the markup Preferences builds once; `mountAbout` wires them. */
 export function aboutMarkup(row: (label: string, hint: string, control: string) => string, group: (label: string) => string): string {
   return (
+    group("FormWav") +
+    row("Version", "The version of FormWav on this computer", `<span class="fw-prefs-state" data-prefs-version translate="no"></span>`) +
     group("Licences") +
     row("Third-party notices", "The full licence texts of the third-party software inside formwav", "") +
     `<details class="fw-prefs-notices" data-prefs-notices><summary>Show the licence texts</summary>` +
@@ -26,7 +31,14 @@ async function noticesText(): Promise<string> {
   return res.text();
 }
 
-export function mountAbout(dialog: HTMLElement): void {
+export function mountAbout(dialog: HTMLElement, engine: Engine): void {
+  const version = dialog.querySelector<HTMLElement>("[data-prefs-version]");
+  const showVersion = () => {
+    const said = engine.get("link").engineVersion;
+    setText(version, said ? `v${said}` : "");
+  };
+  showVersion();
+  engine.subscribe("link", showVersion);
   const box = dialog.querySelector<HTMLDetailsElement>("[data-prefs-notices]");
   const state = dialog.querySelector<HTMLElement>("[data-prefs-notices-state]");
   const text = dialog.querySelector<HTMLElement>("[data-prefs-notices-text]");

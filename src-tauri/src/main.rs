@@ -1,10 +1,15 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(target_os = "linux")]
+mod desktop_entry;
 mod engine_start;
 mod menu;
 mod reveal;
+#[cfg(target_os = "linux")]
+mod system_wayland;
 mod text_edit;
 mod traffic_lights;
+mod ui_scale;
 #[cfg(windows)]
 mod win_job;
 
@@ -25,6 +30,50 @@ struct Session {
 const FALLBACK_LOGICAL: (f64, f64) = (1323.0, 860.0);
 const MIN_LOGICAL: (f64, f64) = (980.0, 640.0);
 const SCREEN_FRACTION: f64 = 0.9;
+#[cfg(target_os = "linux")]
+const DESKTOP: desktop_entry::Spec = desktop_entry::Spec {
+    id: "ai.nodemode.formwav",
+    name: "FormWav",
+    comment: "Audio editing: record, edit, repair, mix and export.",
+    categories: "AudioVideo;Audio;AudioVideoEditing;",
+};
+
+#[cfg(target_os = "linux")]
+#[tauri::command]
+fn desktop_entry_status(app: tauri::AppHandle, state: tauri::State<'_, desktop_entry::DesktopEntry>) -> desktop_entry::Status {
+    desktop_entry::status(&app, &state, &DESKTOP)
+}
+
+#[cfg(target_os = "linux")]
+#[tauri::command]
+fn desktop_entry_set(app: tauri::AppHandle, on: bool) -> Result<desktop_entry::Outcome, String> {
+    desktop_entry::set_enabled(&app, &DESKTOP, on)
+}
+
+#[cfg(not(target_os = "linux"))]
+#[derive(serde::Serialize)]
+struct NoDesktopEntry {
+    outcome: &'static str,
+    appimage: bool,
+    enabled: bool,
+    path: &'static str,
+}
+
+#[cfg(not(target_os = "linux"))]
+const NO_DESKTOP_ENTRY: NoDesktopEntry = NoDesktopEntry { outcome: "none", appimage: false, enabled: false, path: "" };
+
+#[cfg(not(target_os = "linux"))]
+#[tauri::command]
+fn desktop_entry_status() -> NoDesktopEntry {
+    NO_DESKTOP_ENTRY
+}
+
+#[cfg(not(target_os = "linux"))]
+#[tauri::command]
+fn desktop_entry_set(on: bool) -> NoDesktopEntry {
+    let _ = on;
+    NO_DESKTOP_ENTRY
+}
 
 fn kill_backend(handle: &tauri::AppHandle) {
     // Dropping the child closes its stdin, on which the engine ends (FORMWAV_EXIT_WITH_STDIN), letting the onefile's
@@ -112,6 +161,8 @@ fn engine_failed(handle: &tauri::AppHandle, failure: engine_start::Failure, tail
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    system_wayland::use_system_wayland();
     reveal::mark_launch();
     let launched_with = std::env::args().nth(1).filter(|arg| arg.ends_with(".fmw"));
     let builder = tauri::Builder::default();
@@ -134,11 +185,18 @@ fn main() {
             traffic_lights::set_window_title,
             reveal::app_ready,
             text_edit::text_edit,
-            menu::set_menu
+            menu::set_menu,
+            desktop_entry_status,
+            desktop_entry_set,
+            ui_scale::ui_scale_get,
+            ui_scale::ui_scale_set
         ])
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .manage(Backend(Mutex::new(None)))
+        .manage(Backend(Mutex::new(None)));
+    #[cfg(target_os = "linux")]
+    let app = app.manage(desktop_entry::DesktopEntry::default());
+    let app = app
         .manage(Session {
             base: Mutex::new(None),
             pending: Mutex::new(launched_with),
@@ -146,6 +204,8 @@ fn main() {
         .setup(|app| {
             let handle = app.handle().clone();
             reveal::round_splash(&handle);
+            #[cfg(target_os = "linux")]
+            desktop_entry::sync(&handle, &DESKTOP);
             let started = app.shell().sidecar("formwav-engine").map_err(|_| engine_start::Failure::Missing).and_then(|engine| {
                 engine
                 .env("FORMWAV_PORT", "0")
@@ -281,6 +341,7 @@ fn main() {
                         #[cfg(not(target_os = "macos"))]
                         let builder = builder.decorations(false);
                         let builder = builder.on_page_load(|window, payload| {
+                            ui_scale::apply(window.as_ref());
                             if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                                 traffic_lights::place(&window.as_ref().window());
                             }
