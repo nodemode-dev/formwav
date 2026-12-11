@@ -69,6 +69,7 @@ import { mountLanguage, startI18n } from "./ui/i18n";
 import { mountEditorTabs } from "./ui/editor-tabs";
 import { mountClipTab } from "./ui/clip-tab";
 import { mountBrowserEffects } from "./ui/browser-effects";
+import { mountBrowserLibrary } from "./ui/browser-library";
 import { mountBrowser } from "./ui/browser";
 import { mountMusical } from "./ui/musical";
 import { commands, mountPalette } from "./ui/commands";
@@ -216,6 +217,7 @@ if (host) {
   mountClipTab(host, engine);
   mountEditorTabs(host, engine, player);
   mountBrowserEffects(host, engine);
+  mountBrowserLibrary(host, engine); // issue #48: plug-in effects in Effects, and the Instruments tab
   mountBrowser(host, engine);
   mountExtensions(host, engine); // Form Extension Contract API 1: the Extensions menu, panel and agent tools
   mountDock(host, engine);
