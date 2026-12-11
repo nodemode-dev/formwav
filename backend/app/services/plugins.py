@@ -397,7 +397,12 @@ def edit(name: str, state: str | None = None, seconds: float = 3600) -> dict:
             if proc.returncode < 0:
                 reason = [f"the plugin crashed (signal {-proc.returncode}); formwav is unaffected"]
             raise media.MediaError(f"{plugin['name']}'s editor: {reason[0][:300]}")
-        report = json.loads((stdout or b"{}").decode(errors="replace").strip().splitlines()[-1] or "{}")
+        # a plug-in's own editor may print to standard output too (an external one does): the report is the last JSON line
+        lines = [line for line in (stdout or b"").decode(errors="replace").splitlines() if line.startswith("{")]
+        try:
+            report = json.loads(lines[-1]) if lines else {}
+        except ValueError:
+            report = {}
         return {"name": name, "state": base64.b64encode(out.read_bytes()).decode(), "ended": report.get("ended", "")}
 
 
