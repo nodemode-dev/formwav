@@ -87,5 +87,8 @@
   "Could not place the beat": "无法放置节拍",
   "Added to {a}": "已添加到 {a}",
   "Instrument for {a}": "{a} 的乐器",
-  "Looking for ARA plug-ins": "正在查找 ARA 插件"
+  "Looking for ARA plug-ins": "正在查找 ARA 插件",
+  "Sampler (built-in kit)": "采样器（内置鼓组）",
+  "Could not load the kit": "无法载入鼓组",
+  "{a} is missing ({0})": "缺少 {a}（{0}）"
 }

@@ -87,5 +87,8 @@
   "Could not place the beat": "ビートを配置できませんでした",
   "Added to {a}": "{a} に追加しました",
   "Instrument for {a}": "{a} のインストゥルメント",
-  "Looking for ARA plug-ins": "ARA プラグインを検索中"
+  "Looking for ARA plug-ins": "ARA プラグインを検索中",
+  "Sampler (built-in kit)": "サンプラー (内蔵キット)",
+  "Could not load the kit": "キットを読み込めませんでした",
+  "{a} is missing ({0})": "{a} が見つかりません ({0})"
 }

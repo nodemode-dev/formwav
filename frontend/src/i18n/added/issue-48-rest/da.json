@@ -87,5 +87,8 @@
   "Could not place the beat": "Kunne ikke placere beatet",
   "Added to {a}": "Tilføjet til {a}",
   "Instrument for {a}": "Instrument til {a}",
-  "Looking for ARA plug-ins": "Leder efter ARA-plugins"
+  "Looking for ARA plug-ins": "Leder efter ARA-plugins",
+  "Sampler (built-in kit)": "Sampler (indbygget kit)",
+  "Could not load the kit": "Kunne ikke indlæse kittet",
+  "{a} is missing ({0})": "{a} mangler ({0})"
 }

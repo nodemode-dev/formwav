@@ -87,5 +87,8 @@
   "Could not place the beat": "Beat se nepodařilo vložit",
   "Added to {a}": "Přidáno do {a}",
   "Instrument for {a}": "Nástroj pro {a}",
-  "Looking for ARA plug-ins": "Hledání plug-inů ARA"
+  "Looking for ARA plug-ins": "Hledání plug-inů ARA",
+  "Sampler (built-in kit)": "Sampler (vestavěná sada)",
+  "Could not load the kit": "Sadu se nepodařilo načíst",
+  "{a} is missing ({0})": "{a} chybí ({0})"
 }

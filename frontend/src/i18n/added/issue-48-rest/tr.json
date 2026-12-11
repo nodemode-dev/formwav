@@ -87,5 +87,8 @@
   "Could not place the beat": "Ritim yerleştirilemedi",
   "Added to {a}": "{a} kanalına eklendi",
   "Instrument for {a}": "{a} için enstrüman",
-  "Looking for ARA plug-ins": "ARA eklentileri aranıyor"
+  "Looking for ARA plug-ins": "ARA eklentileri aranıyor",
+  "Sampler (built-in kit)": "Örnekleyici (yerleşik set)",
+  "Could not load the kit": "Set yüklenemedi",
+  "{a} is missing ({0})": "{a} bulunamadı ({0})"
 }

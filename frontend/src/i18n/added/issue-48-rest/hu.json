@@ -87,5 +87,8 @@
   "Could not place the beat": "Az ütemet nem sikerült elhelyezni",
   "Added to {a}": "Hozzáadva ehhez: {a}",
   "Instrument for {a}": "Hangszer ehhez: {a}",
-  "Looking for ARA plug-ins": "ARA plug-inek keresése"
+  "Looking for ARA plug-ins": "ARA plug-inek keresése",
+  "Sampler (built-in kit)": "Sampler (beépített készlet)",
+  "Could not load the kit": "A készletet nem sikerült betölteni",
+  "{a} is missing ({0})": "{a} hiányzik ({0})"
 }

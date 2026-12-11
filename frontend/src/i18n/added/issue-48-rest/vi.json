@@ -87,5 +87,8 @@
   "Could not place the beat": "Không đặt được beat",
   "Added to {a}": "Đã thêm vào {a}",
   "Instrument for {a}": "Nhạc cụ của {a}",
-  "Looking for ARA plug-ins": "Đang tìm plug-in ARA"
+  "Looking for ARA plug-ins": "Đang tìm plug-in ARA",
+  "Sampler (built-in kit)": "Sampler (bộ tích hợp)",
+  "Could not load the kit": "Không tải được bộ trống",
+  "{a} is missing ({0})": "Thiếu {a} ({0})"
 }

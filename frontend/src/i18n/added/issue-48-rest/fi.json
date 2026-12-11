@@ -87,5 +87,8 @@
   "Could not place the beat": "Biittiä ei voitu sijoittaa",
   "Added to {a}": "Lisätty raidalle {a}",
   "Instrument for {a}": "Soitin raidalle {a}",
-  "Looking for ARA plug-ins": "Etsitään ARA-liitännäisiä"
+  "Looking for ARA plug-ins": "Etsitään ARA-liitännäisiä",
+  "Sampler (built-in kit)": "Sampleri (sisäänrakennettu setti)",
+  "Could not load the kit": "Settiä ei voitu ladata",
+  "{a} is missing ({0})": "{a} puuttuu ({0})"
 }

@@ -87,5 +87,8 @@
   "Could not place the beat": "Beat tidak dapat ditaruh",
   "Added to {a}": "Ditambahkan ke {a}",
   "Instrument for {a}": "Instrumen untuk {a}",
-  "Looking for ARA plug-ins": "Mencari plug-in ARA"
+  "Looking for ARA plug-ins": "Mencari plug-in ARA",
+  "Sampler (built-in kit)": "Sampler (kit bawaan)",
+  "Could not load the kit": "Kit tidak dapat dimuat",
+  "{a} is missing ({0})": "{a} tidak ada ({0})"
 }

@@ -87,5 +87,8 @@
   "Could not place the beat": "Не удалось поставить бит",
   "Added to {a}": "Добавлено на {a}",
   "Instrument for {a}": "Инструмент для {a}",
-  "Looking for ARA plug-ins": "Поиск плагинов ARA"
+  "Looking for ARA plug-ins": "Поиск плагинов ARA",
+  "Sampler (built-in kit)": "Сэмплер (встроенный набор)",
+  "Could not load the kit": "Не удалось загрузить набор",
+  "{a} is missing ({0})": "Нет файла {a} ({0})"
 }

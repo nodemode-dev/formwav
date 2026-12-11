@@ -87,5 +87,8 @@
   "Could not place the beat": "วางบีตไม่ได้",
   "Added to {a}": "เพิ่มลงใน {a} แล้ว",
   "Instrument for {a}": "เครื่องดนตรีของ {a}",
-  "Looking for ARA plug-ins": "กำลังค้นหาปลั๊กอิน ARA"
+  "Looking for ARA plug-ins": "กำลังค้นหาปลั๊กอิน ARA",
+  "Sampler (built-in kit)": "แซมเพลอร์ (ชุดในตัว)",
+  "Could not load the kit": "โหลดชุดกลองไม่ได้",
+  "{a} is missing ({0})": "ไม่พบ {a} ({0})"
 }

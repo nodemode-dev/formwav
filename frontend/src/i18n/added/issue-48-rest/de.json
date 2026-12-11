@@ -87,5 +87,8 @@
   "Could not place the beat": "Der Beat konnte nicht platziert werden",
   "Added to {a}": "Zu {a} hinzugefügt",
   "Instrument for {a}": "Instrument für {a}",
-  "Looking for ARA plug-ins": "ARA-Plug-ins werden gesucht"
+  "Looking for ARA plug-ins": "ARA-Plug-ins werden gesucht",
+  "Sampler (built-in kit)": "Sampler (eingebautes Kit)",
+  "Could not load the kit": "Das Kit konnte nicht geladen werden",
+  "{a} is missing ({0})": "{a} fehlt ({0})"
 }

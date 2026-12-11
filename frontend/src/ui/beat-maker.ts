@@ -4,12 +4,14 @@ import type { Player } from "../audio/player";
 import { renderNotes, renderPlainNotes } from "../audio/notes";
 import { setText } from "../vendor/nodemode/dom-stable";
 import { patternNotes } from "./step-sequencer";
+import { upload } from "./sampler-zones";
 
 /**
  * Issue #48, the beat maker: a pattern window with a kit loaded from the start. Rows are drum sounds on the General
  * MIDI map (Kick, Clap, Closed hat, Snare first; Open hat, toms, ride, crash, rim and cowbell can be added), sixteen
  * steps a bar in four beats, each row with its mute; a click lights a step, Shift-click cycles accent, normal and
- * ghost. The kit is formwav's own Drum synth (no samples to license) or any installed plug-in instrument. Play loops
+ * ghost. The kit is the Sampler loaded with formwav's own drum samples (public/kits/formwav), the Drum synth, or any
+ * installed plug-in instrument. Play loops
  * the pattern on the kit through the live instrument, the step in play lit; Place puts it at the playhead as a note
  * clip on the Beats track (made with the kit when there is none), rendered through it, so the note editor, the
  * mixer and exports treat it as any note clip. Patterns are kept in the session with the step sequencer's.
@@ -29,6 +31,19 @@ const SOUNDS: readonly [number, string][] = [
   [37, "Rim"],
   [56, "Cowbell"],
 ];
+const KIT_FILES: readonly [number, string][] = [
+  [36, "kick"],
+  [37, "rim"],
+  [38, "snare"],
+  [39, "clap"],
+  [42, "closed-hat"],
+  [45, "low-tom"],
+  [46, "open-hat"],
+  [48, "high-tom"],
+  [49, "crash"],
+  [51, "ride"],
+  [56, "cowbell"],
+];
 const LEVELS = [127, 100, 60];
 const nameOf = (pitch: number) => SOUNDS.find(([p]) => p === pitch)?.[1] ?? `Note ${pitch}`;
 const level = (v: number) => (v >= 127 ? "hi" : v <= 60 ? "lo" : "mid");
@@ -44,7 +59,7 @@ export function mountBeatMaker(host: HTMLElement, engine: Engine, player: Player
   panel.hidden = true;
   panel.setAttribute("aria-label", "Beats");
   panel.innerHTML =
-    `<div class="fw-beats-head"><label class="fw-sam-opt"><span>Kit</span><select data-beats-kit aria-label="The kit the pattern plays on"><option value="drums">Drum synth (built in)</option></select></label>` +
+    `<div class="fw-beats-head"><label class="fw-sam-opt"><span>Kit</span><select data-beats-kit aria-label="The kit the pattern plays on"><option value="sampler" selected>Sampler (built-in kit)</option><option value="drums">Drum synth (built in)</option></select></label>` +
     `<label class="fw-sam-opt"><span>Bars</span><input type="number" min="1" max="16" step="1" value="1" data-beats-bars aria-label="Bars to repeat the pattern for"></label>` +
     `<label class="fw-sam-opt"><span>Swing %</span><input type="number" min="50" max="75" step="0.5" value="50" data-beats-swing aria-label="Swing on the off-beat sixteenths, 50 straight to 75"></label>` +
     `<button type="button" class="fw-ibtn" data-beats-act="play" aria-pressed="false">Play</button><button type="button" class="fw-ibtn fw-btn-export" data-beats-act="place" title="Put the pattern at the playhead as a note clip on the Beats track">Place at playhead</button><button type="button" class="fw-ibtn" data-beats-act="clear">Clear</button>` +
@@ -114,7 +129,34 @@ export function mountBeatMaker(host: HTMLElement, engine: Engine, player: Player
       }
     })
     .catch(() => undefined);
-  const kit = (): Instrument => (kitPick.value === "drums" ? { kind: "drums", values: {} } : { kind: "plugin", id: kitPick.value, name: kitPick.selectedOptions[0]?.textContent?.replace(/ \([A-Z0-9 ]+\)$/, "") ?? kitPick.value });
+  let sampled: Instrument | null = null;
+  let loading: Promise<Instrument> | null = null;
+  const loadKit = (): Promise<Instrument> =>
+    (loading ??= (async () => {
+      const zones = [];
+      for (const [root, file] of KIT_FILES) {
+        const res = await fetch(`/kits/formwav/${file}.wav`);
+        if (!res.ok) throw new Error(`${file}.wav is missing (${res.status})`);
+        const media = await upload(new File([await res.blob()], `${file}.wav`, { type: "audio/wav" }));
+        zones.push({ media, root, lo: root, hi: root, velLo: 1, velHi: 127, name: file });
+      }
+      sampled = { kind: "sampler", media: zones[0].media, root: zones[0].root, zones, attack: 0.002, release: 0.3, name: "formwav kit" };
+      return sampled;
+    })().catch((err: unknown) => {
+      loading = null;
+      throw err;
+    }));
+  const kit = (): Instrument =>
+    kitPick.value === "sampler" && sampled ? sampled : kitPick.value === "drums" || kitPick.value === "sampler" ? { kind: "drums", values: {} } : { kind: "plugin", id: kitPick.value, name: kitPick.selectedOptions[0]?.textContent?.replace(/ \([A-Z0-9 ]+\)$/, "") ?? kitPick.value };
+  const ready = async (): Promise<Instrument | null> => {
+    if (kitPick.value !== "sampler" || sampled) return kit();
+    try {
+      return await loadKit();
+    } catch (err) {
+      setText(notice, `Could not load the kit: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    }
+  };
 
   const pattern = (): StepPattern => ({
     id: loaded || `pattern-${Date.now().toString(36)}`,
@@ -183,7 +225,7 @@ export function mountBeatMaker(host: HTMLElement, engine: Engine, player: Player
       return;
     }
     if (t === kitPick) {
-      player.useLiveInstrument(kit());
+      void ready().then((inst) => inst && player.useLiveInstrument(inst));
       return;
     }
     if (t === saved) {
@@ -213,9 +255,13 @@ export function mountBeatMaker(host: HTMLElement, engine: Engine, player: Player
       if (now > 0) cell.dataset.vel = level(now);
       else delete cell.dataset.vel;
       if (now > 0 && !timer) {
-        player.useLiveInstrument(kit());
-        void player.liveNote(pitches[r], now);
-        window.setTimeout(() => void player.liveNote(pitches[r], 0), 150);
+        const pitch = pitches[r];
+        void ready().then((inst) => {
+          if (!inst) return;
+          player.useLiveInstrument(inst);
+          void player.liveNote(pitch, now);
+          window.setTimeout(() => void player.liveNote(pitch, 0), 150);
+        });
       }
       return;
     }
@@ -239,7 +285,9 @@ export function mountBeatMaker(host: HTMLElement, engine: Engine, player: Player
     const act = t.closest<HTMLElement>("[data-beats-act]")?.dataset.beatsAct;
     if (act === "play") {
       if (timer) return stop();
-      player.useLiveInstrument(kit());
+      const inst = await ready();
+      if (!inst || timer) return;
+      player.useLiveInstrument(inst);
       at = 0;
       playButton.setAttribute("aria-pressed", "true");
       setText(playButton, "Stop");
@@ -260,6 +308,8 @@ export function mountBeatMaker(host: HTMLElement, engine: Engine, player: Player
       const bpm = doc.tempo?.bpm ?? 120;
       const notes: NoteEvent[] = patternNotes(pat.steps, pat.pitches, pat.bars, bpm, rate, pat.swing);
       if (!notes.length) return setText(notice, "Light at least one step to place the pattern");
+      const inst = await ready();
+      if (!inst) return;
       let track = beatsTrack();
       if (!track) {
         engine.dispatch({ type: "add-track", name: "Beats" });
@@ -269,7 +319,7 @@ export function mountBeatMaker(host: HTMLElement, engine: Engine, player: Player
       }
       if (!track) return;
       const trackId = track.id;
-      if (JSON.stringify(track.instrument ?? null) !== JSON.stringify(kit())) engine.dispatch({ type: "set-track-instrument", trackId, instrument: kit() });
+      if (JSON.stringify(track.instrument ?? null) !== JSON.stringify(inst)) engine.dispatch({ type: "set-track-instrument", trackId, instrument: inst });
       const bars = pat.bars;
       const seconds = (bars * (doc.tempo?.beatsPerBar ?? 4) * 60) / bpm;
       try {

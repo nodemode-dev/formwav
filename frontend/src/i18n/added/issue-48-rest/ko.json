@@ -87,5 +87,8 @@
   "Could not place the beat": "비트를 배치하지 못했습니다",
   "Added to {a}": "{a}에 추가함",
   "Instrument for {a}": "{a}의 악기",
-  "Looking for ARA plug-ins": "ARA 플러그인 찾는 중"
+  "Looking for ARA plug-ins": "ARA 플러그인 찾는 중",
+  "Sampler (built-in kit)": "샘플러(내장 키트)",
+  "Could not load the kit": "키트를 불러오지 못했습니다",
+  "{a} is missing ({0})": "{a}이(가) 없습니다({0})"
 }
