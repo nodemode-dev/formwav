@@ -1,0 +1,11 @@
+{
+  "Duplicate track": "Дублировать дорожку",
+  "Insert track above": "Вставить дорожку выше",
+  "Rename track": "Переименовать дорожку",
+  "The track's name, as the lanes, the mixer and exports show it.": "Имя дорожки, как его показывают полосы, микшер и экспорт.",
+  "Close formwav": "Закрыть formwav",
+  "Changes": "Изменения",
+  "Save them, then close": "Сохранить и закрыть",
+  "Close without saving": "Закрыть без сохранения",
+  "This session has changes that are not saved. Cancel keeps the window open.": "В этой сессии есть несохранённые изменения. «Отмена» оставляет окно открытым."
+}

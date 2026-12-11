@@ -1,0 +1,11 @@
+{
+  "Duplicate track": "複製軌道",
+  "Insert track above": "在上方插入軌道",
+  "Rename track": "重新命名軌道",
+  "The track's name, as the lanes, the mixer and exports show it.": "軌道名稱，即軌道道、混音器與匯出所顯示的名稱。",
+  "Close formwav": "關閉 formwav",
+  "Changes": "變更",
+  "Save them, then close": "儲存後關閉",
+  "Close without saving": "不儲存就關閉",
+  "This session has changes that are not saved. Cancel keeps the window open.": "此工作階段有未儲存的變更。取消會讓視窗保持開啟。"
+}

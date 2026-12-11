@@ -1,0 +1,11 @@
+{
+  "Duplicate track": "复制轨道",
+  "Insert track above": "在上方插入轨道",
+  "Rename track": "重命名轨道",
+  "The track's name, as the lanes, the mixer and exports show it.": "轨道名称，即轨道道、混音器和导出所显示的名称。",
+  "Close formwav": "关闭 formwav",
+  "Changes": "更改",
+  "Save them, then close": "保存后关闭",
+  "Close without saving": "不保存就关闭",
+  "This session has changes that are not saved. Cancel keeps the window open.": "此会话有未保存的更改。取消将保持窗口打开。"
+}
