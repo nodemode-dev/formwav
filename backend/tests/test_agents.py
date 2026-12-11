@@ -25,9 +25,9 @@ def _files(home):
     return {"codex": home / ".codex" / "config.toml", "cursor": home / ".cursor" / "mcp.json", "desktop": agents._desktop_file()}
 
 
-def test_seven_clients_are_shown_and_the_servers_command_exists(client, home):
+def test_eight_clients_are_shown_and_the_servers_command_exists(client, home):
     shown = client.get("/api/agents/connect").json()
-    assert [c["id"] for c in shown["clients"]] == ["claude-code", "codex", "cursor", "antigravity", "claude-desktop", "vscode", "any"]
+    assert [c["id"] for c in shown["clients"]] == ["claude-code", "codex", "cursor", "antigravity", "claude-desktop", "grok", "vscode", "any"]
     assert shown["ready"] is True
     assert all(c["present"] in (False, None) for c in shown["clients"])
 

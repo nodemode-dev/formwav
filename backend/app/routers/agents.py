@@ -53,7 +53,10 @@ def _desktop_file() -> Path:
     return Path.home() / ".config" / "Claude" / "claude_desktop_config.json"
 
 
-FILES = {"codex": lambda: Path.home() / ".codex" / "config.toml", "cursor": lambda: Path.home() / ".cursor" / "mcp.json", "antigravity": lambda: Path.home() / ".gemini" / "config" / "mcp_config.json", "claude-desktop": _desktop_file}
+FILES = {"codex": lambda: Path.home() / ".codex" / "config.toml", "cursor": lambda: Path.home() / ".cursor" / "mcp.json", "antigravity": lambda: Path.home() / ".gemini" / "config" / "mcp_config.json", "claude-desktop": _desktop_file, "grok": lambda: Path.home() / ".grok" / "config.toml"}
+# issue #48: Grok Build's user-level file holds its servers as Codex's does, a [mcp_servers.<name>] table with command,
+# args and env (docs.grok.com/build/features/mcp-servers), so it is merged the same way
+TOML_CLIENTS = ("codex", "grok")
 
 
 def _older_antigravity() -> Path:
@@ -82,7 +85,7 @@ def _present(client: str) -> bool | None:
     if not path.is_file():
         return False
     text = path.read_text(encoding="utf-8", errors="replace")
-    if client == "codex":
+    if client in TOML_CLIENTS:
         return f"[mcp_servers.{NAME}]" in text
     try:
         return NAME in (json.loads(text or "{}").get("mcpServers") or {})
@@ -101,6 +104,7 @@ def clients(base: str = "http://127.0.0.1:8060") -> list[dict]:
         {"id": "cursor", "name": "Cursor", "kind": "file", "file": str(FILES["cursor"]()), "text": json.dumps({"mcpServers": {NAME: _stdio()}}, indent=2), "installable": True, "present": _present("cursor")},
         {"id": "antigravity", "name": "Antigravity", "kind": "file", "file": str(FILES["antigravity"]()), "text": json.dumps({"mcpServers": {NAME: _stdio()}}, indent=2), "installable": True, "present": _present("antigravity")},
         {"id": "claude-desktop", "name": "Claude Desktop", "kind": "file", "file": str(_desktop_file()), "text": json.dumps({"mcpServers": {NAME: _stdio()}}, indent=2), "installable": True, "present": _present("claude-desktop")},
+        {"id": "grok", "name": "Grok", "kind": "file", "file": str(FILES["grok"]()), "text": _codex_block(), "installable": True, "present": _present("grok")},
         {"id": "vscode", "name": "VS Code", "kind": "file", "file": ".vscode/mcp.json (in your project)", "text": json.dumps({"servers": {NAME: {"type": "stdio", **_stdio()}}}, indent=2), "installable": False, "present": None},
         {"id": "any", "name": "Any other client", "kind": "command", "file": None, "text": _line([command, *args]), "installable": False, "present": None},
     ]
@@ -136,10 +140,10 @@ def install(request: Request, body: dict = Body(...)) -> dict:
             raise HTTPException(502, f"claude mcp add failed: {text[-400:]}")
         return {"client": client, "written": f"claude mcp add {NAME} --scope user", "present": "already exists" in text}
     if client not in FILES:
-        raise HTTPException(400, "client must be claude-code, codex, cursor, antigravity or claude-desktop")
+        raise HTTPException(400, "client must be claude-code, codex, cursor, antigravity, claude-desktop or grok")
     path = FILES[client]()
     existing = path.read_text(encoding="utf-8") if path.is_file() else ""
-    if client == "codex":
+    if client in TOML_CLIENTS:
         block = _codex_block()
         head = f"[mcp_servers.{NAME}]"
         if head in existing:
