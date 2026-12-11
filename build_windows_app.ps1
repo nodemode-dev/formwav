@@ -71,6 +71,11 @@ Run ".venv-package\Scripts\pyinstaller.exe" ($Windowed + @("--clean", "--noconfi
   "--add-data", "..\frontend\dist;frontend_dist",
   "--add-data", "..\native\formwav-nyquist\runtime;nyquist_runtime",
   "--add-data", "..\THIRD-PARTY-NOTICES.txt;.",
+  "--add-data", "app\headless.mjs;app",
+  "--add-data", "app\services\ezaudio_files.json;app\services",
+  "--add-data", "app\services\soulx_files.json;app\services",
+  "--add-data", "app\services\cmudict;app\services\cmudict",
+  "--add-data", "app\services\singers;app\services\singers",
   "desktop_entry.py"))
 $Check = Start-Process -FilePath "dist\formwav-engine.exe" -ArgumentList "--selfcheck" -Wait -PassThru -NoNewWindow -RedirectStandardOutput "dist\selfcheck.out" -RedirectStandardError "dist\selfcheck.err"
 Get-Content "dist\selfcheck.out", "dist\selfcheck.err" | Write-Host
