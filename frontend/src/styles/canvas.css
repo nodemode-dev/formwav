@@ -160,7 +160,7 @@ body:not(:has(.fw-spectral-toggle[aria-pressed="true"])) .fw-needs-spectral { di
 .fw-pane-media > .fw-pane-header { display: block; flex: none; min-block-size: 0; padding: 0; background: none; border: 0; }
 .fw-pane-media > .fw-pane-header :is(.fw-pane-meta, .fw-pane-end) { display: none; }
 .fw-pane-media .fw-pane-tabs { display: flex; gap: 2px; block-size: auto; padding: 2px; border-radius: 8px; background: var(--bg-primary); overflow: visible; }
-.fw-pane-media .fw-pane-tab { flex: 1 1 0; min-block-size: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--fs-13); font-weight: 400; }
+.fw-pane-media .fw-pane-tab { flex: 1 1 auto; min-block-size: 28px; padding: 0 4px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--fs-12); font-weight: 400; white-space: nowrap; }
 .fw-pane-media .fw-pane-tab:hover { color: var(--text-primary); background: transparent; }
 .fw-pane-media .fw-pane-tab.is-active { background: var(--bg-tertiary); color: var(--text-primary); font-weight: 600; border: 0; }
 .fw-browse-search { flex: none; display: flex; align-items: center; gap: 8px; min-block-size: 34px; padding: 0 10px; border: 1px solid var(--border-light); border-radius: 8px; background: var(--bg-primary); color: var(--text-muted); }

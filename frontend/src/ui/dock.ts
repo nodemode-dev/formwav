@@ -78,6 +78,7 @@ export function mountDock(host: HTMLElement, engine: Engine): void {
     ["mixer", "Mixer", ".fw-mixer", '.fw-tool-tray .fw-mode[title^="Show the mixer"]'],
     ["synth", "Synth", ".fw-synth", ".fw-tool-tray [data-synth]"],
     ["pads", "Pads", ".fw-pads", ".fw-tool-tray [data-pads]"],
+    ["beats", "Beats", ".fw-beats", ".fw-tool-tray [data-beats]"],
     ["spectrum", "Spectrum", ".fw-spectrum", ".fw-tool-tray .fw-mode[data-spectrum]"],
     ["transcript", "Transcript", ".fw-transcript-panel", ".fw-tool-tray [data-transcript]"],
     ["notes", "Notes", ".fw-piano", ".fw-tool-tray .fw-mode[data-piano]"],

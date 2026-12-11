@@ -305,6 +305,7 @@ export function mountToolbar(host: HTMLElement, engine: Engine): void {
     { label: "Mixer", key: "X", target: () => byLabel(view, "Mixer"), check: true },
     { label: "Synth", target: () => view?.querySelector("[data-synth]") ?? null, check: true },
     { label: "Pads", target: () => view?.querySelector("[data-pads]") ?? null, check: true },
+    { label: "Beats", target: () => view?.querySelector("[data-beats]") ?? null, check: true },
     { label: "Spectrum", target: () => view?.querySelector("[data-spectrum]") ?? null, check: true },
     { label: "Transcript", target: () => view?.querySelector("[data-transcript]") ?? null, check: true },
     { label: "Inspector", target: () => view?.querySelector("[data-inspector]") ?? null, check: true },

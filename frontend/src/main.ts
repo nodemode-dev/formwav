@@ -70,6 +70,7 @@ import { mountEditorTabs } from "./ui/editor-tabs";
 import { mountClipTab } from "./ui/clip-tab";
 import { mountBrowserEffects } from "./ui/browser-effects";
 import { mountBrowserLibrary } from "./ui/browser-library";
+import { mountBeatMaker } from "./ui/beat-maker";
 import { mountBrowser } from "./ui/browser";
 import { mountMusical } from "./ui/musical";
 import { commands, mountPalette } from "./ui/commands";
@@ -216,6 +217,7 @@ if (host) {
   mountLanguage(host);
   mountClipTab(host, engine);
   mountEditorTabs(host, engine, player);
+  mountBeatMaker(host, engine, player); // issue #48: the pattern window with its kit, a dock tab before the dock mounts
   mountBrowserEffects(host, engine);
   mountBrowserLibrary(host, engine); // issue #48: plug-in effects in Effects, and the Instruments tab
   mountBrowser(host, engine);
