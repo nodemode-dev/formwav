@@ -114,6 +114,44 @@ export function mountTransport(host: HTMLElement, engine: Engine, player: Player
     player.stop();
     player.seek(0);
   });
+  // issue #48: the playhead line can be grabbed in the lanes as on the ruler (within 6 px of it, off a clip); dragging
+  // seeks once a frame instead of drawing a selection box
+  let headRaf = 0;
+  lanes?.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (e.button !== 0 || (e.target as HTMLElement).closest(".fw-clip")) return;
+      const body = (e.target as HTMLElement).closest<HTMLElement>(".fw-lane-body");
+      if (!body) return;
+      const doc = engine.get("document");
+      const spp = samplesPerPixel(doc);
+      const left = body.getBoundingClientRect().left;
+      if (Math.abs(e.clientX - left - engine.get("transport").positionSamples / spp) > 6) return;
+      e.stopPropagation();
+      e.preventDefault();
+      lanes.setPointerCapture(e.pointerId);
+      let x = e.clientX;
+      const move = (ev: PointerEvent) => {
+        x = ev.clientX;
+        if (headRaf) return;
+        headRaf = requestAnimationFrame(() => {
+          headRaf = 0;
+          const d = engine.get("document");
+          const s = samplesPerPixel(d);
+          player.seek(snapSamples(Math.max(0, x - left) * s, d.sampleRate, d.sampleRate / s));
+        });
+      };
+      const up = () => {
+        lanes.removeEventListener("pointermove", move, true);
+        lanes.removeEventListener("pointerup", up, true);
+        lanes.removeEventListener("pointercancel", up, true);
+      };
+      lanes.addEventListener("pointermove", move, true);
+      lanes.addEventListener("pointerup", up, true);
+      lanes.addEventListener("pointercancel", up, true);
+    },
+    true,
+  );
   lanes?.addEventListener("click", (e) => {
     if ((e.target as HTMLElement).closest(".fw-clip")) return;
     const body = (e.target as HTMLElement).closest<HTMLElement>(".fw-lane-body");
@@ -140,8 +178,20 @@ export function mountTransport(host: HTMLElement, engine: Engine, player: Player
     } else if (e.key === "Home" && target?.tagName !== "INPUT") {
       e.preventDefault();
       player.seek(0);
+    } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.defaultPrevented && !owned(target)) {
+      // issue #48: the arrow keys move the playhead a beat, with Shift a bar, at the session's tempo and meter
+      e.preventDefault();
+      const doc = engine.get("document");
+      const beat = (doc.sampleRate * 60) / Math.max(1, doc.tempo?.bpm ?? 120);
+      const step = e.shiftKey ? beat * (doc.tempo?.beatsPerBar ?? 4) : beat;
+      const at = engine.get("transport").positionSamples;
+      const lines = Math.round(at / step);
+      const next = e.key === "ArrowRight" ? (Math.abs(at - lines * step) < 1 ? lines + 1 : Math.ceil(at / step)) : Math.abs(at - lines * step) < 1 ? lines - 1 : Math.floor(at / step);
+      player.seek(Math.max(0, Math.round(next * step)));
     }
   });
+  // what keeps the arrow keys for itself: a field, a slider, a list or menu, a canvas editor, a resizable divider
+  const owned = (el: HTMLElement | null) => !!el && (el.tagName === "INPUT" || el.tagName === "CANVAS" || !!el.closest('[role="slider"], [role="menu"], [role="menubar"], [role="listbox"], [role="tablist"], [role="separator"], [role="grid"], [role="tree"], .fw-piano, .fw-dock, .fw-step-grid'));
 
   engine.subscribe("document", renderDocument);
   engine.subscribe("transport", renderTransport);

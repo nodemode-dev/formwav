@@ -877,6 +877,40 @@ export function mountLanes(host: HTMLElement, engine: Engine): void {
   };
   stage?.addEventListener("scroll", repaintWaves, { passive: true });
   if (stage) new ResizeObserver(repaintWaves).observe(stage);
+  // issue #48: Ctrl or Cmd and the wheel zoom time about the pointer, Shift and the wheel scroll time, Alt and the
+  // wheel make every lane taller or shorter (one undo step a notch); the plain wheel scrolls the tracks as before
+  const HEIGHTS = ["small", "medium", "large", "jumbo"] as const;
+  let altWheel = 0;
+  stage?.addEventListener(
+    "wheel",
+    (e) => {
+      if (!(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) || (e.target as HTMLElement).closest(".fw-lane-head, .fw-piano, input, select, textarea")) return;
+      const delta = e.deltaY || e.deltaX;
+      if (!delta) return;
+      e.preventDefault();
+      const doc = engine.get("document");
+      const head = stage.querySelector<HTMLElement>(".fw-ruler-corner")?.offsetWidth ?? 0;
+      if (e.ctrlKey || e.metaKey) {
+        const px = Math.max(0, e.clientX - stage.getBoundingClientRect().left - head);
+        const at = (stage.scrollLeft + px) * samplesPerPixel(doc);
+        setZoom(zoom * Math.exp(-Math.max(-100, Math.min(100, delta)) * 0.0025));
+        stage.scrollLeft = Math.max(0, at / samplesPerPixel(doc) - px);
+      } else if (e.shiftKey) {
+        stage.scrollLeft = Math.max(0, stage.scrollLeft + delta);
+      } else {
+        altWheel += delta;
+        if (Math.abs(altWheel) < 60) return;
+        const dir = altWheel < 0 ? 1 : -1;
+        altWheel = 0;
+        const commands = doc.tracks
+          .map((t) => ({ t, i: Math.max(0, Math.min(HEIGHTS.length - 1, HEIGHTS.indexOf(t.height ?? "medium") + dir)) }))
+          .filter(({ t, i }) => HEIGHTS[i] !== (t.height ?? "medium"))
+          .map(({ t, i }) => ({ type: "set-track-height" as const, trackId: t.id, height: HEIGHTS[i] }));
+        if (commands.length) engine.dispatch({ type: "batch", commands });
+      }
+    },
+    { passive: false },
+  );
   // a page turn while playing (the transport's Follow) repaints the waves in view before that frame is drawn: the
   // scroll event and its frame came a frame late, the waves showing for one frame where the page had been
   stage?.addEventListener("fw-scrolled", () => {
@@ -1719,7 +1753,8 @@ export function mountLanes(host: HTMLElement, engine: Engine): void {
       case "trim-left":
         return [-Math.min(clip.start, clip.sourceIn) / spp, (clip.length - 1) / spp];
       case "trim-right":
-        return [-(clip.length - 1) / spp, after / spp];
+        // issue #48: a note clip runs on past its rendering (the reducer marks it stale and it renders again)
+        return [-(clip.length - 1) / spp, clip.notes !== undefined && !clip.takes ? Infinity : after / spp];
       case "fade-in":
         return [-fadeIn / spp, (clip.length - fadeOut - fadeIn) / spp];
       case "fade-out":
