@@ -90,7 +90,7 @@ export function chordAbove(pitch: number, kind: string, scale: { root: number; s
 const TOOLS_HEAD =
   `<span class="fw-piano-toolset" role="group" aria-label="Note tool">${TOOLS.map(([id, label, path]) => `<button type="button" class="fw-ibtn fw-piano-tool" data-piano-tool="${id}" aria-pressed="${id === "select"}" aria-label="${label}" title="${TOOL_TITLE[id]}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">${path}</svg></button>`).join("")}</span>` +
   `<button type="button" class="fw-ibtn" data-fold aria-pressed="false" title="Fold: only the rows that hold notes, each named">Fold</button>` +
-  `<button type="button" class="fw-ibtn" data-ghosts aria-pressed="false" title="Ghosts: the track's other note clips, outlined where they sit, for reference">Ghosts</button>` +
+  `<button type="button" class="fw-ibtn" data-ghosts aria-pressed="false" title="Ghosts: the other note clips, outlined where they sit, for reference. Click for this track's, again for every track's (in each track's colour), again for none">Ghosts<span class="fw-ghost-scope" data-ghost-scope hidden> · All</span></button>` +
   `<button type="button" class="fw-ibtn" data-note-names aria-pressed="false" title="Note names: every key named, sharps included, and each note's name written on it">Note names</button>` +
   `<select data-transform aria-label="Change the notes" title="Change the selected notes (every note when none is selected); Fit to scale uses the scale chosen here"><option value="">Change notes…</option>${TRANSFORMS.map(([id, label]) => `<option value="${id}">${label}</option>`).join("")}</select>`;
 
@@ -222,14 +222,16 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine, player?: Playe
   let tool: PianoTool = "select";
   let fold = false;
   let ghosts = false;
+  let ghostsAll = false;
   let names = false;
   let hoverPitch = -1;
   let foldRows: number[] | null = null;
   try {
-    const saved = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "null") as { tool?: unknown; fold?: unknown; ghosts?: unknown; names?: unknown } | null;
+    const saved = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "null") as { tool?: unknown; fold?: unknown; ghosts?: unknown; ghostsAll?: unknown; names?: unknown } | null;
     if (TOOLS.some(([id]) => id === saved?.tool)) tool = saved?.tool as PianoTool;
     fold = saved?.fold === true;
     ghosts = saved?.ghosts === true;
+    ghostsAll = ghosts && saved?.ghostsAll === true;
     names = saved?.names === true;
   } catch {
     // nothing kept: Select, unfolded, no ghosts
@@ -245,10 +247,12 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine, player?: Playe
     for (const b of toolButtons) press(b, b.dataset.pianoTool === tool);
     press(foldButton, fold);
     press(ghostButton, ghosts);
+    const scope = ghostButton?.querySelector<HTMLElement>("[data-ghost-scope]");
+    if (scope && scope.hidden !== !ghostsAll) scope.hidden = !ghostsAll;
     press(namesButton, names);
     canvas.dataset.tool = tool;
     try {
-      localStorage.setItem(VIEW_KEY, JSON.stringify({ tool, fold, ghosts, names }));
+      localStorage.setItem(VIEW_KEY, JSON.stringify({ tool, fold, ghosts, ghostsAll, names }));
     } catch {
       // storage refused: the choice lasts until the page reloads
     }
@@ -264,7 +268,10 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine, player?: Playe
     draw();
   });
   ghostButton?.addEventListener("click", () => {
-    ghosts = !ghosts;
+    // issue #48: off, this track's other clips, every track's note clips, off again
+    if (!ghosts) ghosts = true;
+    else if (!ghostsAll) ghostsAll = true;
+    else ghosts = ghostsAll = false;
     syncTools();
     draw();
   });
@@ -657,7 +664,10 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine, player?: Playe
       ctx.strokeStyle = v("--text-muted");
       ctx.lineWidth = 1;
       for (const track of doc.tracks) {
-        if (!targets.some((t) => t.trackId === track.id)) continue;
+        const own = targets.some((t) => t.trackId === track.id);
+        if (!own && !ghostsAll) continue;
+        // issue #48: another track's clips in that track's colour (the muted text colour when it has none)
+        ctx.strokeStyle = !own && track.color ? v(`--fw-color-${track.color}`) : v("--text-muted");
         for (const c of track.clips) {
           if (editingIds.has(c.id) || !c.notes?.length) continue;
           const ratio = doc.sampleRate / (doc.media[c.mediaId]?.sampleRate ?? doc.sampleRate);
