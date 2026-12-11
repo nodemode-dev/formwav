@@ -85,6 +85,10 @@ impl Class for EditorFrame {
 impl vst3::Steinberg::IPlugFrameTrait for EditorFrame {
     unsafe fn resizeView(&self, view: *mut vst3::Steinberg::IPlugView, new_size: *mut vst3::Steinberg::ViewRect) -> tresult {
         use vst3::Steinberg::IPlugViewTrait;
+        if let Some(rect) = new_size.as_ref() {
+            let (w, h) = ((rect.right - rect.left).max(1) as u32, (rect.bottom - rect.top).max(1) as u32);
+            *GUI_RESIZE.lock().unwrap() = Some((w, h));
+        }
         if let Some(view) = vst3::ComRef::from_raw(view) {
             view.onSize(new_size);
         }
@@ -186,8 +190,31 @@ unsafe extern "C" fn gui_yes(_host: *const clap_host) -> bool {
     true
 }
 
-unsafe extern "C" fn gui_resize(_host: *const clap_host, _width: u32, _height: u32) -> bool {
+unsafe extern "C" fn gui_resize(_host: *const clap_host, width: u32, height: u32) -> bool {
+    if width == 0 || height == 0 {
+        return false;
+    }
+    *GUI_RESIZE.lock().unwrap() = Some((width, height));
     true
+}
+
+/// The size an editor asked its window to take (CLAP request_resize, VST3 resizeView), applied by the editor's loop.
+static GUI_RESIZE: std::sync::Mutex<Option<(u32, u32)>> = std::sync::Mutex::new(None);
+/// A plug-in asked for on_main_thread (CLAP request_callback); the editor's loop calls it on its next turn.
+static MAIN_CALLBACK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+unsafe extern "C" fn host_callback(_host: *const clap_host) {
+    MAIN_CALLBACK.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// The size an editor asked for since the last call, if any.
+fn take_gui_resize() -> Option<(u32, u32)> {
+    GUI_RESIZE.lock().unwrap().take()
+}
+
+/// Whether a plug-in asked for on_main_thread since the last call.
+fn take_main_callback() -> bool {
+    MAIN_CALLBACK.swap(false, std::sync::atomic::Ordering::SeqCst)
 }
 
 unsafe extern "C" fn gui_closed(_host: *const clap_host, _was_destroyed: bool) {}
@@ -202,6 +229,23 @@ static HOST_GUI: clap_host_gui = clap_host_gui {
     closed: Some(gui_closed),
 };
 
+unsafe extern "C" fn host_log(_host: *const clap_host, _severity: clap_sys::ext::log::clap_log_severity, msg: *const c_char) {
+    if !msg.is_null() {
+        eprintln!("plugin: {}", CStr::from_ptr(msg).to_string_lossy());
+    }
+}
+
+unsafe extern "C" fn params_rescan(_host: *const clap_host, _flags: clap_sys::ext::params::clap_param_rescan_flags) {}
+
+unsafe extern "C" fn params_clear(_host: *const clap_host, _id: clap_sys::id::clap_id, _flags: clap_sys::ext::params::clap_param_clear_flags) {}
+
+// Notifications a plug-in may send while its editor is open; the state is read when the editor closes, so they ask
+// nothing more of the host. Plug-ins that take these extensions without checking for null find them here.
+static HOST_LOG: clap_sys::ext::log::clap_host_log = clap_sys::ext::log::clap_host_log { log: Some(host_log) };
+static HOST_PARAMS: clap_sys::ext::params::clap_host_params = clap_sys::ext::params::clap_host_params { rescan: Some(params_rescan), clear: Some(params_clear), request_flush: Some(host_request) };
+static HOST_STATE: clap_sys::ext::state::clap_host_state = clap_sys::ext::state::clap_host_state { mark_dirty: Some(host_request) };
+static HOST_LATENCY: clap_sys::ext::latency::clap_host_latency = clap_sys::ext::latency::clap_host_latency { changed: Some(host_request) };
+
 unsafe extern "C" fn host_get_extension(_host: *const clap_host, id: *const c_char) -> *const c_void {
     let id = CStr::from_ptr(id);
     if id == CLAP_EXT_TIMER_SUPPORT {
@@ -210,6 +254,14 @@ unsafe extern "C" fn host_get_extension(_host: *const clap_host, id: *const c_ch
         &HOST_FDS as *const clap_host_posix_fd_support as *const c_void
     } else if id == CLAP_EXT_GUI {
         &HOST_GUI as *const clap_host_gui as *const c_void
+    } else if id == clap_sys::ext::log::CLAP_EXT_LOG {
+        &HOST_LOG as *const clap_sys::ext::log::clap_host_log as *const c_void
+    } else if id == clap_sys::ext::params::CLAP_EXT_PARAMS {
+        &HOST_PARAMS as *const clap_sys::ext::params::clap_host_params as *const c_void
+    } else if id == clap_sys::ext::state::CLAP_EXT_STATE {
+        &HOST_STATE as *const clap_sys::ext::state::clap_host_state as *const c_void
+    } else if id == clap_sys::ext::latency::CLAP_EXT_LATENCY {
+        &HOST_LATENCY as *const clap_sys::ext::latency::clap_host_latency as *const c_void
     } else {
         ptr::null()
     }
@@ -728,6 +780,10 @@ fn main() {
             println!("{{\"frames\": {}, \"rate\": {}, \"channels\": {}}}", output.channels.first().map_or(0, |c| c.len()), output.rate, output.channels.len());
             Ok(())
         }),
+        (Some("scan-one"), Some(format)) if args.len() >= 4 => {
+            println!("[{}]", offline::scan_one(format, std::path::Path::new(&args[3])).join(",\n "));
+            Ok(())
+        }
         (Some("scan"), _) => {
             let dirs: Vec<std::path::PathBuf> = if args.len() > 2 { args[2..].iter().map(std::path::PathBuf::from).collect() } else { offline::default_dirs() };
             println!("[{}]", offline::scan(&dirs).join(",\n "));

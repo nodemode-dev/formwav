@@ -224,13 +224,68 @@ pub(crate) unsafe fn vst3_instruments(factory: &ComPtr<IPluginFactory>) -> Vec<T
 }
 
 /// Every plugin found under `dirs`, one JSON object each: format, path, id and name, or the reason it could not be read.
+/// Each file is read by a process of its own (`fwhost scan-one`), so one plug-in that crashes or hangs while it is
+/// read is listed with that reason and every other plug-in is still found; the same file reached twice is read once.
 pub fn scan(dirs: &[PathBuf]) -> Vec<String> {
     let mut found = Vec::new();
     for dir in dirs {
         find(dir, &mut found, 0);
     }
+    let mut seen = std::collections::HashSet::new();
+    found.retain(|(_, path)| seen.insert(std::fs::canonicalize(path).unwrap_or_else(|_| path.clone())));
+    let me = std::env::current_exe().ok();
     let mut out = Vec::new();
     for (format, path) in found {
+        match &me {
+            Some(exe) if std::env::var_os("FWHOST_SCAN_INLINE").is_none() => out.extend(scan_isolated(exe, format, &path)),
+            _ => out.extend(scan_one(format, &path)),
+        }
+    }
+    out.extend(crate::au::list().into_iter().map(|(id, name)| format!("{{\"format\": \"au\", \"path\": \"{}\", \"id\": \"{}\", \"name\": \"{}\"}}", json(&id), json(&id), json(&name))));
+    out
+}
+
+/// One file read by a child `fwhost scan-one`, at most SCAN_ONE_SECONDS; a crash or a hang becomes the file's reason.
+fn scan_isolated(exe: &Path, format: &str, path: &Path) -> Vec<String> {
+    const SCAN_ONE_SECONDS: u64 = 30;
+    let p = json(&path.to_string_lossy());
+    let failed = |why: &str| vec![format!("{{\"format\": \"{format}\", \"path\": \"{p}\", \"error\": \"{}\"}}", json(why))];
+    let child = std::process::Command::new(exe).args(["scan-one", format]).arg(path).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn();
+    let Ok(mut child) = child else { return failed("the plugin host could not start a reader") };
+    let mut stdout = child.stdout.take();
+    let reader = std::thread::spawn(move || {
+        let mut text = String::new();
+        if let Some(out) = stdout.as_mut() {
+            use std::io::Read;
+            let _ = out.read_to_string(&mut text);
+        }
+        text
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(SCAN_ONE_SECONDS);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) if std::time::Instant::now() < deadline => std::thread::sleep(std::time::Duration::from_millis(20)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+        }
+    };
+    let text = reader.join().unwrap_or_default();
+    match status {
+        None => failed("the plugin did not answer within 30 seconds while it was read"),
+        Some(s) if !s.success() && text.trim().is_empty() => failed("the plugin crashed while it was read; formwav is unaffected"),
+        _ => text.lines().map(|l| l.trim().trim_start_matches('[').trim_end_matches(']').trim_end_matches(',')).filter(|l| l.starts_with('{')).map(str::to_string).collect(),
+    }
+}
+
+/// One plugin file's entries (a CLAP bundle's plug-ins each, a VST3 module's classes, a LADSPA library's plug-ins).
+pub fn scan_one(format: &str, path: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    {
+        let path = path.to_path_buf();
         let p = json(&path.to_string_lossy());
         if format == "ladspa" {
             // AU-41: a library holds many plugins, each listed and addressed as <library>#<index>
@@ -238,7 +293,7 @@ pub fn scan(dirs: &[PathBuf]) -> Vec<String> {
                 Ok(list) => out.extend(list.into_iter().map(|(i, label, name)| format!("{{\"format\": \"ladspa\", \"path\": \"{p}#{i}\", \"id\": \"{}\", \"name\": \"{}\"}}", json(&label), json(&name)))),
                 Err(e) => out.push(format!("{{\"format\": \"ladspa\", \"path\": \"{p}\", \"error\": \"{}\"}}", json(&e))),
             }
-            continue;
+            return out;
         }
         let described: Result<Vec<(String, String, bool, u32)>, String> = unsafe {
             match format {
@@ -278,7 +333,6 @@ pub fn scan(dirs: &[PathBuf]) -> Vec<String> {
             Err(e) => out.push(format!("{{\"format\": \"{format}\", \"path\": \"{p}\", \"error\": \"{}\"}}", json(&e))),
         }
     }
-    out.extend(crate::au::list().into_iter().map(|(id, name)| format!("{{\"format\": \"au\", \"path\": \"{}\", \"id\": \"{}\", \"name\": \"{}\"}}", json(&id), json(&id), json(&name))));
     out
 }
 
