@@ -4,8 +4,14 @@ import { register } from "../registry";
 register({
   id: "engine-link",
   setup(engine) {
-    fetchHealth()
-      .then((reply) => engine.setLink({ status: "ready", engineVersion: reply.version, coreVersion: reply.core ?? null }))
-      .catch(() => engine.setLink({ status: "offline", engineVersion: null }));
+    const attempt = (left: number): void => {
+      fetchHealth()
+        .then((reply) => engine.setLink({ status: "ready", engineVersion: reply.version, coreVersion: reply.core ?? null }))
+        .catch(() => {
+          if (left > 0) window.setTimeout(() => attempt(left - 1), 1000);
+          else engine.setLink({ status: "offline", engineVersion: null });
+        });
+    };
+    attempt(5);
   },
 });

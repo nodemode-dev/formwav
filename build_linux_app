@@ -64,6 +64,11 @@ pyinstaller --clean --noconfirm --onefile --name formwav-engine \
   --add-data "../frontend/dist:frontend_dist" \
   --add-data "../native/formwav-nyquist/runtime:nyquist_runtime" \
   --add-data "../THIRD-PARTY-NOTICES.txt:." \
+  --add-data "app/headless.mjs:app" \
+  --add-data "app/services/ezaudio_files.json:app/services" \
+  --add-data "app/services/soulx_files.json:app/services" \
+  --add-data "app/services/cmudict:app/services/cmudict" \
+  --add-data "app/services/singers:app/services/singers" \
   desktop_entry.py
 ./dist/formwav-engine --selfcheck
 deactivate

@@ -4,7 +4,7 @@ import { renderNotes } from "../audio/notes";
 import { importFile } from "../io/media-client";
 import { formatClock, parseTimecodeSeconds, timecodeRate } from "./shell";
 import { EDITABLE_PLUGIN, LIVE_PLUGIN, PALETTE, SPATIAL_FORMATS, type SpatialFormat } from "../engine/document";
-import { ARP_MODE_NAMES, ARP_MODES } from "../engine/midi";
+import { ARP_MODE_NAMES, ARP_MODES, ARP_TIMING_NAMES, ARP_TIMINGS, CHORD_IDS, CHORD_SHAPES } from "../engine/midi";
 import { midiOutputs } from "./midi-ports";
 import { LAYOUT_IDS, layoutTable, type LayoutRow } from "../audio/surround";
 import { fitToRange } from "../engine/editing";
@@ -140,7 +140,7 @@ const BODY = `
   <div class="fw-analyze-buttons"><button type="button" class="fw-ibtn" data-duck="go" title="Lower this track while the chosen track is active, as volume automation you can edit">Duck this track</button></div>
   <div class="fw-insp-head fw-rtfx-head">Realtime effects</div>
   <div class="fw-rtfx-list" data-scope="track" data-empty="No realtime effects yet"></div>
-  <div class="fw-analyze-buttons" data-midifx-row title="MIDI effects on this note track, before the instrument: its clips keep the notes as played and sound them after these, and live MIDI passes through them"><select data-midifx="kind" aria-label="MIDI effect to add"><option value="transpose">Transpose</option><option value="velocity">Velocity</option><option value="quantize">Quantize</option><option value="duration">Duration</option><option value="delay">Delay</option><option value="arpeggio">Arpeggio</option></select><button type="button" class="fw-ibtn" data-midifx="add">Add MIDI effect</button></div>
+  <div class="fw-analyze-buttons" data-midifx-row title="MIDI effects on this note track, before the instrument: its clips keep the notes as played and sound them after these, and live MIDI passes through them"><select data-midifx="kind" aria-label="MIDI effect to add"><option value="transpose">Transpose</option><option value="velocity">Velocity</option><option value="quantize">Quantize</option><option value="duration">Duration</option><option value="delay">Delay</option><option value="arpeggio">Arpeggio</option><option value="chord">Chord</option></select><button type="button" class="fw-ibtn" data-midifx="add">Add MIDI effect</button></div>
   <div data-midifx-list></div>
   <div class="fw-analyze-buttons" title="What plays this note track's clips: the built-in synth, a sampler re-pitching a session clip from its root note, or a CLAP or VST3 instrument from the plugin folder"><label class="fw-q-field">Instrument <select data-instrument aria-label="Instrument"><option value="synth">Synth</option><option value="subtractive">Subtractive synth</option><option value="drums">Drum synth</option><option value="fm">FM synth</option><option value="wavetable">Wavetable synth</option><option value="sampler">Sampler</option><option value="external">External MIDI</option></select></label><button type="button" class="fw-ibtn" data-instrument-edit hidden title="Open the instrument's own window: the sound set there is kept with the track, and its note clips play again with it when you close the window or press Done">Edit</button><label class="fw-q-field" data-sampler-only data-single-only hidden>Sample <select data-sampler-media aria-label="Sample"></select></label><label class="fw-q-field" data-sampler-only data-single-only hidden>Root <input type="number" min="0" max="127" step="1" value="60" data-sampler-root aria-label="Root note"></label><span class="fw-sampler-zones-note" data-sampler-only data-zones-only hidden><span data-zones-count></span><span data-zones-name translate="no"></span></span><label class="fw-q-field" data-sampler-only data-preset-only hidden>Preset <select data-sampler-preset aria-label="SoundFont preset" translate="no"></select></label><button type="button" class="fw-ibtn" data-sampler-only data-sampler-load hidden title="Play a SoundFont (.sf2), or an SFZ with its sample files chosen with it, over key zones and velocity layers">Load SF2 or SFZ…</button><button type="button" class="fw-ibtn" data-sampler-only data-sampler-zones hidden title="The sampler's zones: which sample plays for which keys and velocities, from what root, and its loop">Zones…</button><input type="file" data-sampler-file multiple hidden accept=".sf2,.sfz,.wav,.flac,.aif,.aiff,.ogg,.mp3"><label class="fw-q-field" data-external-only hidden title="The MIDI output this track's notes are sent to while the session plays, and what is played on it while it is armed">Device <select data-external-device aria-label="MIDI output" translate="no"></select></label><label class="fw-q-field" data-external-only hidden>Channel <input type="number" min="1" max="16" step="1" value="1" data-external-channel aria-label="MIDI channel"></label></div>
   ${INSTRUMENT_FIELDS}
@@ -1573,12 +1573,16 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
                 : f.kind === "delay"
                   ? n(i, "ms", "Milliseconds", f.ms, -1000, 1000, 1)
                   : f.kind === "arpeggio"
-                    ? `<label class="fw-sam-opt"><span>Mode</span><select data-mfx-i="${i}" data-mfx-p="mode">${ARP_MODES.map((m) => `<option value="${m}"${m === f.mode ? " selected" : ""}>${ARP_MODE_NAMES[m]}</option>`).join("")}</select></label>` +
+                    ? `<label class="fw-sam-opt"><span>Direction</span><select data-mfx-i="${i}" data-mfx-p="mode">${ARP_MODES.map((m) => `<option value="${m}"${m === f.mode ? " selected" : ""}>${ARP_MODE_NAMES[m]}</option>`).join("")}</select></label>` +
+                      `<label class="fw-sam-opt"><span>Chord</span><select data-mfx-i="${i}" data-mfx-p="chord">${CHORD_IDS.map((c) => `<option value="${c}"${c === (f.chord ?? "none") ? " selected" : ""}>${CHORD_SHAPES[c].name}</option>`).join("")}</select></label>` +
+                      `<label class="fw-sam-opt"><span>Mode</span><select data-mfx-i="${i}" data-mfx-p="timing">${ARP_TIMINGS.map((m) => `<option value="${m}"${m === (f.timing ?? "sync") ? " selected" : ""}>${ARP_TIMING_NAMES[m]}</option>`).join("")}</select></label>` +
                       n(i, "beats", "Step beats", f.beats, 0.015625, 4, 0.0625) +
                       n(i, "octaves", "Octaves", f.octaves, 1, 4, 1) +
                       n(i, "gate", "Gate percent", f.gate, 10, 100, 5)
-                    : n(i, "beats", "Grid beats", f.beats, 0.0625, 4, 0.0625) + n(i, "strength", "Strength", f.strength, 0, 1, 0.05);
-        const name = { transpose: "Transpose", velocity: "Velocity", quantize: "Quantize", duration: "Duration", delay: "Delay", arpeggio: "Arpeggio" }[f.kind];
+                    : f.kind === "chord"
+                      ? `<label class="fw-sam-opt"><span>Chord</span><select data-mfx-i="${i}" data-mfx-p="chord">${CHORD_IDS.map((c) => `<option value="${c}"${c === f.chord ? " selected" : ""}>${CHORD_SHAPES[c].name}</option>`).join("")}</select></label>` + n(i, "inversion", "Inversion", f.inversion, 0, 3, 1)
+                      : n(i, "beats", "Grid beats", f.beats, 0.0625, 4, 0.0625) + n(i, "strength", "Strength", f.strength, 0, 1, 0.05);
+        const name = { transpose: "Transpose", velocity: "Velocity", quantize: "Quantize", duration: "Duration", delay: "Delay", arpeggio: "Arpeggio", chord: "Chord" }[f.kind];
         return `<div class="fw-analyze-buttons"><span>${name}</span>${fields}<button type="button" class="fw-ibtn" data-mfx-remove="${i}">Remove</button></div>`;
       })
       .join("");
@@ -1609,7 +1613,9 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
               ? { kind: "delay", ms: 0 }
               : kind === "arpeggio"
                 ? { kind: "arpeggio", mode: "up", beats: 0.25, octaves: 1, gate: 80 }
-                : { kind: "transpose", semitones: 0 };
+                : kind === "chord"
+                  ? { kind: "chord", chord: "major", inversion: 0 }
+                  : { kind: "transpose", semitones: 0 };
     setMidiFx([...(hit.track.midiFx ?? []), fresh]);
   });
   midiList?.addEventListener("change", (e) => {
@@ -1618,7 +1624,7 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
     if (!input || !hit) return;
     const i = Number(input.dataset.mfxI);
     const key = input.dataset.mfxP ?? "";
-    const next = (hit.track.midiFx ?? []).map((f, j) => (j === i ? ({ ...f, [key]: key === "mode" ? input.value : Number(input.value) } as MidiFx) : f));
+    const next = (hit.track.midiFx ?? []).map((f, j) => (j === i ? ({ ...f, [key]: key === "mode" || key === "chord" || key === "timing" ? input.value : Number(input.value) } as MidiFx) : f));
     midiSig = "";
     setMidiFx(next);
   });

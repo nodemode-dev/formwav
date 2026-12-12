@@ -350,6 +350,17 @@ export function mountNoteEvents(host: HTMLElement, engine: Engine, editor: NoteE
     }
   };
 
+  // issue #48: the arrangement's Note clip tool draws one: over the beats it crossed, on that track
+  host.addEventListener("fw-new-note-clip", (e) => {
+    const d = (e as CustomEvent<{ trackId: string; start: number; end: number }>).detail;
+    if (!d || !(d.end > d.start)) return;
+    const kept = range;
+    range = d;
+    void newClip().finally(() => {
+      range = kept;
+    });
+  });
+
   pop.addEventListener("click", (e) => {
     const id = (e.target as HTMLElement).closest<HTMLElement>("[data-ev]")?.dataset.ev;
     if (id === "new") void newClip();

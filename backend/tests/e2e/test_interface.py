@@ -605,13 +605,13 @@ def test_consolidate_commit_and_make_inactive_each_in_one_step(page, app_url):
     assert _clean(page)["errors"] == []
 
 
-def test_settings_agents_lists_seven_clients_and_does_not_move_as_they_load(page, app_url):
+def test_settings_agents_lists_eight_clients_and_does_not_move_as_they_load(page, app_url):
     _open(page, app_url)
     page.locator(".fw-settings-menu .fw-menu-btn").click()
     page.locator('.fw-settings-pop [data-action="agents"]').click()
     dialog = page.locator(".fw-agents-dialog")
     before = dialog.bounding_box()
-    page.wait_for_function("document.querySelectorAll('.fw-agents-dialog [data-client]').length === 7")
+    page.wait_for_function("document.querySelectorAll('.fw-agents-dialog [data-client]').length === 8")
     assert dialog.bounding_box() == before
     assert _clean(page)["errors"] == []
 

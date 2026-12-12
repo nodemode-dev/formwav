@@ -156,7 +156,7 @@ pub(crate) type Vst3Module = crate::mac::Bundle;
 /// macOS: the module is a bundle; `bundleEntry` gets the bundle before the factory is taken (the VST3 SDK's way).
 #[cfg(target_os = "macos")]
 pub(crate) unsafe fn vst3_open(path: &Path) -> Result<(Vst3Module, ComPtr<IPluginFactory>), String> {
-    let bundle = crate::mac::Bundle::open(path)?;
+    let bundle = crate::mac::Bundle::open(&vst3_target(path).0)?;
     let entry = bundle.symbol("bundleEntry");
     if !entry.is_null() {
         let entry: unsafe extern "C" fn(*mut c_void) -> bool = std::mem::transmute(entry);
@@ -185,7 +185,7 @@ pub(crate) unsafe fn vst3_close(bundle: Vst3Module) {
 
 #[cfg(not(target_os = "macos"))]
 pub(crate) unsafe fn vst3_open(path: &Path) -> Result<(Vst3Module, ComPtr<IPluginFactory>), String> {
-    let binary = crate::vst3_binary(&path.to_string_lossy())?;
+    let binary = crate::vst3_binary(&vst3_target(path).0.to_string_lossy())?;
     let lib = vst3_enter(&binary)?;
     let get_factory = lib.get::<unsafe extern "C" fn() -> *mut IPluginFactory>(b"GetPluginFactory\0").map_err(|e| format!("no GetPluginFactory: {e}"))?;
     let factory = ComPtr::from_raw(get_factory()).ok_or("GetPluginFactory returned nothing")?;
@@ -221,6 +221,29 @@ pub(crate) unsafe fn vst3_instruments(factory: &ComPtr<IPluginFactory>) -> Vec<T
         }
     }
     found
+}
+
+/// Issue #48: a VST3 target as the scan lists it: the module, and `#<n>` for the n-th of its audio classes when the
+/// module holds several (one module can be a whole suite); a bare path is the module's first.
+pub(crate) fn vst3_target(path: &Path) -> (PathBuf, Option<usize>) {
+    let text = path.to_string_lossy();
+    if let Some((module, n)) = text.rsplit_once('#') {
+        if let Ok(n) = n.parse::<usize>() {
+            return (PathBuf::from(module), Some(n));
+        }
+    }
+    (path.to_path_buf(), None)
+}
+
+/// The class a target names: its `#<n>`; without one, the first instrument class for an instrument, else the first
+/// audio class (what every bare path meant before, so saved sessions keep their plug-in).
+pub(crate) unsafe fn vst3_class(factory: &ComPtr<IPluginFactory>, path: &Path, instrument: bool) -> Option<TUID> {
+    let effects = vst3_effects(factory);
+    match vst3_target(path).1 {
+        Some(n) => effects.get(n).map(|e| e.0),
+        None if instrument => vst3_instruments(factory).first().copied().or_else(|| effects.first().map(|e| e.0)),
+        None => effects.first().map(|e| e.0),
+    }
 }
 
 /// Every plugin found under `dirs`, one JSON object each: format, path, id and name, or the reason it could not be read.
@@ -321,7 +344,7 @@ pub fn scan_one(format: &str, path: &Path) -> Vec<String> {
                 }),
                 _ => vst3_open(&path).map(|(lib, factory)| {
                     let instruments = vst3_instruments(&factory);
-                    let list = vst3_effects(&factory).into_iter().map(|(cid, name)| (cid.iter().map(|b| format!("{:02X}", *b as u8)).collect(), name, instruments.contains(&cid), 0)).collect();
+                    let list = vst3_effects(&factory).into_iter().enumerate().map(|(i, (cid, name))| (cid.iter().map(|b| format!("{:02X}", *b as u8)).collect(), name, instruments.contains(&cid), i as u32)).collect();
                     drop(factory);
                     vst3_close(lib);
                     list
@@ -479,7 +502,7 @@ unsafe fn vst3_process(path: &Path, rate: u32, left: &[f32], right: &[f32], out:
     let changes = ComWrapper::new(crate::params::Vst3Changes::new(values).with_automation(automation));
     let changes_ptr = changes.to_com_ptr::<vst3::Steinberg::Vst::IParameterChanges>().ok_or("parameter changes")?;
     let (lib, factory) = vst3_open(path)?;
-    let (cid, _) = vst3_effects(&factory).into_iter().next().ok_or("the module holds no audio effect")?;
+    let cid = vst3_class(&factory, path, false).ok_or("the module holds no audio effect")?;
     let mut obj: *mut c_void = ptr::null_mut();
     if factory.createInstance(cid.as_ptr(), IComponent::IID.as_ptr() as *const std::ffi::c_char, &mut obj) != kResultOk {
         return Err("the factory would not create the component".into());

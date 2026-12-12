@@ -8,6 +8,7 @@ import type { Engine } from "../engine";
 import { editSpan, identifyBeat, type EditRange } from "../engine/editing";
 import { GRID_CHOICES, gridShort, NUDGE_DEFAULT } from "../engine/grid";
 import { setText } from "../vendor/nodemode/dom-stable";
+import { CLOCK_MODES, clockMode, setClockMode } from "./shell";
 
 /** S5: the grid and nudge values as a select's option groups. */
 const choices = (first: string) => {
@@ -26,10 +27,11 @@ export function mountMusical(host: HTMLElement, engine: Engine): void {
   pop.className = "fw-norm fw-mus-pop";
   pop.hidden = true;
   pop.setAttribute("role", "dialog");
-  pop.innerHTML = `<label class="fw-spot-label" data-for="tempo">Tempo<input type="number" class="fw-spot-input" data-m="bpm" min="20" max="300" step="0.1" aria-label="Tempo in beats a minute"> BPM</label><button type="button" class="fw-mode" data-for="tempo" data-m="tap" title="Tap four times or more in time">Tap</button><label class="fw-spot-label" data-for="tempo" title="Identify Beat: how many bars the selection lasts">Selection<input type="number" class="fw-spot-input" data-m="bars" min="0.25" max="64" step="0.25" value="1" aria-label="Bars the selection lasts"> bars</label><button type="button" class="fw-mode" data-for="tempo" data-m="identify" title="Set the tempo so the selected range, the selected clips or the loop lasts that many bars">Identify</button><label class="fw-spot-label" data-for="meter">Beats in a bar<input type="number" class="fw-spot-input" data-m="beats" min="1" max="16" step="1" aria-label="Beats in a bar"> / 4</label><label class="fw-spot-label" data-for="snap">Snap<select class="fw-spot-input" data-m="snap" aria-label="What moves and trims snap to"><option value="off">Off</option><option value="grid">Grid</option><option value="beats">Beats</option></select></label><label class="fw-spot-label" data-for="snap" title="The grid moves and trims snap to, and Separate on the grid cuts on">Grid<select class="fw-spot-input" data-m="grid" aria-label="Grid value">${choices('<option value="">Follows the zoom</option>')}</select></label><label class="fw-spot-label" data-for="snap" title="How far a nudge moves the selected clips or the range (the comma and the full stop, or the keypad's minus and plus)">Nudge<select class="fw-spot-input" data-m="nudge" aria-label="Nudge value">${choices("")}</select></label>`;
+  pop.innerHTML = `<label class="fw-spot-label" data-for="tempo">Tempo<input type="number" class="fw-spot-input" data-m="bpm" min="20" max="300" step="0.1" aria-label="Tempo in beats a minute"> BPM</label><button type="button" class="fw-mode" data-for="tempo" data-m="tap" title="Tap four times or more in time">Tap</button><label class="fw-spot-label" data-for="tempo" title="Identify Beat: how many bars the selection lasts">Selection<input type="number" class="fw-spot-input" data-m="bars" min="0.25" max="64" step="0.25" value="1" aria-label="Bars the selection lasts"> bars</label><button type="button" class="fw-mode" data-for="tempo" data-m="identify" title="Set the tempo so the selected range, the selected clips or the loop lasts that many bars">Identify</button><label class="fw-spot-label" data-for="meter">Beats in a bar<input type="number" class="fw-spot-input" data-m="beats" min="1" max="16" step="1" aria-label="Beats in a bar"> / <select class="fw-spot-input" data-m="unit" aria-label="Beat unit"><option value="2">2</option><option value="4">4</option><option value="8">8</option><option value="16">16</option></select></label><label class="fw-spot-label" data-for="snap">Snap<select class="fw-spot-input" data-m="snap" aria-label="What moves and trims snap to"><option value="off">Off</option><option value="grid">Grid</option><option value="beats">Beats</option></select></label><label class="fw-spot-label" data-for="snap" title="The grid moves and trims snap to, and Separate on the grid cuts on">Grid<select class="fw-spot-input" data-m="grid" aria-label="Grid value">${choices('<option value="">Follows the zoom</option>')}</select></label><label class="fw-spot-label" data-for="snap" title="How far a nudge moves the selected clips or the range (the comma and the full stop, or the keypad's minus and plus)">Nudge<select class="fw-spot-input" data-m="nudge" aria-label="Nudge value">${choices("")}</select></label>`;
   document.body.append(pop);
   const bpm = pop.querySelector<HTMLInputElement>('[data-m="bpm"]') as HTMLInputElement;
   const beats = pop.querySelector<HTMLInputElement>('[data-m="beats"]') as HTMLInputElement;
+  const unit = pop.querySelector<HTMLSelectElement>('[data-m="unit"]') as HTMLSelectElement;
   const snapMode = pop.querySelector<HTMLSelectElement>('[data-m="snap"]') as HTMLSelectElement;
   const gridValue = pop.querySelector<HTMLSelectElement>('[data-m="grid"]') as HTMLSelectElement;
   const nudgeValue = pop.querySelector<HTMLSelectElement>('[data-m="nudge"]') as HTMLSelectElement;
@@ -56,6 +58,7 @@ export function mountMusical(host: HTMLElement, engine: Engine): void {
     pop.setAttribute("aria-label", kind === "tempo" ? "Tempo" : kind === "snap" ? "Snap, grid and nudge" : "Meter");
     bpm.value = String(tempo().bpm);
     beats.value = String(tempo().beatsPerBar);
+    unit.value = String(engine.get("document").tempo?.beatUnit ?? 4);
     const s = engine.get("document").snap;
     snapMode.value = !s?.grid ? "off" : s.bars ? "beats" : "grid";
     gridValue.value = s?.value ?? "";
@@ -74,6 +77,11 @@ export function mountMusical(host: HTMLElement, engine: Engine): void {
   };
   bpm.addEventListener("change", commit);
   beats.addEventListener("change", commit);
+  // issue #48: the meter's beat unit (6/8, 7/8, 2/2), as the session's first meter (set-meter-change at bar 0)
+  unit.addEventListener("change", () => {
+    const n = Math.round(Math.min(16, Math.max(1, Number(beats.value) || tempo().beatsPerBar)));
+    engine.dispatch({ type: "set-meter-change", bar: 0, num: n, den: Number(unit.value) });
+  });
   let taps: number[] = [];
   pop.querySelector('[data-m="tap"]')?.addEventListener("click", () => {
     const now = performance.now();
@@ -143,6 +151,69 @@ export function mountMusical(host: HTMLElement, engine: Engine): void {
   };
   engine.subscribe("document", render);
   render();
+
+  // issue #48: Ruler switches the timeline's ruler (and the main counter) between time and bars and beats
+  const rulerButton = bar.querySelector<HTMLElement>("[data-mus-ruler]");
+  const showRuler = () => setText(value("ruler"), clockMode() === "bars" ? "Bars" : clockMode() === "time" ? "Time" : CLOCK_MODES.find((m) => m.id === clockMode())?.label ?? "Time");
+  rulerButton?.addEventListener("click", () => setClockMode(clockMode() === "bars" ? "time" : "bars"));
+  document.addEventListener("fw:clock-mode", showRuler);
+  showRuler();
+
+  // issue #48: the tempo readout is a control of its own: drag it up or down (Shift for tenths) or turn the wheel over
+  // it; the readout follows at once and the session's tempo changes once, when the drag or the wheel stops
+  const tempoButton = bar.querySelector<HTMLElement>('[data-mus="tempo"]');
+  let scrubbed = false;
+  let wheelTimer = 0;
+  let wheelBpm: number | null = null;
+  const showBpm = (b: number) => setText(value("tempo"), Number.isInteger(b) ? String(b) : b.toFixed(Math.abs(b * 10 - Math.round(b * 10)) < 1e-6 ? 1 : 2));
+  const setBpm = (b: number) => engine.dispatch({ type: "set-tempo", bpm: Math.min(300, Math.max(20, Math.round(b * 100) / 100)), beatsPerBar: tempo().beatsPerBar });
+  tempoButton?.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    const y0 = e.clientY;
+    const from = tempo().bpm;
+    let now = from;
+    scrubbed = false;
+    const move = (ev: PointerEvent) => {
+      const dy = y0 - ev.clientY;
+      if (!scrubbed && Math.abs(dy) < 4) return;
+      if (!scrubbed) tempoButton.setPointerCapture(ev.pointerId);
+      scrubbed = true;
+      now = Math.min(300, Math.max(20, from + Math.round(dy / 2) * (ev.shiftKey ? 0.1 : 1)));
+      showBpm(Math.round(now * 100) / 100);
+    };
+    const up = () => {
+      tempoButton.removeEventListener("pointermove", move);
+      tempoButton.removeEventListener("pointerup", up);
+      tempoButton.removeEventListener("pointercancel", up);
+      if (scrubbed && now !== from) setBpm(now);
+    };
+    tempoButton.addEventListener("pointermove", move);
+    tempoButton.addEventListener("pointerup", up);
+    tempoButton.addEventListener("pointercancel", up);
+  });
+  tempoButton?.addEventListener(
+    "click",
+    (e) => {
+      if (!scrubbed) return;
+      scrubbed = false;
+      e.stopImmediatePropagation();
+    },
+    true,
+  );
+  tempoButton?.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      wheelBpm = Math.min(300, Math.max(20, (wheelBpm ?? tempo().bpm) + (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 0.1 : 1)));
+      showBpm(Math.round(wheelBpm * 100) / 100);
+      window.clearTimeout(wheelTimer);
+      wheelTimer = window.setTimeout(() => {
+        if (wheelBpm !== null) setBpm(wheelBpm);
+        wheelBpm = null;
+      }, 400);
+    },
+    { passive: false },
+  );
 
   const lanes = host.querySelector<HTMLElement>(".fw-lanes");
   const armed = () => {

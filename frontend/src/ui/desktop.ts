@@ -108,7 +108,7 @@ function mountCaptionButtons(actions: HTMLElement): void {
     const action = target.dataset.action;
     if (action === "win-min") windowCall("minimize");
     else if (action === "win-max") { windowCall("toggle_maximize"); window.setTimeout(look, 150); }
-    else if (action === "win-close") void confirmClose().then((ok) => ok && windowCall("close"));
+    else if (action === "win-close") windowCall("close");
   });
   window.addEventListener("resize", look, { passive: true });
   look();
@@ -162,6 +162,28 @@ export function mountDesktop(host: HTMLElement): void {
     }
   }
   mirrorTitle();
+  guardClose();
+}
+
+/** Issue #48: every close of the window (its button, Alt F4, the window manager) is held by the shell and asked here
+ *  first; the page answers close or stay. Armed once the listener is in place, so a page that cannot ask never traps it. */
+function guardClose(): void {
+  const shell = internals();
+  if (!shell) return;
+  let asking = false;
+  const handler = shell.transformCallback(() => {
+    if (asking) return;
+    asking = true;
+    void confirmClose()
+      .then((ok) => call("close_guard", { action: ok ? "close" : "stay" }))
+      .catch(() => call("close_guard", { action: "stay" }))
+      .finally(() => {
+        asking = false;
+      });
+  });
+  void Promise.resolve(shell.invoke("plugin:event|listen", { event: "fw-close-requested", target: { kind: "Any" }, handler }))
+    .then(() => call("close_guard", { action: "ready" }))
+    .catch(() => undefined);
 }
 
 /** Tells the shell the page has drawn (call right after the reveal): one frame later, so the splash ends on a painted page. */

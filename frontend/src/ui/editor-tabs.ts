@@ -8,7 +8,7 @@
  * panel: its toggle flips its hidden flag, so the dock's tabs and its one-at-a-time rule treat it like the others.
  */
 import type { Engine } from "../engine";
-import { cleanFx, cleanSynth, DEFAULT_SYNTH, type Instrument, type MidiFx, type RackChain, type SynthPatch, type Track, type TrackFx } from "../engine/document";
+import { CHORD_NAMES, cleanFx, cleanSynth, DEFAULT_SYNTH, type Instrument, type MidiFx, type RackChain, type SynthPatch, type Track, type TrackFx } from "../engine/document";
 import { PROCESSOR_BY_ID, PROCESSORS, processorValues } from "../engine/processors";
 import { INSTRUMENT_NAMES, INSTRUMENT_PARAMS, instrumentValues, isInstrumentKind, type InstrumentKind } from "../engine/instruments";
 import type { Player } from "../audio/player";
@@ -77,18 +77,37 @@ export function newRack(): TrackFx {
 const valuesOf = (f: TrackFx): Record<string, number> => (f.kind === "processor" ? f.values : (f as unknown as Record<string, number>));
 
 // the device panel's MIDI effects: each one's knobs (the arpeggio's mode stepped through its names), as the catalogue ranges them
-const ARP_MODES = ["up", "down", "updown", "order", "random"] as const;
+const ARP_MODES = ["up", "down", "updown", "downup", "order", "random"] as const;
+const ARP_TIMINGS = ["sync", "free", "sort"] as const;
+const CHORD_LABELS = ["Note only", "Major", "Minor", "Sus2", "Sus4", "Diminished", "Augmented", "Major 7th", "Minor 7th", "Dominant 7th", "Add 9", "Power (5th)", "Octave"];
 export const MIDI_KINDS: Record<MidiFx["kind"], Kind> = {
   transpose: { label: "Transpose", sub: "MIDI effect", params: [["semitones", "Semitones", -48, 48, "st"]], init: { semitones: 0 } },
   velocity: { label: "Velocity", sub: "MIDI effect", params: [["scale", "Scale", 0, 4, ""], ["offset", "Offset", -127, 127, ""]], init: { scale: 1, offset: 0 } },
   quantize: { label: "Quantize", sub: "MIDI effect", params: [["beats", "Grid beats", 0.0625, 4, "", true], ["strength", "Strength", 0, 1, ""]], init: { beats: 0.25, strength: 1 } },
   duration: { label: "Duration", sub: "MIDI effect", params: [["percent", "Percent", 10, 400, "%"]], init: { percent: 100 } },
   delay: { label: "Delay", sub: "MIDI effect", params: [["ms", "Milliseconds", -1000, 1000, "ms"]], init: { ms: 0 } },
-  arpeggio: { label: "Arpeggio", sub: "MIDI effect", params: [["mode", "Mode", 0, 4, "", false, ["Up", "Down", "Up and down", "As played", "Random"]], ["beats", "Step beats", 0.015625, 4, "", true], ["octaves", "Octaves", 1, 4, "", false, ["1", "2", "3", "4"]], ["gate", "Gate percent", 10, 100, "%"]], init: { mode: 0, beats: 0.25, octaves: 1, gate: 80 } },
+  arpeggio: { label: "Arpeggio", sub: "MIDI effect", params: [["mode", "Direction", 0, 5, "", false, ["Up", "Down", "Up and down", "Down and up", "As played", "Random"]], ["chord", "Chord", 0, 12, "", false, CHORD_LABELS], ["timing", "Mode", 0, 2, "", false, ["Sync", "Free", "Sort"]], ["beats", "Step beats", 0.015625, 4, "", true], ["octaves", "Octaves", 1, 4, "", false, ["1", "2", "3", "4"]], ["gate", "Gate percent", 10, 100, "%"]], init: { mode: 0, chord: 0, timing: 0, beats: 0.25, octaves: 1, gate: 80 } },
+  chord: { label: "Chord", sub: "MIDI effect", params: [["chord", "Chord", 0, 12, "", false, CHORD_LABELS], ["inversion", "Inversion", 0, 3, "", false, ["Root", "1st inversion", "2nd inversion", "3rd inversion"]]], init: { chord: 1, inversion: 0 } },
 };
 const MIDI_INT = new Set(["semitones", "offset", "percent", "ms", "gate"]);
-const midiValues = (f: MidiFx): Record<string, number> => (f.kind === "arpeggio" ? { mode: Math.max(0, ARP_MODES.indexOf(f.mode)), beats: f.beats, octaves: f.octaves - 1, gate: f.gate } : (f as unknown as Record<string, number>));
+const midiValues = (f: MidiFx): Record<string, number> =>
+  f.kind === "arpeggio"
+    ? { mode: Math.max(0, ARP_MODES.indexOf(f.mode)), chord: Math.max(0, CHORD_NAMES.indexOf(f.chord ?? "none")), timing: Math.max(0, ARP_TIMINGS.indexOf(f.timing ?? "sync")), beats: f.beats, octaves: f.octaves - 1, gate: f.gate }
+    : f.kind === "chord"
+      ? { chord: Math.max(0, CHORD_NAMES.indexOf(f.chord)), inversion: f.inversion }
+      : (f as unknown as Record<string, number>);
 const midiWith = (f: MidiFx, key: string, value: number): MidiFx => {
+  if (f.kind === "chord") return key === "chord" ? { ...f, chord: CHORD_NAMES[Math.round(value)] ?? "major" } : { ...f, inversion: Math.round(value) };
+  if (f.kind === "arpeggio" && key === "chord") {
+    const chord = CHORD_NAMES[Math.round(value)] ?? "none";
+    const { chord: _c, ...rest } = f;
+    return chord === "none" ? rest : { ...rest, chord };
+  }
+  if (f.kind === "arpeggio" && key === "timing") {
+    const timing = ARP_TIMINGS[Math.round(value)] ?? "sync";
+    const { timing: _t, ...rest } = f;
+    return timing === "sync" ? rest : { ...rest, timing };
+  }
   if (f.kind === "arpeggio") return key === "mode" ? { ...f, mode: ARP_MODES[Math.round(value)] ?? "up" } : key === "octaves" ? { ...f, octaves: Math.round(value) + 1 } : { ...f, [key]: MIDI_INT.has(key) ? Math.round(value) : value };
   return { ...f, [key]: MIDI_INT.has(key) ? Math.round(value) : value } as MidiFx;
 };
@@ -99,6 +118,7 @@ const MIDI_DEFAULT: Record<MidiFx["kind"], MidiFx> = {
   duration: { kind: "duration", percent: 100 },
   delay: { kind: "delay", ms: 0 },
   arpeggio: { kind: "arpeggio", mode: "up", beats: 0.25, octaves: 1, gate: 80 },
+  chord: { kind: "chord", chord: "major", inversion: 0 },
 };
 // a built-in instrument's knobs from the core's table (engine/instruments.ts), a wave or a choice stepped by its index
 const instrumentKind = (kind: InstrumentKind): Kind => ({

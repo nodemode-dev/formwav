@@ -17,6 +17,7 @@ const HINTS: Record<string, string> = {
   fade: "Drag in from a clip's start or end to fade it in or out.",
   draw: "Zoom in until single samples show, then drag on a clip to draw them.",
   zoom: "Click zooms in, Alt-click out; a drag fits a span.",
+  noteclip: "Drag along a track to draw a note clip over whole beats; a click draws one bar.",
 };
 
 type Item = { label: string; key?: string; target: () => HTMLElement | null; check?: boolean; run?: () => void; spectral?: boolean };
@@ -122,9 +123,60 @@ export function mountToolbar(host: HTMLElement, engine: Engine): void {
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   };
+  // issue #48, the Note clip tool: a drag along a track draws an empty note clip over the whole beats it crosses (one
+  // bar for a click), its box drawn as the marquee is, on that track; note-events makes the clip and opens the editor
+  const noteClipGesture = (e: PointerEvent, body: HTMLElement, trackId: string) => {
+    const doc = engine.get("document");
+    const spp = samplesPerPixel(doc);
+    const lanes = body.closest<HTMLElement>(".fw-lanes");
+    const beat = (doc.sampleRate * 60) / Math.max(1, doc.tempo?.bpm ?? 120);
+    const at = (x: number) => Math.max(0, (x - body.getBoundingClientRect().left) * spp);
+    const x0 = e.clientX;
+    const span = (x: number) => {
+      const a = Math.min(at(x0), at(x));
+      const b = Math.max(at(x0), at(x));
+      return [Math.floor(a / beat) * beat, Math.max(Math.floor(a / beat) + 1, Math.ceil(b / beat)) * beat];
+    };
+    let moved = false;
+    const move = (ev: PointerEvent) => {
+      if (!lanes || (!moved && Math.abs(ev.clientX - x0) < 4)) return;
+      moved = true;
+      const [s, f] = span(ev.clientX);
+      const lr = lanes.getBoundingClientRect();
+      const br = body.getBoundingClientRect();
+      zoomBox.style.transform = `translate(${(br.left - lr.left + s / spp).toFixed(1)}px, ${(br.top - lr.top).toFixed(1)}px)`;
+      zoomBox.style.width = `${((f - s) / spp).toFixed(1)}px`;
+      zoomBox.style.height = `${br.height.toFixed(1)}px`;
+      if (zoomBox.hidden) zoomBox.hidden = false;
+    };
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      if (!zoomBox.hidden) zoomBox.hidden = true;
+      if (ev.type === "pointercancel") return;
+      const swallow = (c: MouseEvent) => c.stopPropagation();
+      stage.addEventListener("click", swallow, true);
+      window.setTimeout(() => stage.removeEventListener("click", swallow, true), 0);
+      const [s, f] = moved ? span(ev.clientX) : [Math.floor(at(x0) / beat) * beat, Math.floor(at(x0) / beat) * beat + beat * (doc.tempo?.beatsPerBar ?? 4)];
+      host.dispatchEvent(new CustomEvent("fw-new-note-clip", { detail: { trackId, start: Math.round(s), end: Math.round(f) } }));
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
   stage.addEventListener(
     "pointerdown",
     (e) => {
+      if (e.button === 0 && tool === "noteclip") {
+        const body = (e.target as HTMLElement).closest<HTMLElement>(".fw-lane-body");
+        const trackId = body?.closest<HTMLElement>(".fw-lane")?.dataset.key;
+        if (!body || !trackId || (e.target as HTMLElement).closest(".fw-clip")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        noteClipGesture(e, body, trackId);
+        return;
+      }
       if (e.button === 0 && tool === "zoom") {
         const body = (e.target as HTMLElement).closest<HTMLElement>(".fw-lane-body");
         if (!body) return;
@@ -253,6 +305,7 @@ export function mountToolbar(host: HTMLElement, engine: Engine): void {
     { label: "Mixer", key: "X", target: () => byLabel(view, "Mixer"), check: true },
     { label: "Synth", target: () => view?.querySelector("[data-synth]") ?? null, check: true },
     { label: "Pads", target: () => view?.querySelector("[data-pads]") ?? null, check: true },
+    { label: "Beats", target: () => view?.querySelector("[data-beats]") ?? null, check: true },
     { label: "Spectrum", target: () => view?.querySelector("[data-spectrum]") ?? null, check: true },
     { label: "Transcript", target: () => view?.querySelector("[data-transcript]") ?? null, check: true },
     { label: "Inspector", target: () => view?.querySelector("[data-inspector]") ?? null, check: true },

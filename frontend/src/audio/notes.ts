@@ -1,7 +1,7 @@
 import type { Engine } from "../engine";
 import { cleanSynth, DEFAULT_SYNTH, type Instrument, type MediaRef, type MidiFx, type NoteEvent, type SynthPatch } from "../engine/document";
 import { instrumentValues, isInstrumentKind } from "../engine/instruments";
-import { applySustain, arpeggiate, expressionOf } from "../engine/midi";
+import { applySustain, arpeggiate, expressionOf, stackChords } from "../engine/midi";
 
 /**
  * A note clip's edited notes rendered again by the built-in instrument (POST /api/midi/render) and swapped in together
@@ -60,6 +60,7 @@ export function applyMidiFx(notes: readonly NoteEvent[], fx: readonly MidiFx[] |
     } else if (f.kind === "duration") out = out.map((n) => ({ ...n, length: Math.max(1, Math.round((n.length * f.percent) / 100)) }));
     else if (f.kind === "delay") out = out.map((n) => ({ ...n, at: Math.max(0, Math.round(n.at + (f.ms / 1000) * rate)) }));
     else if (f.kind === "arpeggio") out = arpeggiate(out, f, rate, bpm);
+    else if (f.kind === "chord") out = stackChords(out, f.chord, f.inversion);
   }
   return out;
 }

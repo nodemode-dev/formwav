@@ -249,4 +249,17 @@ body.theme-light .fw-piano { --fw-piano-white: var(--surface-raised, #fff); --fw
 .fw-ctx-swatch { inline-size: 18px; block-size: 18px; padding: 0; border: 2px solid transparent; border-radius: 50%; background: var(--swatch); cursor: pointer; }
 .fw-ctx-swatch[aria-checked="true"], .fw-ctx-swatch:focus-visible { border-color: var(--text-primary); outline: none; }
 .fw-ctx-chip { block-size: 22px; padding: 0 var(--space-2); border: 1px solid var(--line-2); border-radius: 999px; background: transparent; color: var(--text-secondary); font-size: var(--fs-11); cursor: pointer; }
+/* issue #48: the beat maker (ui/beat-maker.ts), a rack of drum rows with sixteen steps in beats of four */
+.fw-beats { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); overflow: auto; }
+.fw-beats-head, .fw-beats-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.fw-beats-rack { display: grid; gap: var(--space-1); }
+.fw-beats-row { display: grid; grid-template-columns: 24px 96px 20px repeat(16, minmax(18px, 1fr)); align-items: center; gap: 3px; }
+.fw-beats-name { overflow: hidden; color: var(--text-primary); font-size: var(--fs-12); white-space: nowrap; text-overflow: ellipsis; }
+.fw-beats-mute, .fw-beats-remove { block-size: 22px; padding: 0; border: 1px solid var(--line-2); border-radius: 5px; background: transparent; color: var(--text-secondary); font-size: var(--fs-11); cursor: pointer; }
+.fw-beats-mute[aria-pressed="true"] { border-color: var(--accent-color); background: var(--accent-soft); color: var(--text-primary); }
+.fw-beats .fw-beats-step { inline-size: auto; block-size: 26px; border-radius: 5px; }
+.fw-beats .fw-beats-step[data-beat="1"]:not([aria-pressed="true"]) { background: color-mix(in srgb, var(--accent-color) 10%, var(--bg-input)); }
+.fw-beats .fw-beats-step[data-vel="hi"] { box-shadow: inset 0 0 0 2px var(--text-primary); }
+.fw-beats .fw-beats-step[data-vel="lo"] { opacity: 0.55; }
+.fw-beats .fw-beats-step[data-now] { outline: 2px solid var(--text-primary); outline-offset: -2px; }
 .fw-ctx-chip[aria-checked="true"] { border-color: var(--accent-color); background: var(--accent-soft); color: var(--text-primary); }

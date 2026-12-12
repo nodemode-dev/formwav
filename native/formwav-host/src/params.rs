@@ -134,7 +134,7 @@ unsafe fn clap_list(path: &Path) -> Result<Vec<Param>, String> {
 
 unsafe fn vst3_list(path: &Path) -> Result<Vec<Param>, String> {
     let (lib, factory) = crate::offline::vst3_open(path)?;
-    let (cid, _) = crate::offline::vst3_effects(&factory).into_iter().next().ok_or("the module holds no audio effect")?;
+    let cid = crate::offline::vst3_class(&factory, path, false).ok_or("the module holds no audio effect")?;
     let mut obj: *mut c_void = ptr::null_mut();
     if factory.createInstance(cid.as_ptr(), IComponent::IID.as_ptr() as *const std::ffi::c_char, &mut obj) != kResultOk {
         return Err("the factory would not create the component".into());

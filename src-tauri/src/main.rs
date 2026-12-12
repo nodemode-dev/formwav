@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod close_guard;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 mod engine_start;
@@ -172,6 +173,7 @@ fn main() {
     let builder = builder.menu(|handle| menu::build(handle)).on_menu_event(menu::on_event);
     let app = builder
         .on_window_event(|window, event| {
+            close_guard::on_event(window, event);
             if window.label() == "main"
                 && matches!(
                     event,
@@ -189,11 +191,13 @@ fn main() {
             desktop_entry_status,
             desktop_entry_set,
             ui_scale::ui_scale_get,
-            ui_scale::ui_scale_set
+            ui_scale::ui_scale_set,
+            close_guard::close_guard
         ])
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .manage(Backend(Mutex::new(None)));
+        .manage(Backend(Mutex::new(None)))
+        .manage(close_guard::CloseGuard::default());
     #[cfg(target_os = "linux")]
     let app = app.manage(desktop_entry::DesktopEntry::default());
     let app = app

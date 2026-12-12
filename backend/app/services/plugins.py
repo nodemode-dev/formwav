@@ -19,12 +19,14 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import threading
 from pathlib import Path
 
 from . import media
 
 REPO_HOST = Path(__file__).resolve().parents[3] / "native" / "formwav-host" / "target"
 _scanned: list[dict] | None = None
+_scan_lock = threading.Lock()
 
 
 def host_binary() -> str:
@@ -44,9 +46,14 @@ def host_binary() -> str:
 def scan(refresh: bool = False) -> list[dict]:
     """The plugins installed here, cached until a refresh; a plugin that could not be read is listed with its reason."""
     global _scanned
-    if _scanned is None:
-        apply_folders()
-    if _scanned is None or refresh:
+    if _scanned is not None and not refresh:
+        return _scanned
+    before = _scanned
+    with _scan_lock:
+        if _scanned is not None and (not refresh or _scanned is not before):
+            return _scanned
+        if _scanned is None:
+            apply_folders()
         # built whole, then kept: a request answered while the LV2 scan still ran saw the CLAP and VST3 plugins alone
         try:
             done = subprocess.run([host_binary(), "scan"], capture_output=True, timeout=180)
@@ -54,7 +61,7 @@ def scan(refresh: bool = False) -> list[dict]:
         except (media.MediaError, subprocess.TimeoutExpired, ValueError, OSError):
             found = []
         _scanned = found + _lv2_scan()
-    return _scanned
+        return _scanned
 
 
 FOLDERS_KEY = "pluginFolders"

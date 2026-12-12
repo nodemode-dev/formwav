@@ -21,6 +21,7 @@ formwav is Apache-2.0 (LICENSE, NOTICE). This ledger covers what the desktop app
 | formwav-dsp (the native audio core) | formwav's version | Apache-2.0 (formwav's own) | the engine sidecar |
 | Form Extension Contract kit (host-bridge.ts, formext_host.py), nodemode | API 1 | Apache-2.0 | the interface (frontend/src/vendor/formext) and the engine sidecar (backend/app/services/formext_host.py): loading extensions |
 | formwav-studio (the studio processors, native/formwav-studio) | 0.1.0 | Apache-2.0 (formwav's own) | inside the audio core, in the engine sidecar and the interface |
+| The beat maker's drum kit (eleven one-shot samples, synthesized for formwav in 2.45.0; no recording or third-party sample is in them) | formwav's version | Apache-2.0 (formwav's own) | the interface: frontend/public/kits/formwav |
 | VocalSet (two recordings, trimmed and resampled, with metadata) | 1.2 | CC BY 4.0 (attribution and the changes in NOTICE) | the engine sidecar: backend/app/services/singers, the stock singers |
 | The CMU Pronouncing Dictionary | commit 74790861 (2025-10-24) | BSD-style (Carnegie Mellon University; its LICENSE kept beside it) | the engine sidecar: backend/app/services/cmudict, the phonemes of sung lyrics |
 | pyaaf2, httpx (with httpcore, certifi), onnxruntime | 1.7.1, 0.28.1, 1.30.0 | MIT; BSD-3-Clause (certifi MPL-2.0, its cacert.pem unedited); MIT | the engine sidecar: AAF interchange, provider and catalogue requests, the speech-detection and quality models |

@@ -37,7 +37,7 @@ export function zonesAround(samples: { media: string; root: number; name: string
   });
 }
 
-async function upload(file: File): Promise<string> {
+export async function upload(file: File): Promise<string> {
   const res = await fetch("/api/media", { method: "POST", body: file, headers: { "X-Filename": encodeURIComponent(file.name) } });
   const body = (await res.json().catch(() => ({}))) as { id?: string; detail?: string };
   if (!res.ok || !body.id) throw new Error(body.detail ?? `${file.name} could not be imported`);
