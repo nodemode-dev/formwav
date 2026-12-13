@@ -676,7 +676,8 @@ def list_effects() -> list[dict]:
 
 @router.get("/plugins")
 def list_plugins(refresh: bool = False) -> dict:
-    """The CLAP and VST3 plugins installed here (services/plugins.py); refresh=1 scans again."""
+    """The CLAP, VST3, LV2 and AU plugins installed here (services/plugins.py), each with its maker (vendor) when it
+    names one, and those that could not be read with the reason (error); refresh=1 scans again."""
     from ..services import plugins
 
     return {"plugins": plugins.scan(refresh)}

@@ -175,7 +175,7 @@ def _lv2_scan() -> list[dict]:
     for r in rows:
         _lv2_listing[r["uri"]] = r
         # an instrument: no audio input, or classed as one (some synths keep an audio input they ignore)
-        entry = {"format": "lv2", "path": r["uri"], "name": r["name"] or r["uri"].rsplit("/", 1)[-1], "instrument": r["audio_in"] == 0 or r.get("class") == "Instrument Plugin", "editor": bool(r.get("editor"))}
+        entry = {"format": "lv2", "path": r["uri"], "name": r["name"] or r["uri"].rsplit("/", 1)[-1], "vendor": r.get("vendor") or "", "instrument": r["audio_in"] == 0 or r.get("class") == "Instrument Plugin", "editor": bool(r.get("editor"))}
         if not r.get("supported"):
             entry["error"] = r.get("reason", "not hostable")
         entries.append(entry)
