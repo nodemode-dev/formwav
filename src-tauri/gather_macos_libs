@@ -1,5 +1,5 @@
 #!/bin/sh
-# Makes the macOS helpers self-contained: every library they load from outside macOS itself (Homebrew's libsndfile,
+# Makes the macOS helpers self-contained: every library they load from outside macOS itself (libsndfile from Homebrew, or MacPorts on Intel,
 # portaudio, lilv and what those load in turn) is copied to FRAMEWORKS_DIR, which tauri.conf.json's frameworks (given
 # by build_macos_app) places in formwav.app/Contents/Frameworks, and every reference to it, in the helpers and in the
 # copies, is rewritten to @executable_path/../Frameworks/<name>, where Contents/MacOS/<helper> finds it. A hardened
@@ -46,7 +46,7 @@ resolve() {
   case "$dep" in
     @loader_path/*) cand="$odir/${dep#@loader_path/}" ;;
     @rpath/*)
-      for r in $(rpaths "$2") "$prefix/lib"; do
+      for r in $(rpaths "$2") "$prefix/lib" /opt/local/lib; do
         case "$r" in
           @loader_path*) r="$odir${r#@loader_path}" ;;
           @*) continue ;;
