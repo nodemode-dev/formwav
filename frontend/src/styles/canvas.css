@@ -220,6 +220,11 @@ body:not(:has(.fw-spectral-toggle[aria-pressed="true"])) .fw-needs-spectral { di
 .fw-browse-effects .fw-fxlib-item > span:first-child { font-size: var(--fs-13); font-weight: 600; white-space: nowrap; }
 .fw-browse-effects .fw-fxlib-sub { max-inline-size: 100%; font-size: var(--fs-11); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fw-browse-effects .fw-fxlib-more { font-size: var(--fs-12); line-height: 1.4; color: var(--text-secondary); padding: 0 4px; }
+.fw-browse-effects .fw-fxlib-unread .fw-fxlib-item { cursor: default; }
+.fw-browse-effects .fw-fxlib-unread .fw-fxlib-item:hover { background: transparent; }
+.fw-browse-effects .fw-fxlib-unread .fw-fxlib-sub { white-space: normal; color: var(--text-muted); }
+.fw-browse-effects .fw-fxlib-found { padding: 4px 4px 8px; color: var(--text-primary); }
+.fw-browse-effects .fw-fxlib-more .fw-ibtn:disabled { opacity: 0.6; cursor: default; }
 .fw-browse-effects .fw-fxlib-more .fw-ibtn { margin-block-start: 6px; min-block-size: 28px; block-size: auto; padding: 0 10px; border: 1px solid var(--border-light); border-radius: 7px; background: var(--bg-tertiary); color: var(--text-primary); }
 [data-search-hidden] { display: none !important; }
 
