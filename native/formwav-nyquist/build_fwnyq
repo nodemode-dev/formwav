@@ -15,8 +15,12 @@ case "$(uname -s)" in
 esac
 INC="-I$here/libnyquist -I$L/cmt -I$L/cmupv/src -I$L/ffts/src -I$L/nyqsrc -I$L/nyqstk -I$L/nyqstk/include -I$L/tran -I$L/xlisp -I$SYS"
 LIBS=""
-# macOS: libsndfile and portaudio from Homebrew, and -fno-common as the upstream build uses on Darwin
-if command -v brew >/dev/null 2>&1; then
+# macOS: libsndfile and portaudio where pkg-config finds them (Homebrew, or MacPorts' /opt/local on the Intel build),
+# else Homebrew's prefix; and -fno-common as the upstream build uses on Darwin
+if pkg-config --exists sndfile portaudio-2.0 2>/dev/null; then
+  INC="$INC $(pkg-config --cflags-only-I sndfile portaudio-2.0)"
+  LIBS="$(pkg-config --libs-only-L sndfile portaudio-2.0)"
+elif command -v brew >/dev/null 2>&1; then
   INC="$INC -I$(brew --prefix)/include"
   LIBS="-L$(brew --prefix)/lib"
 fi

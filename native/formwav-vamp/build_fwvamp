@@ -8,7 +8,11 @@ build="$here/build"
 mkdir -p "$build"
 INC="-I$here/sdk"
 LIBS=""
-if command -v brew >/dev/null 2>&1; then
+# libsndfile where pkg-config finds it (Homebrew, or MacPorts' /opt/local on the Intel build), else Homebrew's prefix
+if pkg-config --exists sndfile 2>/dev/null; then
+  INC="$INC $(pkg-config --cflags-only-I sndfile)"
+  LIBS="$(pkg-config --libs-only-L sndfile)"
+elif command -v brew >/dev/null 2>&1; then
   INC="$INC -I$(brew --prefix)/include"
   LIBS="-L$(brew --prefix)/lib"
 fi
