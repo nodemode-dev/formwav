@@ -470,14 +470,58 @@ function send(node: AudioWorkletNode, message: WorkletMessage, transfer: Transfe
   node.port.postMessage(message, transfer);
 }
 
+/** issue #56: how long a request to the audio core may go unanswered before it fails rather than waiting for ever */
+const REQUEST_MS = 120_000;
+const RESUME_MS = 10_000;
+
+/** issue #56: the browser's audio started, or a reason: on a system whose output the browser cannot open, resume never
+ *  settles. Native output does not wait on it, since its sound does not go through the browser. */
+async function resumeAudio(ctx: AudioContext | null, node: AudioWorkletNode): Promise<void> {
+  if (!ctx || ctx.state === "running") return;
+  if ((node as unknown) instanceof NativeNode) {
+    void ctx.resume().catch(() => undefined);
+    return;
+  }
+  let timer = 0;
+  const late = new Promise<never>((_, reject) => {
+    timer = window.setTimeout(() => reject(new Error(`the browser's audio output did not start within ${RESUME_MS / 1000} s; choose Native output in the status bar, or check the system's sound settings`)), RESUME_MS);
+  });
+  try {
+    await Promise.race([ctx.resume(), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function request(node: AudioWorkletNode, message: WorkletMessage, match: (reply: WorkletReply) => boolean, transfer: Transferable[] = []): Promise<WorkletReply> {
-  return new Promise((resolve) => {
-    const onMessage = (e: MessageEvent<WorkletReply>) => {
-      if (!match(e.data)) return;
+  return new Promise((resolve, reject) => {
+    const done = () => {
+      clearTimeout(timer);
       node.port.removeEventListener("message", onMessage);
-      resolve(e.data);
+      (node as Partial<EventTarget>).removeEventListener?.("processorerror", onCrash);
     };
+    // issue #56: the core's error reply (a file it could not hold, memory it could not grow) and a crashed processor
+    // end the wait with the reason, so play reports it instead of staying on "Loading audio"
+    const onMessage = (e: MessageEvent<WorkletReply>) => {
+      if (match(e.data)) {
+        done();
+        resolve(e.data);
+      } else if (e.data.type === "error") {
+        done();
+        reject(new Error(`the audio core: ${e.data.message}`));
+      }
+    };
+    const onCrash = () => {
+      done();
+      reject(new Error("the audio core stopped; reload the window to start it again"));
+    };
+    const timer = setTimeout(() => {
+      done();
+      reject(new Error(`the audio core did not answer within ${REQUEST_MS / 1000} s`));
+    }, REQUEST_MS);
     node.port.addEventListener("message", onMessage);
+    // native output's stand-in node has a port and no events of its own
+    (node as Partial<EventTarget>).addEventListener?.("processorerror", onCrash);
     node.port.start();
     send(node, message, transfer);
   });
@@ -1195,7 +1239,7 @@ export class Player {
    *  graph is started if this is the first sound, as play starts it. */
   async liveNote(pitch: number, velocity: number): Promise<void> {
     const node = await this.ensure();
-    await this.ctx?.resume();
+    await resumeAudio(this.ctx, node);
     this.sendLive(node);
     if (this.livePlugin && !((node as unknown) instanceof NativeNode)) await this.openLiveSocket();
     this.sendLiveMessage(node, { type: "live-note", pitch: Math.max(0, Math.min(127, Math.round(pitch))), velocity: Math.max(0, Math.min(127, Math.round(velocity))) });
@@ -1229,7 +1273,7 @@ export class Player {
     try {
       this.open = open;
       const node = await this.ensure();
-      await this.ctx?.resume();
+      await resumeAudio(this.ctx, node);
       if (seq !== this.playSeq) return;
       const doc = this.engine.get("document");
       await Promise.all(Object.keys(doc.media).map((id) => this.load(node, id)));
