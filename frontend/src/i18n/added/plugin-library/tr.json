@@ -1,0 +1,13 @@
+{
+  "Installed a plug-in while formwav was open, or one is missing?": "formwav açıkken bir eklenti mi kurdunuz, yoksa bir eklenti mi eksik?",
+  "Show Effects": "Efektleri göster",
+  "Show Instruments": "Enstrümanları göster",
+  "Could not be read": "Okunamadı",
+  "Plug-ins that could not be read": "Okunamayan eklentiler",
+  "Scanning…": "Taranıyor…",
+  "Scanning for plug-ins: a large suite can take a minute": "Eklentiler aranıyor: büyük bir paket bir dakika sürebilir",
+  "Plug-ins scanned: {0} effects and {1} instruments": "Eklentiler tarandı: {0} efekt ve {1} enstrüman",
+  "The engine did not answer the scan": "Motor taramaya yanıt vermedi",
+  "Nothing here; Instruments has:": "Burada yok; Enstrümanlar'da var:",
+  "Nothing here; Effects has:": "Burada yok; Efektler'de var:"
+}

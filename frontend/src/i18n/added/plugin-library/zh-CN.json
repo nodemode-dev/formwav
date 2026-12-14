@@ -1,0 +1,13 @@
+{
+  "Installed a plug-in while formwav was open, or one is missing?": "在 formwav 打开时安装了插件，或者缺少某个插件？",
+  "Show Effects": "显示效果",
+  "Show Instruments": "显示乐器",
+  "Could not be read": "无法读取",
+  "Plug-ins that could not be read": "无法读取的插件",
+  "Scanning…": "正在扫描…",
+  "Scanning for plug-ins: a large suite can take a minute": "正在扫描插件：大型套件可能需要一分钟",
+  "Plug-ins scanned: {0} effects and {1} instruments": "插件扫描完成：{0} 个效果和 {1} 个乐器",
+  "The engine did not answer the scan": "引擎未响应扫描",
+  "Nothing here; Instruments has:": "这里没有；乐器中有：",
+  "Nothing here; Effects has:": "这里没有；效果中有："
+}

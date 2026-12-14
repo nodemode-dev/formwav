@@ -1,0 +1,13 @@
+{
+  "Installed a plug-in while formwav was open, or one is missing?": "Nainstalovali jste plug-in, když byl formwav otevřený, nebo nějaký chybí?",
+  "Show Effects": "Zobrazit Efekty",
+  "Show Instruments": "Zobrazit Nástroje",
+  "Could not be read": "Nelze přečíst",
+  "Plug-ins that could not be read": "Plug-iny, které nešlo přečíst",
+  "Scanning…": "Prohledávání…",
+  "Scanning for plug-ins: a large suite can take a minute": "Hledání plug-inů: velká sada může trvat minutu",
+  "Plug-ins scanned: {0} effects and {1} instruments": "Plug-iny prohledány: efekty {0} a nástroje {1}",
+  "The engine did not answer the scan": "Engine na prohledání neodpověděl",
+  "Nothing here; Instruments has:": "Tady nic; v Nástrojích je:",
+  "Nothing here; Effects has:": "Tady nic; v Efektech je:"
+}

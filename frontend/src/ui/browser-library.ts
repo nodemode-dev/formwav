@@ -27,7 +27,7 @@ const groups = (rows: Listed[], data: string, verb: string) =>
         `<div class="fw-fxlib-group" role="group" aria-label="${FORMAT_LABEL[f]} plug-ins" data-fx-label="${FORMAT_LABEL[f]} plug-ins"><span class="fw-fxlib-label">${FORMAT_LABEL[f]}</span>${rows
           .filter((r) => r.format === f)
           .sort((a, b) => a.name.localeCompare(b.name))
-          .map((r) => `<button type="button" class="fw-fxlib-item" ${data}="plugin:${escape(r.format)}:${escape(r.path)}" data-plug-name="${escape(r.name)}" title="${verb}${r.vendor ? ` (${escape(r.vendor)})` : ""}"><span translate="no">${escape(r.name)}</span><span class="fw-fxlib-sub" translate="no">${r.vendor ? `${escape(r.vendor)} · ` : ""}${FORMAT_LABEL[f]}</span></button>`)
+          .map((r) => `<button type="button" class="fw-fxlib-item" ${data}="plugin:${escape(r.format)}:${escape(r.path)}" data-plug-name="${escape(r.name)}" title="${verb}"><span translate="no">${escape(r.name)}</span><span class="fw-fxlib-sub" translate="no">${r.vendor ? `${escape(r.vendor)} · ` : ""}${FORMAT_LABEL[f]}</span></button>`)
           .join("")}</div>`,
     )
     .join("");
@@ -37,7 +37,7 @@ const fileName = (r: Listed) => (r.path.split(/[\\/]/).pop() ?? r.path).replace(
 const unread = (rows: Listed[]) =>
   rows.length
     ? `<div class="fw-fxlib-group fw-fxlib-unread" role="group" aria-label="Plug-ins that could not be read" data-fx-label="Plug-ins that could not be read"><span class="fw-fxlib-label">Could not be read</span>${rows
-        .map((r) => `<div class="fw-fxlib-item" title="${escape(`${r.path}: ${r.error ?? ""}`)}"><span translate="no">${escape(r.name || fileName(r))}</span><span class="fw-fxlib-sub">${escape(FORMAT_LABEL[r.format] ?? r.format.toUpperCase())}: ${escape(r.error ?? "")}</span></div>`)
+        .map((r) => `<div class="fw-fxlib-item" translate="no" title="${escape(`${r.path}: ${r.error ?? ""}`)}"><span translate="no">${escape(r.name || fileName(r))}</span><span class="fw-fxlib-sub" translate="no">${escape(FORMAT_LABEL[r.format] ?? r.format.toUpperCase())}: ${escape(r.error ?? "")}</span></div>`)
         .join("")}</div>`
     : "";
 
@@ -55,7 +55,7 @@ export function mountBrowserLibrary(host: HTMLElement, engine: Engine): void {
   const plugFx = document.createElement("section");
   plugFx.className = "fw-fxlib";
   plugFx.setAttribute("aria-label", "Plug-in effects");
-  plugFx.innerHTML = `<div class="fw-fxlib-head"><span>Plug-in effects</span><span class="fw-fxlib-hint">Installed on this computer, live on the track</span></div><div data-lib="fx"><p class="fw-fxlib-more">Looking for plug-ins…</p></div><p class="fw-fxlib-more fw-fxlib-found" data-found="inst" hidden><span></span> <button type="button" class="fw-ibtn" data-show-tab="instruments">Show Instruments</button></p>`;
+  plugFx.innerHTML = `<div class="fw-fxlib-head"><span>Plug-in effects</span><span class="fw-fxlib-hint">Installed on this computer, live on the track</span></div><div data-lib="fx"><p class="fw-fxlib-more">Looking for plug-ins…</p></div><p class="fw-fxlib-more fw-fxlib-found" data-found="inst" hidden><span>Nothing here; Instruments has:</span> <span translate="no" data-found-names></span> <button type="button" class="fw-ibtn" data-show-tab="instruments">Show Instruments</button></p>`;
   effects.append(plugFx);
 
   const lib = document.createElement("section");
@@ -65,7 +65,7 @@ export function mountBrowserLibrary(host: HTMLElement, engine: Engine): void {
     `<div class="fw-fxlib-head"><span>Built in</span><span class="fw-fxlib-hint">Sets the selected note track's instrument</span></div>` +
     `<div class="fw-fxlib-group" role="group" aria-label="Built-in instruments" data-fx-label="Built-in instruments"><span class="fw-fxlib-label">formwav</span>${BUILT_IN.map((k) => `<button type="button" class="fw-fxlib-item" data-inst="${k}" title="Play the note track through the ${INSTRUMENT_NAMES[k]}"><span>${INSTRUMENT_NAMES[k]}</span><span class="fw-fxlib-sub">Built in</span></button>`).join("")}</div>` +
     `<div class="fw-fxlib-head"><span>Plug-in instruments</span><span class="fw-fxlib-hint">Installed on this computer</span></div><div data-lib="inst"><p class="fw-fxlib-more">Looking for plug-ins…</p></div>` +
-    `<p class="fw-fxlib-more fw-fxlib-found" data-found="fx" hidden><span></span> <button type="button" class="fw-ibtn" data-show-tab="effects">Show Effects</button></p>`;
+    `<p class="fw-fxlib-more fw-fxlib-found" data-found="fx" hidden><span>Nothing here; Effects has:</span> <span translate="no" data-found-names></span> <button type="button" class="fw-ibtn" data-show-tab="effects">Show Effects</button></p>`;
   instruments.append(lib);
 
   const fxBox = plugFx.querySelector<HTMLElement>('[data-lib="fx"]') as HTMLElement;
@@ -80,21 +80,22 @@ export function mountBrowserLibrary(host: HTMLElement, engine: Engine): void {
   // the effects (or the other way round) is not taken for missing
   const found = () => {
     const q = (searchBox()?.value ?? "").trim().toLowerCase();
-    const say = (line: HTMLElement | null, panel: HTMLElement, there: Listed[], tab: string) => {
+    // the line's words are fixed per tab so they translate; the plug-ins' names follow in a span kept untranslated
+    const say = (line: HTMLElement | null, panel: HTMLElement, there: Listed[]) => {
       if (!line) return;
       const here = panel.querySelector(".fw-fxlib-item:not([data-search-hidden]), .fw-fx-group-row:not([data-search-hidden])");
       const elsewhere = q && !here ? matching(there, q) : [];
       const names = [...new Set(elsewhere.map((r) => r.name))];
-      const text = names.length ? `Nothing here, but ${tab} has ${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""}.` : "";
-      setText(line.querySelector("span"), text);
+      const text = names.length ? `${names.slice(0, 3).join(", ")}${names.length > 3 ? ` +${names.length - 3}` : ""}` : "";
+      setText(line.querySelector("[data-found-names]"), text);
       if (line.hidden !== !text) line.hidden = !text;
     };
     // Scan again is not a result: it steps aside while a search is shown, rather than moving with the results
     for (const line of host.querySelectorAll<HTMLElement>(".fw-fxlib-rescan")) {
       if (line.hidden !== !!q) line.hidden = !!q;
     }
-    say(lib.querySelector<HTMLElement>('[data-found="fx"]'), instruments, fx, "Effects");
-    say(plugFx.querySelector<HTMLElement>('[data-found="inst"]'), effects, [...builtIn, ...inst], "Instruments");
+    say(lib.querySelector<HTMLElement>('[data-found="fx"]'), instruments, fx);
+    say(plugFx.querySelector<HTMLElement>('[data-found="inst"]'), effects, [...builtIn, ...inst]);
   };
   // a microtask, so it runs after every input listener, the browser's filter among them, has hidden what does not match
   host.addEventListener("input", (e) => {

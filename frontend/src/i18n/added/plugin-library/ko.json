@@ -1,0 +1,13 @@
+{
+  "Installed a plug-in while formwav was open, or one is missing?": "formwav가 열려 있는 동안 플러그인을 설치했거나 빠진 플러그인이 있나요?",
+  "Show Effects": "이펙트 보기",
+  "Show Instruments": "악기 보기",
+  "Could not be read": "읽을 수 없음",
+  "Plug-ins that could not be read": "읽을 수 없었던 플러그인",
+  "Scanning…": "검색 중…",
+  "Scanning for plug-ins: a large suite can take a minute": "플러그인 검색 중: 큰 제품군은 1분 정도 걸릴 수 있습니다",
+  "Plug-ins scanned: {0} effects and {1} instruments": "플러그인 검색 완료: 이펙트 {0}개, 악기 {1}개",
+  "The engine did not answer the scan": "엔진이 검색에 응답하지 않았습니다",
+  "Nothing here; Instruments has:": "여기에는 없음, 악기에 있음:",
+  "Nothing here; Effects has:": "여기에는 없음, 이펙트에 있음:"
+}

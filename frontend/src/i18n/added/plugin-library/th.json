@@ -1,0 +1,13 @@
+{
+  "Installed a plug-in while formwav was open, or one is missing?": "ติดตั้งปลั๊กอินขณะที่ formwav เปิดอยู่ หรือมีปลั๊กอินหายไปใช่ไหม",
+  "Show Effects": "แสดงเอฟเฟกต์",
+  "Show Instruments": "แสดงเครื่องดนตรี",
+  "Could not be read": "อ่านไม่ได้",
+  "Plug-ins that could not be read": "ปลั๊กอินที่อ่านไม่ได้",
+  "Scanning…": "กำลังสแกน…",
+  "Scanning for plug-ins: a large suite can take a minute": "กำลังสแกนหาปลั๊กอิน: ชุดใหญ่อาจใช้เวลาหนึ่งนาที",
+  "Plug-ins scanned: {0} effects and {1} instruments": "สแกนปลั๊กอินแล้ว: เอฟเฟกต์ {0} รายการ และเครื่องดนตรี {1} รายการ",
+  "The engine did not answer the scan": "เอนจินไม่ตอบสนองต่อการสแกน",
+  "Nothing here; Instruments has:": "ไม่มีที่นี่ ในเครื่องดนตรีมี:",
+  "Nothing here; Effects has:": "ไม่มีที่นี่ ในเอฟเฟกต์มี:"
+}
