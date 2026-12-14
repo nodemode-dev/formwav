@@ -470,14 +470,58 @@ function send(node: AudioWorkletNode, message: WorkletMessage, transfer: Transfe
   node.port.postMessage(message, transfer);
 }
 
+/** issue #56: how long a request to the audio core may go unanswered before it fails rather than waiting for ever */
+const REQUEST_MS = 120_000;
+const RESUME_MS = 10_000;
+
+/** issue #56: the browser's audio started, or a reason: on a system whose output the browser cannot open, resume never
+ *  settles. Native output does not wait on it, since its sound does not go through the browser. */
+async function resumeAudio(ctx: AudioContext | null, node: AudioWorkletNode): Promise<void> {
+  if (!ctx || ctx.state === "running") return;
+  if ((node as unknown) instanceof NativeNode) {
+    void ctx.resume().catch(() => undefined);
+    return;
+  }
+  let timer = 0;
+  const late = new Promise<never>((_, reject) => {
+    timer = window.setTimeout(() => reject(new Error(`the browser's audio output did not start within ${RESUME_MS / 1000} s; choose Native output in the status bar, or check the system's sound settings`)), RESUME_MS);
+  });
+  try {
+    await Promise.race([ctx.resume(), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function request(node: AudioWorkletNode, message: WorkletMessage, match: (reply: WorkletReply) => boolean, transfer: Transferable[] = []): Promise<WorkletReply> {
-  return new Promise((resolve) => {
-    const onMessage = (e: MessageEvent<WorkletReply>) => {
-      if (!match(e.data)) return;
+  return new Promise((resolve, reject) => {
+    const done = () => {
+      clearTimeout(timer);
       node.port.removeEventListener("message", onMessage);
-      resolve(e.data);
+      (node as Partial<EventTarget>).removeEventListener?.("processorerror", onCrash);
     };
+    // issue #56: the core's error reply (a file it could not hold, memory it could not grow) and a crashed processor
+    // end the wait with the reason, so play reports it instead of staying on "Loading audio"
+    const onMessage = (e: MessageEvent<WorkletReply>) => {
+      if (match(e.data)) {
+        done();
+        resolve(e.data);
+      } else if (e.data.type === "error") {
+        done();
+        reject(new Error(`the audio core: ${e.data.message}`));
+      }
+    };
+    const onCrash = () => {
+      done();
+      reject(new Error("the audio core stopped; reload the window to start it again"));
+    };
+    const timer = setTimeout(() => {
+      done();
+      reject(new Error(`the audio core did not answer within ${REQUEST_MS / 1000} s`));
+    }, REQUEST_MS);
     node.port.addEventListener("message", onMessage);
+    // native output's stand-in node has a port and no events of its own
+    (node as Partial<EventTarget>).addEventListener?.("processorerror", onCrash);
     node.port.start();
     send(node, message, transfer);
   });
@@ -500,8 +544,10 @@ interface StreamCtl {
   total: number;
   queue: number[];
   filled: Set<number>;
-  waiters: { need: number[]; resolve: () => void }[];
+  waiters: { need: number[]; resolve: () => void; reject: (err: Error) => void }[];
   running: boolean;
+  /** issue #56: how a piece is fetched, so a play that needs pieces after the fetching stopped starts it again */
+  fetchAt?: (start: number) => Promise<void>;
   /** AP-05: a source held as a window: the ring's frames, the next frame to queue, and how far ahead to keep filled */
   window?: number;
   next?: number;
@@ -534,13 +580,21 @@ function focusStream(node: AudioWorkletNode, mediaId: string, frame: number): Pr
     ctl.next = first;
     ctl.gen = (ctl.gen ?? 0) + 1;
     advanceWindow(ctl, first);
-    return new Promise((resolve) => ctl.waiters.push({ need, resolve }));
+    return awaitPieces(ctl, mediaId, need);
   }
   if (ctl.window) return Promise.resolve();
   const rest = ctl.queue.filter((s) => !need.includes(s));
   ctl.queue = [...need.filter((s) => !ctl.filled.has(s)), ...rest.filter((s) => s > first), ...rest.filter((s) => s < first)];
   if (need.every((s) => ctl.filled.has(s))) return Promise.resolve();
-  return new Promise((resolve) => ctl.waiters.push({ need, resolve }));
+  return awaitPieces(ctl, mediaId, need);
+}
+
+/** issue #56: waits for pieces, starting the fetching again when it had stopped (a piece that failed, or a queue that
+ *  ran out), so nothing waits on pieces no one is fetching; a fetch that fails ends the wait with its reason. */
+function awaitPieces(ctl: StreamCtl, mediaId: string, need: number[]): Promise<void> {
+  const waiting = new Promise<void>((resolve, reject) => ctl.waiters.push({ need, resolve, reject }));
+  if (!ctl.running && ctl.fetchAt) void pump(ctl, mediaId, ctl.fetchAt);
+  return waiting;
 }
 
 /** AP-05: queues a windowed source's next pieces in order up to `ahead` past `frame` (the playhead's frame in it), and
@@ -560,6 +614,7 @@ function advanceWindow(ctl: StreamCtl, frame: number): void {
 async function pump(ctl: StreamCtl, mediaId: string, fetchAt: (start: number) => Promise<void>): Promise<void> {
   if (ctl.running) return;
   ctl.running = true;
+  let failed: Error | null = null;
   while (ctl.queue.length) {
     const s = ctl.queue.shift() as number;
     if (ctl.filled.has(s)) continue;
@@ -568,6 +623,7 @@ async function pump(ctl: StreamCtl, mediaId: string, fetchAt: (start: number) =>
       await fetchAt(s);
     } catch (err) {
       console.warn(`formwav: streaming ${mediaId} stopped at frame ${s}:`, err);
+      failed = err instanceof Error ? err : new Error(String(err));
       break;
     }
     if (ctl.gen !== gen) continue; // AP-05: a seek started the window afresh while this piece was on its way
@@ -575,7 +631,11 @@ async function pump(ctl: StreamCtl, mediaId: string, fetchAt: (start: number) =>
     ctl.waiters = ctl.waiters.filter((w) => (w.need.every((n) => ctl.filled.has(n)) ? (w.resolve(), false) : true));
   }
   ctl.running = false;
-  for (const w of ctl.waiters) w.resolve();
+  // issue #56: a piece that could not be fetched fails the plays waiting on it with the reason
+  for (const w of ctl.waiters) {
+    if (failed && !w.need.every((n) => ctl.filled.has(n))) w.reject(failed);
+    else w.resolve();
+  }
   ctl.waiters = [];
 }
 
@@ -607,7 +667,14 @@ async function streamInto(node: AudioWorkletNode, sources: Map<string, number>, 
   let filled = 0;
   const fetchAt = async (start: number) => {
     const res = await fetch(`/api/media/${mediaId}/pcm?start=${start}&frames=${chunk}`);
-    if (!res.ok) throw new Error(`audio request answered ${res.status}`);
+    if (!res.ok) {
+      // issue #56: the engine's own reason (a format it does not read, say) rather than the status alone
+      const detail = await res
+        .json()
+        .then((j: { detail?: unknown }) => (typeof j.detail === "string" ? j.detail : ""))
+        .catch(() => "");
+      throw new Error(detail ? `the engine could not read this file's audio: ${detail}` : `audio request answered ${res.status}`);
+    }
     const data = new Float32Array(await res.arrayBuffer());
     send(node, { type: "write", id, offset: start, data }, [data.buffer]);
     filled += data.length / Math.max(1, info.channels);
@@ -615,6 +682,8 @@ async function streamInto(node: AudioWorkletNode, sources: Map<string, number>, 
   };
   const ready = focusStream(node, mediaId, info.from);
   const filling = pump(ctl, mediaId, fetchAt);
+  ctl.fetchAt = fetchAt;
+  if (wait && !windowed) void ready?.catch(() => undefined);
   if (windowed && where) {
     // AP-05: twice a second the window is filled on ahead of the playhead (and lets go behind it)
     const timer = setInterval(() => {
@@ -1195,7 +1264,7 @@ export class Player {
    *  graph is started if this is the first sound, as play starts it. */
   async liveNote(pitch: number, velocity: number): Promise<void> {
     const node = await this.ensure();
-    await this.ctx?.resume();
+    await resumeAudio(this.ctx, node);
     this.sendLive(node);
     if (this.livePlugin && !((node as unknown) instanceof NativeNode)) await this.openLiveSocket();
     this.sendLiveMessage(node, { type: "live-note", pitch: Math.max(0, Math.min(127, Math.round(pitch))), velocity: Math.max(0, Math.min(127, Math.round(velocity))) });
@@ -1229,7 +1298,7 @@ export class Player {
     try {
       this.open = open;
       const node = await this.ensure();
-      await this.ctx?.resume();
+      await resumeAudio(this.ctx, node);
       if (seq !== this.playSeq) return;
       const doc = this.engine.get("document");
       await Promise.all(Object.keys(doc.media).map((id) => this.load(node, id)));

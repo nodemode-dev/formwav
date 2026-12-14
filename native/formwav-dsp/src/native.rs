@@ -143,7 +143,86 @@ fn hosts() -> Vec<(&'static str, cpal::Host)> {
     #[cfg(not(all(windows, feature = "asio")))]
     let asio: Vec<(&'static str, cpal::Host)> = Vec::new();
     // ASIO first: its prefix is checked before the default host's empty one when a name is looked up
-    asio.into_iter().chain(std::iter::once(("", cpal::default_host()))).collect()
+    let mut all: Vec<(&'static str, cpal::Host)> = asio.into_iter().chain(std::iter::once(("", cpal::default_host()))).collect();
+    // issue #56: on Linux the default host is the sound server's (PulseAudio's protocol, which PipeWire also speaks)
+    // whenever one answers; ALSA's own devices stay on offer behind "ALSA: " for a system with no sound server
+    #[cfg(target_os = "linux")]
+    if all.last().map(|(_, h)| h.id() != cpal::HostId::Alsa).unwrap_or(false) {
+        if let Ok(alsa) = cpal::host_from_id(cpal::HostId::Alsa) {
+            all.push(("ALSA: ", alsa));
+        }
+    }
+    all
+}
+
+/// issue #56: where the system default is tried, in order: each host's default output, then on Linux the ALSA PCMs that
+/// route to a sound server or to the card's own default ("pipewire", "pulse", "sysdefault"), so an ALSA configuration
+/// whose "default" names a card that is absent or held (snd_pcm_open: No such device or address) does not end playback.
+fn default_candidates() -> Vec<(&'static str, cpal::Device)> {
+    let mut out: Vec<(&'static str, cpal::Device)> = hosts().into_iter().filter_map(|(prefix, host)| host.default_output_device().map(|d| (prefix, d))).collect();
+    #[cfg(target_os = "linux")]
+    if let Ok(alsa) = cpal::host_from_id(cpal::HostId::Alsa) {
+        let prefix = if out.iter().any(|(p, _)| p.is_empty()) && cpal::default_host().id() != cpal::HostId::Alsa { "ALSA: " } else { "" };
+        for pcm in ["pipewire", "pulse", "sysdefault"] {
+            if let Some(d) = alsa.device_by_id(&cpal::DeviceId::new(cpal::HostId::Alsa, pcm)) {
+                out.push((prefix, d));
+            }
+        }
+    }
+    out
+}
+
+/// The named device across the hosts offered (an ASIO device's name carries "ASIO: ", an ALSA one's on a system with a
+/// sound server "ALSA: ").
+fn named_device(want: &str) -> Option<(&'static str, cpal::Device)> {
+    hosts().into_iter().find_map(|(prefix, host)| {
+        let bare = want.strip_prefix(prefix)?;
+        host.output_devices().ok()?.find(|d| d.description().map(|n| n.to_string() == bare).unwrap_or(false)).map(|d| (prefix, d))
+    })
+}
+
+/// issue #56: the sample type the stream is written in: 32-bit float whenever the device takes it at this rate and
+/// channel count (a sound server's default can be 24-bit, which some devices report and others refuse), else the
+/// device's own default.
+fn stream_format(dev: &cpal::Device, base: &cpal::SupportedStreamConfig, rate: u32) -> cpal::SampleFormat {
+    let float = dev
+        .supported_output_configs()
+        .map(|mut ranges| ranges.any(|r| r.sample_format() == cpal::SampleFormat::F32 && r.channels() == base.channels() && r.min_sample_rate() <= rate && rate <= r.max_sample_rate()))
+        .unwrap_or(false);
+    if float {
+        cpal::SampleFormat::F32
+    } else {
+        base.sample_format()
+    }
+}
+
+/// One device's output stream at `rate`, playing (silent until play), with the device's name as it is listed.
+fn start_stream(prefix: &str, dev: &cpal::Device, rate: u32, state: &Arc<Mutex<Shared>>) -> Result<(cpal::Stream, String), String> {
+    let name = format!("{prefix}{}", dev.description().map(|n| n.to_string()).unwrap_or_default());
+    let base = dev.default_output_config().map_err(|e| format!("{name}: {e}"))?;
+    let channels = base.channels().max(1) as usize;
+    // issue #56: a sound server given no buffer size keeps seconds of audio queued and the stream stalls after its first
+    // fill; a fixed period of about 20 ms (double-buffered by the server) plays in step like the other hosts
+    let buffer_size = match dev.id().map(|id| id.host()) {
+        #[cfg(target_os = "linux")]
+        Ok(cpal::HostId::PulseAudio) => cpal::BufferSize::Fixed((rate / 50).clamp(256, 4096)),
+        _ => cpal::BufferSize::Default,
+    };
+    let config = cpal::StreamConfig { channels: base.channels(), sample_rate: rate, buffer_size };
+    // AU-23: written in the device's own sample type (ASIO drivers mostly take 32-bit integers); issue #56: float first
+    let stream = match stream_format(dev, &base, rate) {
+        cpal::SampleFormat::F32 => build_stream::<f32>(dev, config, channels, state.clone()),
+        cpal::SampleFormat::F64 => build_stream::<f64>(dev, config, channels, state.clone()),
+        cpal::SampleFormat::I32 => build_stream::<i32>(dev, config, channels, state.clone()),
+        cpal::SampleFormat::I24 => build_stream::<cpal::I24>(dev, config, channels, state.clone()),
+        cpal::SampleFormat::I16 => build_stream::<i16>(dev, config, channels, state.clone()),
+        cpal::SampleFormat::U16 => build_stream::<u16>(dev, config, channels, state.clone()),
+        cpal::SampleFormat::U8 => build_stream::<u8>(dev, config, channels, state.clone()),
+        other => return Err(format!("{name} takes {other} samples, which formwav does not write")),
+    }
+    .map_err(|e| format!("could not open {name} at {rate} Hz: {e}"))?;
+    stream.play().map_err(|e| format!("{name}: {e}"))?;
+    Ok((stream, name))
 }
 
 /// The output devices of every host offered, by name (an ASIO device's with "ASIO: " before it).
@@ -212,31 +291,24 @@ impl NativeOutput {
             .name("formwav-native-output".into())
             .spawn(move || {
                 let opened = (|| -> Result<(cpal::Stream, String), String> {
-                    // AU-23: by name across the hosts offered (an ASIO device's carries "ASIO: "), else the default
-                    let (prefix, dev) = match &device {
-                        Some(want) => hosts()
-                            .into_iter()
-                            .find_map(|(prefix, host)| {
-                                let bare = want.strip_prefix(prefix)?;
-                                host.output_devices().ok()?.find(|d| d.description().map(|n| n.to_string() == bare).unwrap_or(false)).map(|d| (prefix, d))
-                            })
-                            .ok_or(format!("no output device named {want}"))?,
-                        None => ("", cpal::default_host().default_output_device().ok_or("no default output device")?),
+                    // AU-23: by name across the hosts offered (an ASIO device's carries "ASIO: "), else the default;
+                    // issue #56: the default is tried on each candidate in turn until one opens, and a failure names
+                    // every attempt
+                    let tries = match &device {
+                        Some(want) => vec![named_device(want).ok_or(format!("no output device named {want}; choose Native · system default or another device"))?],
+                        None => default_candidates(),
                     };
-                    let name = format!("{prefix}{}", dev.description().map(|n| n.to_string()).unwrap_or_default());
-                    let base = dev.default_output_config().map_err(|e| e.to_string())?;
-                    let channels = base.channels().max(1) as usize;
-                    let config = cpal::StreamConfig { channels: base.channels(), sample_rate: rate, buffer_size: cpal::BufferSize::Default };
-                    // AU-23: written in the device's own sample type (ASIO drivers mostly take 32-bit integers)
-                    let stream = match base.sample_format() {
-                        cpal::SampleFormat::F32 => build_stream::<f32>(&dev, config, channels, state.clone()),
-                        cpal::SampleFormat::I32 => build_stream::<i32>(&dev, config, channels, state.clone()),
-                        cpal::SampleFormat::I16 => build_stream::<i16>(&dev, config, channels, state.clone()),
-                        other => return Err(format!("{name} takes {other} samples, which formwav does not write")),
+                    if tries.is_empty() {
+                        return Err("no output device was found".into());
                     }
-                    .map_err(|e| format!("could not open {name} at {rate} Hz: {e}"))?;
-                    stream.play().map_err(|e| e.to_string())?;
-                    Ok((stream, name))
+                    let mut failed = Vec::new();
+                    for (prefix, dev) in &tries {
+                        match start_stream(prefix, dev, rate, &state) {
+                            Ok(done) => return Ok(done),
+                            Err(e) => failed.push(e),
+                        }
+                    }
+                    Err(if device.is_some() { failed.join("; ") } else { format!("no output device would open ({}); the browser output still plays", failed.join("; ")) })
                 })();
                 match opened {
                     Ok((stream, name)) => {

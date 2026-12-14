@@ -32,8 +32,8 @@ def _audio_too_large(size_bytes: int) -> HTTPException:
     return HTTPException(
         status_code=400,
         detail=(
-            f"Audio file too large ({mb:.1f} MB). Voice cloning works best with "
-            f"short clips — please upload a shorter recording."
+            f"The voice reference is {mb:.1f} MB; a reference takes up to "
+            f"{state.config.max_audio_bytes / 1024 / 1024:.0f} MB, and a 10 to 30 s clip works best."
         ),
     )
 

@@ -81,15 +81,23 @@ export class NativeNode {
   }
 
   request(message: Record<string, unknown> & { type: string }, match: (reply: Reply) => boolean): Promise<Reply> {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const onMessage = (e: Event) => {
         const data = (e as MessageEvent<Reply>).data;
         if (!match(data)) return;
         this.port.removeEventListener("message", onMessage);
+        this.ws.removeEventListener("close", onClose);
         resolve(data);
       };
+      // issue #56: an engine that drops the connection ends the wait with a reason rather than leaving play loading
+      const onClose = () => {
+        this.port.removeEventListener("message", onMessage);
+        reject(new Error("the engine's native output closed the connection"));
+      };
       this.port.addEventListener("message", onMessage);
+      this.ws.addEventListener("close", onClose, { once: true });
       if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(message));
+      else onClose();
     });
   }
 
