@@ -201,7 +201,14 @@ fn start_stream(prefix: &str, dev: &cpal::Device, rate: u32, state: &Arc<Mutex<S
     let name = format!("{prefix}{}", dev.description().map(|n| n.to_string()).unwrap_or_default());
     let base = dev.default_output_config().map_err(|e| format!("{name}: {e}"))?;
     let channels = base.channels().max(1) as usize;
-    let config = cpal::StreamConfig { channels: base.channels(), sample_rate: rate, buffer_size: cpal::BufferSize::Default };
+    // issue #56: a sound server given no buffer size keeps seconds of audio queued and the stream stalls after its first
+    // fill; a fixed period of about 20 ms (double-buffered by the server) plays in step like the other hosts
+    let buffer_size = match dev.id().map(|id| id.host()) {
+        #[cfg(target_os = "linux")]
+        Ok(cpal::HostId::PulseAudio) => cpal::BufferSize::Fixed((rate / 50).clamp(256, 4096)),
+        _ => cpal::BufferSize::Default,
+    };
+    let config = cpal::StreamConfig { channels: base.channels(), sample_rate: rate, buffer_size };
     // AU-23: written in the device's own sample type (ASIO drivers mostly take 32-bit integers); issue #56: float first
     let stream = match stream_format(dev, &base, rate) {
         cpal::SampleFormat::F32 => build_stream::<f32>(dev, config, channels, state.clone()),
