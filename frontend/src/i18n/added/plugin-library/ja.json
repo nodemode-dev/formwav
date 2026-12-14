@@ -1,0 +1,13 @@
+{
+  "Installed a plug-in while formwav was open, or one is missing?": "formwav を開いている間にプラグインをインストールしましたか、または見つからないプラグインがありますか？",
+  "Show Effects": "エフェクトを表示",
+  "Show Instruments": "インストゥルメントを表示",
+  "Could not be read": "読み込めませんでした",
+  "Plug-ins that could not be read": "読み込めなかったプラグイン",
+  "Scanning…": "スキャン中…",
+  "Scanning for plug-ins: a large suite can take a minute": "プラグインをスキャン中：大きなスイートは 1 分ほどかかることがあります",
+  "Plug-ins scanned: {0} effects and {1} instruments": "プラグインをスキャンしました：エフェクト {0} 件、インストゥルメント {1} 件",
+  "The engine did not answer the scan": "エンジンがスキャンに応答しませんでした",
+  "Nothing here; Instruments has:": "ここにはありません。インストゥルメントにあります：",
+  "Nothing here; Effects has:": "ここにはありません。エフェクトにあります："
+}

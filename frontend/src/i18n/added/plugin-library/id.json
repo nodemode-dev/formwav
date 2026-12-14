@@ -1,0 +1,13 @@
+{
+  "Installed a plug-in while formwav was open, or one is missing?": "Memasang plug-in saat formwav terbuka, atau ada yang hilang?",
+  "Show Effects": "Tampilkan Efek",
+  "Show Instruments": "Tampilkan Instrumen",
+  "Could not be read": "Tidak dapat dibaca",
+  "Plug-ins that could not be read": "Plug-in yang tidak dapat dibaca",
+  "Scanning…": "Memindai…",
+  "Scanning for plug-ins: a large suite can take a minute": "Memindai plug-in: paket besar bisa memakan waktu satu menit",
+  "Plug-ins scanned: {0} effects and {1} instruments": "Plug-in dipindai: {0} efek dan {1} instrumen",
+  "The engine did not answer the scan": "Mesin tidak menjawab pemindaian",
+  "Nothing here; Instruments has:": "Tidak ada di sini; di Instrumen ada:",
+  "Nothing here; Effects has:": "Tidak ada di sini; di Efek ada:"
+}

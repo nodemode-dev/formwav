@@ -1,0 +1,13 @@
+{
+  "Installed a plug-in while formwav was open, or one is missing?": "Bạn đã cài plug-in khi formwav đang mở, hay đang thiếu một plug-in?",
+  "Show Effects": "Hiện Hiệu ứng",
+  "Show Instruments": "Hiện Nhạc cụ",
+  "Could not be read": "Không đọc được",
+  "Plug-ins that could not be read": "Các plug-in không đọc được",
+  "Scanning…": "Đang quét…",
+  "Scanning for plug-ins: a large suite can take a minute": "Đang quét plug-in: một bộ lớn có thể mất một phút",
+  "Plug-ins scanned: {0} effects and {1} instruments": "Đã quét plug-in: {0} hiệu ứng và {1} nhạc cụ",
+  "The engine did not answer the scan": "Engine không phản hồi lần quét",
+  "Nothing here; Instruments has:": "Không có ở đây; trong Nhạc cụ có:",
+  "Nothing here; Effects has:": "Không có ở đây; trong Hiệu ứng có:"
+}

@@ -222,6 +222,10 @@ static int list(void) {
         js(name ? lilv_node_as_string(name) : "");
         printf(", \"class\": ");
         js(cls ? lilv_node_as_string(lilv_plugin_class_get_label(cls)) : "");
+        LilvNode *author = lilv_plugin_get_author_name(p);
+        printf(", \"vendor\": ");
+        js(author ? lilv_node_as_string(author) : "");
+        lilv_node_free(author);
         printf(", \"controls\": [");
         bool firstc = true;
         for (uint32_t i = 0; i < n; ++i) {

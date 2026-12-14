@@ -1,0 +1,13 @@
+{
+  "Installed a plug-in while formwav was open, or one is missing?": "Встановили плагін, коли formwav був відкритий, або якогось бракує?",
+  "Show Effects": "Показати Ефекти",
+  "Show Instruments": "Показати Інструменти",
+  "Could not be read": "Не вдалося прочитати",
+  "Plug-ins that could not be read": "Плагіни, які не вдалося прочитати",
+  "Scanning…": "Сканування…",
+  "Scanning for plug-ins: a large suite can take a minute": "Пошук плагінів: великий пакет може зайняти хвилину",
+  "Plug-ins scanned: {0} effects and {1} instruments": "Плагіни проскановано: ефектів {0}, інструментів {1}",
+  "The engine did not answer the scan": "Рушій не відповів на сканування",
+  "Nothing here; Instruments has:": "Тут нічого; в Інструментах є:",
+  "Nothing here; Effects has:": "Тут нічого; в Ефектах є:"
+}

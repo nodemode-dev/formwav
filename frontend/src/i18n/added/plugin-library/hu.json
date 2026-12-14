@@ -1,0 +1,13 @@
+{
+  "Installed a plug-in while formwav was open, or one is missing?": "Telepített egy plug-int, amíg a formwav nyitva volt, vagy hiányzik egy?",
+  "Show Effects": "Effektek megjelenítése",
+  "Show Instruments": "Hangszerek megjelenítése",
+  "Could not be read": "Nem olvasható",
+  "Plug-ins that could not be read": "Plug-inek, amelyek nem olvashatók",
+  "Scanning…": "Keresés…",
+  "Scanning for plug-ins: a large suite can take a minute": "Plug-inek keresése: egy nagy csomag egy percig is eltarthat",
+  "Plug-ins scanned: {0} effects and {1} instruments": "Plug-inek átvizsgálva: {0} effekt és {1} hangszer",
+  "The engine did not answer the scan": "A motor nem válaszolt a keresésre",
+  "Nothing here; Instruments has:": "Itt nincs semmi; a Hangszerek között:",
+  "Nothing here; Effects has:": "Itt nincs semmi; az Effektek között:"
+}

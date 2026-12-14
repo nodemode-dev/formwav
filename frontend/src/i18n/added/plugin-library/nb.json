@@ -1,0 +1,13 @@
+{
+  "Installed a plug-in while formwav was open, or one is missing?": "Installerte du en plugin mens formwav var åpen, eller mangler det en?",
+  "Show Effects": "Vis Effekter",
+  "Show Instruments": "Vis Instrumenter",
+  "Could not be read": "Kunne ikke leses",
+  "Plug-ins that could not be read": "Plugins som ikke kunne leses",
+  "Scanning…": "Søker…",
+  "Scanning for plug-ins: a large suite can take a minute": "Leter etter plugins: en stor pakke kan ta et minutt",
+  "Plug-ins scanned: {0} effects and {1} instruments": "Plugins gjennomsøkt: {0} effekter og {1} instrumenter",
+  "The engine did not answer the scan": "Motoren svarte ikke på søket",
+  "Nothing here; Instruments has:": "Ingenting her; Instrumenter har:",
+  "Nothing here; Effects has:": "Ingenting her; Effekter har:"
+}

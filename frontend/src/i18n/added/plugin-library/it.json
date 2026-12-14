@@ -1,0 +1,13 @@
+{
+  "Installed a plug-in while formwav was open, or one is missing?": "Hai installato un plug-in con formwav aperto, o ne manca uno?",
+  "Show Effects": "Mostra Effetti",
+  "Show Instruments": "Mostra Strumenti",
+  "Could not be read": "Non leggibile",
+  "Plug-ins that could not be read": "Plug-in che non è stato possibile leggere",
+  "Scanning…": "Ricerca…",
+  "Scanning for plug-ins: a large suite can take a minute": "Ricerca dei plug-in: una grande suite può richiedere un minuto",
+  "Plug-ins scanned: {0} effects and {1} instruments": "Plug-in analizzati: {0} effetti e {1} strumenti",
+  "The engine did not answer the scan": "Il motore non ha risposto alla ricerca",
+  "Nothing here; Instruments has:": "Niente qui; in Strumenti:",
+  "Nothing here; Effects has:": "Niente qui; in Effetti:"
+}

@@ -223,6 +223,36 @@ pub(crate) unsafe fn vst3_instruments(factory: &ComPtr<IPluginFactory>) -> Vec<T
     found
 }
 
+/// The maker of each class: IPluginFactory2's own vendor for the class, else the factory's vendor (PFactoryInfo).
+pub(crate) unsafe fn vst3_vendors(factory: &ComPtr<IPluginFactory>) -> Vec<(TUID, String)> {
+    use vst3::Steinberg::{IPluginFactory2, IPluginFactory2Trait, PClassInfo2, PFactoryInfo};
+    let mut info: PFactoryInfo = std::mem::zeroed();
+    let maker = if factory.getFactoryInfo(&mut info) == kResultOk { CStr::from_ptr(info.vendor.as_ptr()).to_string_lossy().trim().to_string() } else { String::new() };
+    let two = factory.cast::<IPluginFactory2>();
+    let mut out = Vec::new();
+    for index in 0..factory.countClasses() {
+        let mut own = String::new();
+        let mut cid: Option<TUID> = None;
+        if let Some(two) = &two {
+            let mut info2: PClassInfo2 = std::mem::zeroed();
+            if two.getClassInfo2(index, &mut info2) == kResultOk {
+                own = CStr::from_ptr(info2.vendor.as_ptr()).to_string_lossy().trim().to_string();
+                cid = Some(info2.cid);
+            }
+        }
+        if cid.is_none() {
+            let mut plain: PClassInfo = std::mem::zeroed();
+            if factory.getClassInfo(index, &mut plain) == kResultOk {
+                cid = Some(plain.cid);
+            }
+        }
+        if let Some(cid) = cid {
+            out.push((cid, if own.is_empty() { maker.clone() } else { own }));
+        }
+    }
+    out
+}
+
 /// Issue #48: a VST3 target as the scan lists it: the module, and `#<n>` for the n-th of its audio classes when the
 /// module holds several (one module can be a whole suite); a bare path is the module's first.
 pub(crate) fn vst3_target(path: &Path) -> (PathBuf, Option<usize>) {
@@ -318,7 +348,7 @@ pub fn scan_one(format: &str, path: &Path) -> Vec<String> {
             }
             return out;
         }
-        let described: Result<Vec<(String, String, bool, u32)>, String> = unsafe {
+        let described: Result<Vec<(String, String, bool, u32, String)>, String> = unsafe {
             match format {
                 "clap" => clap_open(&path).and_then(|(lib, entry)| {
                     let factory = ((*entry).get_factory.ok_or("no get_factory")?)(CLAP_PLUGIN_FACTORY_ID.as_ptr()) as *const clap_plugin_factory;
@@ -334,7 +364,8 @@ pub fn scan_one(format: &str, path: &Path) -> Vec<String> {
                                     instrument |= CStr::from_ptr(*f).to_bytes() == b"instrument";
                                     f = f.add(1);
                                 }
-                                list.push((CStr::from_ptr((*d).id).to_string_lossy().into_owned(), CStr::from_ptr((*d).name).to_string_lossy().into_owned(), instrument, i));
+                                let vendor = if (*d).vendor.is_null() { String::new() } else { CStr::from_ptr((*d).vendor).to_string_lossy().trim().to_string() };
+                                list.push((CStr::from_ptr((*d).id).to_string_lossy().into_owned(), CStr::from_ptr((*d).name).to_string_lossy().into_owned(), instrument, i, vendor));
                             }
                         }
                     }
@@ -344,7 +375,11 @@ pub fn scan_one(format: &str, path: &Path) -> Vec<String> {
                 }),
                 _ => vst3_open(&path).map(|(lib, factory)| {
                     let instruments = vst3_instruments(&factory);
-                    let list = vst3_effects(&factory).into_iter().enumerate().map(|(i, (cid, name))| (cid.iter().map(|b| format!("{:02X}", *b as u8)).collect(), name, instruments.contains(&cid), i as u32)).collect();
+                    let vendors = vst3_vendors(&factory);
+                    let list = vst3_effects(&factory).into_iter().enumerate().map(|(i, (cid, name))| {
+                        let vendor = vendors.iter().find(|(c, _)| *c == cid).map(|(_, v)| v.clone()).unwrap_or_default();
+                        (cid.iter().map(|b| format!("{:02X}", *b as u8)).collect(), name, instruments.contains(&cid), i as u32, vendor)
+                    }).collect();
                     drop(factory);
                     vst3_close(lib);
                     list
@@ -352,7 +387,7 @@ pub fn scan_one(format: &str, path: &Path) -> Vec<String> {
             }
         };
         match described {
-            Ok(list) => out.extend(list.into_iter().map(|(id, name, instrument, i)| format!("{{\"format\": \"{format}\", \"path\": \"{p}{}\", \"id\": \"{}\", \"name\": \"{}\"{}}}", if i == 0 { String::new() } else { format!("#{i}") }, json(&id), json(&name), if instrument { ", \"instrument\": true" } else { "" }))),
+            Ok(list) => out.extend(list.into_iter().map(|(id, name, instrument, i, vendor)| format!("{{\"format\": \"{format}\", \"path\": \"{p}{}\", \"id\": \"{}\", \"name\": \"{}\", \"vendor\": \"{}\"{}}}", if i == 0 { String::new() } else { format!("#{i}") }, json(&id), json(&name), json(&vendor), if instrument { ", \"instrument\": true" } else { "" }))),
             Err(e) => out.push(format!("{{\"format\": \"{format}\", \"path\": \"{p}\", \"error\": \"{}\"}}", json(&e))),
         }
     }

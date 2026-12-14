@@ -1,0 +1,13 @@
+{
+  "Installed a plug-in while formwav was open, or one is missing?": "在 formwav 開啟時安裝了外掛，或者缺少某個外掛？",
+  "Show Effects": "顯示效果",
+  "Show Instruments": "顯示樂器",
+  "Could not be read": "無法讀取",
+  "Plug-ins that could not be read": "無法讀取的外掛",
+  "Scanning…": "正在掃描…",
+  "Scanning for plug-ins: a large suite can take a minute": "正在掃描外掛：大型套件可能需要一分鐘",
+  "Plug-ins scanned: {0} effects and {1} instruments": "外掛掃描完成：{0} 個效果和 {1} 個樂器",
+  "The engine did not answer the scan": "引擎未回應掃描",
+  "Nothing here; Instruments has:": "這裡沒有；樂器中有：",
+  "Nothing here; Effects has:": "這裡沒有；效果中有："
+}

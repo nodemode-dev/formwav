@@ -1,0 +1,13 @@
+{
+  "Installed a plug-in while formwav was open, or one is missing?": "Asensitko liitännäisen formwavin ollessa auki, vai puuttuuko jokin?",
+  "Show Effects": "Näytä Efektit",
+  "Show Instruments": "Näytä Soittimet",
+  "Could not be read": "Ei voitu lukea",
+  "Plug-ins that could not be read": "Liitännäiset, joita ei voitu lukea",
+  "Scanning…": "Etsitään…",
+  "Scanning for plug-ins: a large suite can take a minute": "Etsitään liitännäisiä: suuri kokoelma voi viedä minuutin",
+  "Plug-ins scanned: {0} effects and {1} instruments": "Liitännäiset tutkittu: efektejä {0} ja soittimia {1}",
+  "The engine did not answer the scan": "Moottori ei vastannut hakuun",
+  "Nothing here; Instruments has:": "Ei mitään täällä; Soittimissa:",
+  "Nothing here; Effects has:": "Ei mitään täällä; Efekteissä:"
+}
