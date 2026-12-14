@@ -70,7 +70,8 @@ async def export_audio(
         content = await ref_audio.read()
         if len(content) > state.config.max_audio_bytes:
             mb = len(content) / 1024 / 1024
-            raise HTTPException(status_code=400, detail=f"Audio file too large ({mb:.1f} MB).")
+            cap = state.config.max_audio_bytes / 1024 / 1024
+            raise HTTPException(status_code=400, detail=f"The voice reference is {mb:.1f} MB; a reference takes up to {cap:.0f} MB, and a 10 to 30 s clip works best.")
         ref_path = state.cache_ref_audio(content)
 
     params = GenerationParams(

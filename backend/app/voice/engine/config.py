@@ -66,6 +66,8 @@ class EngineConfig:
         model_cache_size: how many loaded checkpoints to keep resident.
         max_text_chars: input length guard.
         max_audio_bytes: reference-audio upload size guard.
+        max_transcribe_bytes: the guard on a clip sent to be transcribed, which is a whole recording rather than a
+            short voice reference (issue #56: a 3 minute 24-bit 48 kHz stereo WAV is 53.5 MiB).
     """
 
     models_root: Path = _DEFAULT_MODELS_ROOT
@@ -75,6 +77,7 @@ class EngineConfig:
     model_cache_size: int = 2
     max_text_chars: int = 4000
     max_audio_bytes: int = 25 * 1024 * 1024
+    max_transcribe_bytes: int = 1024 * 1024 * 1024
 
     @classmethod
     def from_env(cls) -> "EngineConfig":
@@ -89,6 +92,9 @@ class EngineConfig:
             max_text_chars=int(os.environ.get("FORMWAV_MAX_TEXT_CHARS", "4000")),
             max_audio_bytes=int(
                 os.environ.get("FORMWAV_MAX_AUDIO_BYTES", str(25 * 1024 * 1024))
+            ),
+            max_transcribe_bytes=int(
+                os.environ.get("FORMWAV_MAX_TRANSCRIBE_BYTES", str(1024 * 1024 * 1024))
             ),
         )
 

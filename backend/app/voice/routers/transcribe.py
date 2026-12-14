@@ -49,9 +49,13 @@ async def transcribe(audio: UploadFile = File(...)):
         raise HTTPException(status_code=503, detail="Transcription not available.")
 
     content = await audio.read()
-    if len(content) > state.config.max_audio_bytes:
+    if len(content) > state.config.max_transcribe_bytes:
         mb = len(content) / 1024 / 1024
-        raise HTTPException(status_code=400, detail=f"Audio file too large ({mb:.1f} MB).")
+        cap = state.config.max_transcribe_bytes / 1024 / 1024
+        raise HTTPException(
+            status_code=413,
+            detail=f"The clip is {mb:.1f} MB; transcription takes up to {cap:.0f} MB (FORMWAV_MAX_TRANSCRIBE_BYTES raises it).",
+        )
 
     def run() -> str:
         return state.ext_ctx.transcribe(content)
