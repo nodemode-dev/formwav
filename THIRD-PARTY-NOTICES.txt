@@ -11132,9 +11132,9 @@ DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
 crate: asio-sys 0.4.0
-Licence: unknown here
-Source: https://crates.io/crates/asio-sys/0.4.0
-Note: Its source was not in the local cargo registry where this file was generated, so its licence files are not included; the SPDX licence and repository above are from its lock file and crates.io.
+Licence: Apache-2.0
+Source: https://github.com/RustAudio/cpal
+Note: The published crate carries no licence file; its SPDX licence and repository are given above.
 
 ==============================================================================
 crate: async-broadcast 0.7.2
@@ -11818,6 +11818,14 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ==============================================================================
 crate: byteorder 1.5.0
+Licence: Unlicense OR MIT
+Source: https://github.com/BurntSushi/byteorder
+[[ file COPYING: shared text T7 ]]
+[[ file LICENSE-MIT: shared text T8 ]]
+[[ file UNLICENSE: shared text T9 ]]
+
+==============================================================================
+crate: byteorder 1.5.1
 Licence: Unlicense OR MIT
 Source: https://github.com/BurntSushi/byteorder
 [[ file COPYING: shared text T7 ]]
@@ -15480,6 +15488,33 @@ Source: https://github.com/zeenix/endi
 [[ file LICENSE-MIT: shared text T6 ]]
 
 ==============================================================================
+crate: enum-primitive-derive 0.3.0
+Licence: MIT
+Source: https://gitlab.com/cardoe/enum-primitive-derive.git
+[[ begin file LICENSE ]]
+Copyright (c) 2017 Doug Goldstein <cardoe@cardoe.com>
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+“Software”), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+[[ end file LICENSE ]]
+
+==============================================================================
 crate: enumflags2 0.7.12
 Licence: MIT OR Apache-2.0
 Source: https://github.com/meithecatte/enumflags2
@@ -16168,6 +16203,13 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 [[ end file LICENSE-MIT ]]
+
+==============================================================================
+crate: futures 0.3.34
+Licence: MIT OR Apache-2.0
+Source: https://github.com/rust-lang/futures-rs
+[[ file LICENSE-APACHE: shared text T47 ]]
+[[ file LICENSE-MIT: shared text T48 ]]
 
 ==============================================================================
 crate: futures-channel 0.3.34
@@ -18212,34 +18254,20 @@ Source: https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
 crate: mio 1.2.3
 Licence: MIT
 Source: https://github.com/tokio-rs/mio
-[[ begin file LICENSE ]]
-Copyright (c) 2014 Carl Lerche and other MIO contributors
+[[ file LICENSE: shared text T72 ]]
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-[[ end file LICENSE ]]
+==============================================================================
+crate: mio 1.2.4
+Licence: MIT
+Source: https://github.com/tokio-rs/mio
+[[ file LICENSE: shared text T72 ]]
 
 ==============================================================================
 crate: muda 0.20.0
 Licence: Apache-2.0 OR MIT
 Source: https://github.com/tauri-apps/muda
 [[ file LICENSE-APACHE: shared text T12 ]]
-[[ file LICENSE-MIT: shared text T72 ]]
+[[ file LICENSE-MIT: shared text T73 ]]
 [[ begin file LICENSE.spdx ]]
 SPDXVersion: SPDX-2.1
 DataLicense: CC0-1.0
@@ -18502,7 +18530,7 @@ crate: num_enum 0.7.6
 Licence: BSD-3-Clause OR MIT OR Apache-2.0
 Source: https://github.com/illicitonion/num_enum
 [[ file LICENSE-APACHE: shared text T11 ]]
-[[ file LICENSE-BSD: shared text T73 ]]
+[[ file LICENSE-BSD: shared text T74 ]]
 [[ file LICENSE-MIT: shared text T6 ]]
 
 ==============================================================================
@@ -18510,7 +18538,7 @@ crate: num_enum_derive 0.7.6
 Licence: BSD-3-Clause OR MIT OR Apache-2.0
 Source: https://github.com/illicitonion/num_enum
 [[ file LICENSE-APACHE: shared text T11 ]]
-[[ file LICENSE-BSD: shared text T73 ]]
+[[ file LICENSE-BSD: shared text T74 ]]
 [[ file LICENSE-MIT: shared text T6 ]]
 
 ==============================================================================
@@ -19090,7 +19118,7 @@ OTHER DEALINGS IN THE SOFTWARE.
 crate: option-ext 0.2.0
 Licence: MPL-2.0
 Source: https://github.com/soc/option-ext.git
-[[ file LICENSE.txt: shared text T74 ]]
+[[ file LICENSE.txt: shared text T75 ]]
 
 ==============================================================================
 crate: ordered-stream 0.2.0
@@ -19103,7 +19131,7 @@ Source: https://github.com/danieldg/ordered-stream
 crate: os_pipe 1.2.3
 Licence: MIT
 Source: https://github.com/oconnor663/os_pipe.rs
-[[ file LICENSE: shared text T75 ]]
+[[ file LICENSE: shared text T76 ]]
 
 ==============================================================================
 crate: pango 0.18.3
@@ -19161,31 +19189,31 @@ Source: https://github.com/servo/rust-url/
 crate: phf 0.13.1
 Licence: MIT
 Source: https://github.com/rust-phf/rust-phf
-[[ file LICENSE: shared text T76 ]]
+[[ file LICENSE: shared text T77 ]]
 
 ==============================================================================
 crate: phf_codegen 0.13.1
 Licence: MIT
 Source: https://github.com/rust-phf/rust-phf
-[[ file LICENSE: shared text T76 ]]
+[[ file LICENSE: shared text T77 ]]
 
 ==============================================================================
 crate: phf_generator 0.13.1
 Licence: MIT
 Source: https://github.com/rust-phf/rust-phf
-[[ file LICENSE: shared text T76 ]]
+[[ file LICENSE: shared text T77 ]]
 
 ==============================================================================
 crate: phf_macros 0.13.1
 Licence: MIT
 Source: https://github.com/rust-phf/rust-phf
-[[ file LICENSE: shared text T76 ]]
+[[ file LICENSE: shared text T77 ]]
 
 ==============================================================================
 crate: phf_shared 0.13.1
 Licence: MIT
 Source: https://github.com/rust-phf/rust-phf
-[[ file LICENSE: shared text T76 ]]
+[[ file LICENSE: shared text T77 ]]
 
 ==============================================================================
 crate: pin-project-lite 0.2.17
@@ -19239,14 +19267,14 @@ crate: png 0.17.16
 Licence: MIT OR Apache-2.0
 Source: https://github.com/image-rs/image-png
 [[ file LICENSE-APACHE: shared text T12 ]]
-[[ file LICENSE-MIT: shared text T77 ]]
+[[ file LICENSE-MIT: shared text T78 ]]
 
 ==============================================================================
 crate: png 0.18.1
 Licence: MIT OR Apache-2.0
 Source: https://github.com/image-rs/image-png
 [[ file LICENSE-APACHE: shared text T12 ]]
-[[ file LICENSE-MIT: shared text T77 ]]
+[[ file LICENSE-MIT: shared text T78 ]]
 
 ==============================================================================
 crate: polling 3.11.0
@@ -19535,9 +19563,10 @@ SOFTWARE.
 
 ==============================================================================
 crate: prettyplease 0.2.37
-Licence: unknown here
-Source: https://crates.io/crates/prettyplease/0.2.37
-Note: Its source was not in the local cargo registry where this file was generated, so its licence files are not included; the SPDX licence and repository above are from its lock file and crates.io.
+Licence: MIT OR Apache-2.0
+Source: https://github.com/dtolnay/prettyplease
+[[ file LICENSE-APACHE: shared text T11 ]]
+[[ file LICENSE-MIT: shared text T6 ]]
 
 ==============================================================================
 crate: primal-check 0.3.4
@@ -19597,15 +19626,15 @@ Source: https://github.com/bkchr/proc-macro-crate
 crate: proc-macro-error 1.0.4
 Licence: MIT OR Apache-2.0
 Source: https://gitlab.com/CreepySkeleton/proc-macro-error
-[[ file LICENSE-APACHE: shared text T78 ]]
-[[ file LICENSE-MIT: shared text T79 ]]
+[[ file LICENSE-APACHE: shared text T79 ]]
+[[ file LICENSE-MIT: shared text T80 ]]
 
 ==============================================================================
 crate: proc-macro-error-attr 1.0.4
 Licence: MIT OR Apache-2.0
 Source: https://gitlab.com/CreepySkeleton/proc-macro-error
-[[ file LICENSE-APACHE: shared text T78 ]]
-[[ file LICENSE-MIT: shared text T79 ]]
+[[ file LICENSE-APACHE: shared text T79 ]]
+[[ file LICENSE-MIT: shared text T80 ]]
 
 ==============================================================================
 crate: proc-macro2 1.0.107
@@ -19622,39 +19651,53 @@ Source: https://github.com/wesleywiser/process_path
 [[ file LICENSE-MIT: shared text T68 ]]
 
 ==============================================================================
+crate: pulseaudio 0.3.2
+Licence: MIT
+Source: https://github.com/colinmarc/pulseaudio-rs
+[[ begin file LICENSE.md ]]
+Copyright 2023 Colin Marc <hi@colinmarc.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+[[ end file LICENSE.md ]]
+
+==============================================================================
 crate: pyo3 0.29.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/pyo3/pyo3
-[[ file LICENSE-APACHE: shared text T80 ]]
-[[ file LICENSE-MIT: shared text T81 ]]
+[[ file LICENSE-APACHE: shared text T81 ]]
+[[ file LICENSE-MIT: shared text T82 ]]
 
 ==============================================================================
 crate: pyo3-build-config 0.29.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/pyo3/pyo3
-[[ file LICENSE-APACHE: shared text T80 ]]
-[[ file LICENSE-MIT: shared text T81 ]]
+[[ file LICENSE-APACHE: shared text T81 ]]
+[[ file LICENSE-MIT: shared text T82 ]]
 
 ==============================================================================
 crate: pyo3-ffi 0.29.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/pyo3/pyo3
-[[ file LICENSE-APACHE: shared text T80 ]]
-[[ file LICENSE-MIT: shared text T81 ]]
+[[ file LICENSE-APACHE: shared text T81 ]]
+[[ file LICENSE-MIT: shared text T82 ]]
 
 ==============================================================================
 crate: pyo3-macros 0.29.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/pyo3/pyo3
-[[ file LICENSE-APACHE: shared text T80 ]]
-[[ file LICENSE-MIT: shared text T81 ]]
+[[ file LICENSE-APACHE: shared text T81 ]]
+[[ file LICENSE-MIT: shared text T82 ]]
 
 ==============================================================================
 crate: pyo3-macros-backend 0.29.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/pyo3/pyo3
-[[ file LICENSE-APACHE: shared text T80 ]]
-[[ file LICENSE-MIT: shared text T81 ]]
+[[ file LICENSE-APACHE: shared text T81 ]]
+[[ file LICENSE-MIT: shared text T82 ]]
 
 ==============================================================================
 crate: quick-xml 0.42.0
@@ -20486,7 +20529,7 @@ Source: https://github.com/ejmahler/RustFFT
 crate: rustix 1.1.5
 Licence: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
 Source: https://github.com/bytecodealliance/rustix
-[[ file COPYRIGHT: shared text T82 ]]
+[[ file COPYRIGHT: shared text T83 ]]
 [[ file LICENSE-APACHE: shared text T12 ]]
 [[ file LICENSE-Apache-2.0_WITH_LLVM-exception: shared text T67 ]]
 [[ file LICENSE-MIT: shared text T6 ]]
@@ -20495,7 +20538,7 @@ Source: https://github.com/bytecodealliance/rustix
 crate: rustix 1.1.6
 Licence: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
 Source: https://github.com/bytecodealliance/rustix
-[[ file COPYRIGHT: shared text T82 ]]
+[[ file COPYRIGHT: shared text T83 ]]
 [[ file LICENSE-APACHE: shared text T12 ]]
 [[ file LICENSE-Apache-2.0_WITH_LLVM-exception: shared text T67 ]]
 [[ file LICENSE-MIT: shared text T6 ]]
@@ -20512,32 +20555,32 @@ crate: same-file 1.0.6
 Licence: Unlicense/MIT
 Source: https://github.com/BurntSushi/same-file
 [[ file COPYING: shared text T7 ]]
-[[ file LICENSE-MIT: shared text T83 ]]
+[[ file LICENSE-MIT: shared text T84 ]]
 [[ file UNLICENSE: shared text T9 ]]
 
 ==============================================================================
 crate: schemars 0.8.22
 Licence: MIT
 Source: https://github.com/GREsau/schemars
-[[ file LICENSE: shared text T84 ]]
+[[ file LICENSE: shared text T85 ]]
 
 ==============================================================================
 crate: schemars 0.9.0
 Licence: MIT
 Source: https://github.com/GREsau/schemars
-[[ file LICENSE: shared text T84 ]]
+[[ file LICENSE: shared text T85 ]]
 
 ==============================================================================
 crate: schemars 1.2.2
 Licence: MIT
 Source: https://github.com/GREsau/schemars
-[[ file LICENSE: shared text T84 ]]
+[[ file LICENSE: shared text T85 ]]
 
 ==============================================================================
 crate: schemars_derive 0.8.22
 Licence: MIT
 Source: https://github.com/GREsau/schemars
-[[ file LICENSE: shared text T84 ]]
+[[ file LICENSE: shared text T85 ]]
 
 ==============================================================================
 crate: scopeguard 1.2.0
@@ -20577,7 +20620,7 @@ crate: selectors 0.38.0
 Licence: MPL-2.0
 Source: https://github.com/servo/stylo
 Note: The published crate carries no licence file; the texts below are vendored in scripts/licence_texts/crate/selectors-0.38.0/: reconstructed from SPDX MPL-2.0, holders from authors in the crate's Cargo.toml. Its SOURCE.txt gives the URL of each file.
-[[ file LICENSE: shared text T74 ]]
+[[ file LICENSE: shared text T75 ]]
 [[ begin file SOURCE.txt ]]
 reconstructed from SPDX MPL-2.0, holders from authors in the crate's Cargo.toml
 
@@ -20650,14 +20693,14 @@ crate: serde_spanned 0.6.9
 Licence: MIT OR Apache-2.0
 Source: https://github.com/toml-rs/toml
 [[ file LICENSE-APACHE: shared text T30 ]]
-[[ file LICENSE-MIT: shared text T85 ]]
+[[ file LICENSE-MIT: shared text T86 ]]
 
 ==============================================================================
 crate: serde_spanned 1.1.1
 Licence: MIT OR Apache-2.0
 Source: https://github.com/toml-rs/toml
 [[ file LICENSE-APACHE: shared text T30 ]]
-[[ file LICENSE-MIT: shared text T85 ]]
+[[ file LICENSE-MIT: shared text T86 ]]
 
 ==============================================================================
 crate: serde_with 3.24.0
@@ -20678,14 +20721,14 @@ crate: serialize-to-javascript 0.1.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/chippers/serialize-to-javascript
 [[ file LICENSE-APACHE: shared text T29 ]]
-[[ file LICENSE-MIT: shared text T86 ]]
+[[ file LICENSE-MIT: shared text T87 ]]
 
 ==============================================================================
 crate: serialize-to-javascript-impl 0.1.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/chippers/serialize-to-javascript
 [[ file LICENSE-APACHE: shared text T29 ]]
-[[ file LICENSE-MIT: shared text T86 ]]
+[[ file LICENSE-MIT: shared text T87 ]]
 
 ==============================================================================
 crate: servo_arc 0.4.3
@@ -20733,21 +20776,21 @@ DEALINGS IN THE SOFTWARE.
 crate: shared_child 1.1.2
 Licence: MIT
 Source: https://github.com/oconnor663/shared_child.rs
-[[ file LICENSE: shared text T75 ]]
+[[ file LICENSE: shared text T76 ]]
 
 ==============================================================================
 crate: shlex 1.3.0
 Licence: MIT OR Apache-2.0
 Source: https://github.com/comex/rust-shlex
-[[ file LICENSE-APACHE: shared text T87 ]]
-[[ file LICENSE-MIT: shared text T88 ]]
+[[ file LICENSE-APACHE: shared text T88 ]]
+[[ file LICENSE-MIT: shared text T89 ]]
 
 ==============================================================================
 crate: shlex 2.0.1
 Licence: MIT OR Apache-2.0
 Source: https://github.com/comex/rust-shlex
-[[ file LICENSE-APACHE: shared text T87 ]]
-[[ file LICENSE-MIT: shared text T88 ]]
+[[ file LICENSE-APACHE: shared text T88 ]]
+[[ file LICENSE-MIT: shared text T89 ]]
 
 ==============================================================================
 crate: sigchld 0.2.5
@@ -20790,14 +20833,14 @@ crate: signal-hook 0.4.4
 Licence: MIT OR Apache-2.0
 Source: https://github.com/vorner/signal-hook
 [[ file LICENSE-APACHE: shared text T12 ]]
-[[ file LICENSE-MIT: shared text T89 ]]
+[[ file LICENSE-MIT: shared text T90 ]]
 
 ==============================================================================
 crate: signal-hook-registry 1.4.8
 Licence: MIT OR Apache-2.0
 Source: https://github.com/vorner/signal-hook
 [[ file LICENSE-APACHE: shared text T12 ]]
-[[ file LICENSE-MIT: shared text T89 ]]
+[[ file LICENSE-MIT: shared text T90 ]]
 
 ==============================================================================
 crate: simd-adler32 0.3.10
@@ -20838,7 +20881,7 @@ Source: https://github.com/seancroach/simd_cesu8
 crate: simdutf8 0.1.5
 Licence: MIT OR Apache-2.0
 Source: https://github.com/rusticstuff/simdutf8
-[[ file LICENSE-Apache: shared text T90 ]]
+[[ file LICENSE-Apache: shared text T91 ]]
 [[ begin file LICENSE-MIT ]]
 MIT License
 
@@ -21662,28 +21705,28 @@ crate: tauri 2.12.1
 Licence: Apache-2.0 OR MIT
 Source: https://github.com/tauri-apps/tauri
 [[ file LICENSE-APACHE-2.0: shared text T4 ]]
-[[ file LICENSE-MIT: shared text T91 ]]
+[[ file LICENSE-MIT: shared text T92 ]]
 
 ==============================================================================
 crate: tauri-build 2.7.1
 Licence: Apache-2.0 OR MIT
 Source: https://github.com/tauri-apps/tauri
 [[ file LICENSE-APACHE-2.0: shared text T4 ]]
-[[ file LICENSE-MIT: shared text T91 ]]
+[[ file LICENSE-MIT: shared text T92 ]]
 
 ==============================================================================
 crate: tauri-codegen 2.7.1
 Licence: Apache-2.0 OR MIT
 Source: https://github.com/tauri-apps/tauri
 [[ file LICENSE-APACHE-2.0: shared text T4 ]]
-[[ file LICENSE-MIT: shared text T91 ]]
+[[ file LICENSE-MIT: shared text T92 ]]
 
 ==============================================================================
 crate: tauri-macros 2.7.1
 Licence: Apache-2.0 OR MIT
 Source: https://github.com/tauri-apps/tauri
 [[ file LICENSE-APACHE-2.0: shared text T4 ]]
-[[ file LICENSE-MIT: shared text T91 ]]
+[[ file LICENSE-MIT: shared text T92 ]]
 
 ==============================================================================
 crate: tauri-plugin 2.7.1
@@ -21691,7 +21734,7 @@ Licence: Apache-2.0 OR MIT
 Source: https://github.com/tauri-apps/tauri
 Note: The published crate carries no licence file; the texts below are vendored in scripts/licence_texts/crate/tauri-plugin-2.7.1/: upstream files from https://github.com/tauri-apps/tauri at 30da1fd6e17de6107ecc850c95dfb16b5729f2dd. Its SOURCE.txt gives the URL of each file.
 [[ file LICENSE-APACHE-2.0: shared text T4 ]]
-[[ file LICENSE-MIT: shared text T91 ]]
+[[ file LICENSE-MIT: shared text T92 ]]
 [[ begin file LICENSE.spdx ]]
 SPDXVersion: SPDX-2.1
 DataLicense: CC0-1.0
@@ -21730,32 +21773,32 @@ Files:
 crate: tauri-plugin-dialog 2.8.1
 Licence: Apache-2.0 OR MIT
 Source: https://github.com/tauri-apps/plugins-workspace
-[[ file LICENSE.spdx: shared text T92 ]]
-[[ file LICENSE_APACHE-2.0: shared text T90 ]]
-[[ file LICENSE_MIT: shared text T93 ]]
+[[ file LICENSE.spdx: shared text T93 ]]
+[[ file LICENSE_APACHE-2.0: shared text T91 ]]
+[[ file LICENSE_MIT: shared text T94 ]]
 
 ==============================================================================
 crate: tauri-plugin-fs 2.6.0
 Licence: Apache-2.0 OR MIT
 Source: https://github.com/tauri-apps/plugins-workspace
-[[ file LICENSE.spdx: shared text T92 ]]
-[[ file LICENSE_APACHE-2.0: shared text T90 ]]
-[[ file LICENSE_MIT: shared text T93 ]]
+[[ file LICENSE.spdx: shared text T93 ]]
+[[ file LICENSE_APACHE-2.0: shared text T91 ]]
+[[ file LICENSE_MIT: shared text T94 ]]
 
 ==============================================================================
 crate: tauri-plugin-shell 2.4.0
 Licence: Apache-2.0 OR MIT
 Source: https://github.com/tauri-apps/plugins-workspace
-[[ file LICENSE.spdx: shared text T92 ]]
-[[ file LICENSE_APACHE-2.0: shared text T90 ]]
-[[ file LICENSE_MIT: shared text T93 ]]
+[[ file LICENSE.spdx: shared text T93 ]]
+[[ file LICENSE_APACHE-2.0: shared text T91 ]]
+[[ file LICENSE_MIT: shared text T94 ]]
 
 ==============================================================================
 crate: tauri-plugin-single-instance 2.5.5
 Licence: Apache-2.0 OR MIT
 Source: https://github.com/tauri-apps/plugins-workspace
-[[ file LICENSE.spdx: shared text T92 ]]
-[[ file LICENSE_APACHE-2.0: shared text T90 ]]
+[[ file LICENSE.spdx: shared text T93 ]]
+[[ file LICENSE_APACHE-2.0: shared text T91 ]]
 [[ begin file LICENSE_MIT ]]
 MIT License
 
@@ -21785,21 +21828,21 @@ crate: tauri-runtime 2.12.1
 Licence: Apache-2.0 OR MIT
 Source: https://github.com/tauri-apps/tauri
 [[ file LICENSE-APACHE-2.0: shared text T4 ]]
-[[ file LICENSE-MIT: shared text T91 ]]
+[[ file LICENSE-MIT: shared text T92 ]]
 
 ==============================================================================
 crate: tauri-runtime-wry 2.12.1
 Licence: Apache-2.0 OR MIT
 Source: https://github.com/tauri-apps/tauri
 [[ file LICENSE-APACHE-2.0: shared text T4 ]]
-[[ file LICENSE-MIT: shared text T91 ]]
+[[ file LICENSE-MIT: shared text T92 ]]
 
 ==============================================================================
 crate: tauri-utils 2.10.1
 Licence: Apache-2.0 OR MIT
 Source: https://github.com/tauri-apps/tauri
 [[ file LICENSE-APACHE-2.0: shared text T4 ]]
-[[ file LICENSE-MIT: shared text T91 ]]
+[[ file LICENSE-MIT: shared text T92 ]]
 
 ==============================================================================
 crate: tauri-winres 0.3.6
@@ -21935,21 +21978,21 @@ crate: time 0.3.55
 Licence: MIT OR Apache-2.0
 Source: https://github.com/time-rs/time
 [[ file LICENSE-Apache: shared text T4 ]]
-[[ file LICENSE-MIT: shared text T94 ]]
+[[ file LICENSE-MIT: shared text T95 ]]
 
 ==============================================================================
 crate: time-core 0.1.9
 Licence: MIT OR Apache-2.0
 Source: https://github.com/time-rs/time
 [[ file LICENSE-Apache: shared text T4 ]]
-[[ file LICENSE-MIT: shared text T94 ]]
+[[ file LICENSE-MIT: shared text T95 ]]
 
 ==============================================================================
 crate: time-macros 0.2.32
 Licence: MIT OR Apache-2.0
 Source: https://github.com/time-rs/time
 [[ file LICENSE-Apache: shared text T4 ]]
-[[ file LICENSE-MIT: shared text T94 ]]
+[[ file LICENSE-MIT: shared text T95 ]]
 
 ==============================================================================
 crate: tinystr 0.8.4
@@ -21975,27 +22018,27 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 crate: tokio 1.53.1
 Licence: MIT
 Source: https://github.com/tokio-rs/tokio
-[[ file LICENSE: shared text T95 ]]
+[[ file LICENSE: shared text T96 ]]
 
 ==============================================================================
 crate: tokio-util 0.7.19
 Licence: MIT
 Source: https://github.com/tokio-rs/tokio
-[[ file LICENSE: shared text T95 ]]
+[[ file LICENSE: shared text T96 ]]
 
 ==============================================================================
 crate: toml 0.8.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/toml-rs/toml
 [[ file LICENSE-APACHE: shared text T30 ]]
-[[ file LICENSE-MIT: shared text T85 ]]
+[[ file LICENSE-MIT: shared text T86 ]]
 
 ==============================================================================
 crate: toml 1.1.6+spec-1.1.0
 Licence: MIT OR Apache-2.0
 Source: https://github.com/toml-rs/toml
 [[ file LICENSE-APACHE: shared text T30 ]]
-[[ file LICENSE-MIT: shared text T85 ]]
+[[ file LICENSE-MIT: shared text T86 ]]
 
 ==============================================================================
 crate: toml_datetime 0.6.3
@@ -22009,48 +22052,48 @@ crate: toml_datetime 1.1.1+spec-1.1.0
 Licence: MIT OR Apache-2.0
 Source: https://github.com/toml-rs/toml
 [[ file LICENSE-APACHE: shared text T30 ]]
-[[ file LICENSE-MIT: shared text T85 ]]
+[[ file LICENSE-MIT: shared text T86 ]]
 
 ==============================================================================
 crate: toml_edit 0.19.15
 Licence: MIT OR Apache-2.0
 Source: https://github.com/toml-rs/toml
 [[ file LICENSE-APACHE: shared text T30 ]]
-[[ file LICENSE-MIT: shared text T85 ]]
+[[ file LICENSE-MIT: shared text T86 ]]
 
 ==============================================================================
 crate: toml_edit 0.20.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/toml-rs/toml
 [[ file LICENSE-APACHE: shared text T30 ]]
-[[ file LICENSE-MIT: shared text T85 ]]
+[[ file LICENSE-MIT: shared text T86 ]]
 
 ==============================================================================
 crate: toml_edit 0.25.15+spec-1.1.0
 Licence: MIT OR Apache-2.0
 Source: https://github.com/toml-rs/toml
 [[ file LICENSE-APACHE: shared text T30 ]]
-[[ file LICENSE-MIT: shared text T85 ]]
+[[ file LICENSE-MIT: shared text T86 ]]
 
 ==============================================================================
 crate: toml_parser 1.1.3+spec-1.1.0
 Licence: MIT OR Apache-2.0
 Source: https://github.com/toml-rs/toml
 [[ file LICENSE-APACHE: shared text T30 ]]
-[[ file LICENSE-MIT: shared text T85 ]]
+[[ file LICENSE-MIT: shared text T86 ]]
 
 ==============================================================================
 crate: toml_writer 1.1.2+spec-1.1.0
 Licence: MIT OR Apache-2.0
 Source: https://github.com/toml-rs/toml
 [[ file LICENSE-APACHE: shared text T30 ]]
-[[ file LICENSE-MIT: shared text T85 ]]
+[[ file LICENSE-MIT: shared text T86 ]]
 
 ==============================================================================
 crate: tower 0.5.3
 Licence: MIT
 Source: https://github.com/tower-rs/tower
-[[ file LICENSE: shared text T96 ]]
+[[ file LICENSE: shared text T97 ]]
 
 ==============================================================================
 crate: tower-http 0.6.11
@@ -22088,31 +22131,31 @@ DEALINGS IN THE SOFTWARE.
 crate: tower-layer 0.3.3
 Licence: MIT
 Source: https://github.com/tower-rs/tower
-[[ file LICENSE: shared text T96 ]]
+[[ file LICENSE: shared text T97 ]]
 
 ==============================================================================
 crate: tower-service 0.3.3
 Licence: MIT
 Source: https://github.com/tower-rs/tower
-[[ file LICENSE: shared text T96 ]]
+[[ file LICENSE: shared text T97 ]]
 
 ==============================================================================
 crate: tracing 0.1.44
 Licence: MIT
 Source: https://github.com/tokio-rs/tracing
-[[ file LICENSE: shared text T97 ]]
+[[ file LICENSE: shared text T98 ]]
 
 ==============================================================================
 crate: tracing-attributes 0.1.31
 Licence: MIT
 Source: https://github.com/tokio-rs/tracing
-[[ file LICENSE: shared text T97 ]]
+[[ file LICENSE: shared text T98 ]]
 
 ==============================================================================
 crate: tracing-core 0.1.36
 Licence: MIT
 Source: https://github.com/tokio-rs/tracing
-[[ file LICENSE: shared text T97 ]]
+[[ file LICENSE: shared text T98 ]]
 
 ==============================================================================
 crate: transpose 0.2.3
@@ -22354,7 +22397,7 @@ crate: tray-icon 0.25.1
 Licence: MIT OR Apache-2.0
 Source: https://github.com/tauri-apps/tray-icon
 [[ file LICENSE-APACHE: shared text T12 ]]
-[[ file LICENSE-MIT: shared text T72 ]]
+[[ file LICENSE-MIT: shared text T73 ]]
 [[ begin file LICENSE.spdx ]]
 SPDXVersion: SPDX-2.1
 DataLicense: CC0-1.0
@@ -22921,13 +22964,13 @@ Source: https://github.com/coupler-rs/vst3-rs
 crate: vswhom 0.1.0
 Licence: MIT
 Source: https://github.com/nabijaczleweli/vswhom.rs
-[[ file LICENSE: shared text T98 ]]
+[[ file LICENSE: shared text T99 ]]
 
 ==============================================================================
 crate: vswhom-sys 0.1.3
 Licence: MIT
 Source: https://github.com/nabijaczleweli/vswhom-sys.rs
-[[ file LICENSE: shared text T98 ]]
+[[ file LICENSE: shared text T99 ]]
 
 ==============================================================================
 crate: walkdir 2.5.0
@@ -23323,7 +23366,7 @@ crate: webview2-com 0.39.1
 Licence: MIT
 Source: https://github.com/wravery/webview2-rs
 Note: The published crate carries no licence file; the texts below are vendored in scripts/licence_texts/crate/webview2-com-0.39.1/: upstream files from https://github.com/wravery/webview2-rs at edc2caf886175ccaebe86078c9cfe1ae2a187328. Its SOURCE.txt gives the URL of each file.
-[[ file LICENSE: shared text T99 ]]
+[[ file LICENSE: shared text T100 ]]
 [[ begin file SOURCE.txt ]]
 Upstream licence files for this package, fetched from its source repository.
 Repository: https://github.com/wravery/webview2-rs
@@ -23339,7 +23382,7 @@ crate: webview2-com-macros 0.8.1
 Licence: MIT
 Source: https://github.com/wravery/webview2-rs
 Note: The published crate carries no licence file; the texts below are vendored in scripts/licence_texts/crate/webview2-com-macros-0.8.1/: upstream files from https://github.com/wravery/webview2-rs at dffa41a8a46d3f5565eefbff2de57d38d399f158. Its SOURCE.txt gives the URL of each file.
-[[ file LICENSE: shared text T99 ]]
+[[ file LICENSE: shared text T100 ]]
 [[ begin file SOURCE.txt ]]
 Upstream licence files for this package, fetched from its source repository.
 Repository: https://github.com/wravery/webview2-rs
@@ -23355,7 +23398,7 @@ crate: webview2-com-sys 0.39.1
 Licence: MIT
 Source: https://github.com/wravery/webview2-rs
 Note: The published crate carries no licence file; the texts below are vendored in scripts/licence_texts/crate/webview2-com-sys-0.39.1/: upstream files from https://github.com/wravery/webview2-rs at edc2caf886175ccaebe86078c9cfe1ae2a187328. Its SOURCE.txt gives the URL of each file.
-[[ file LICENSE: shared text T99 ]]
+[[ file LICENSE: shared text T100 ]]
 [[ begin file SOURCE.txt ]]
 Upstream licence files for this package, fetched from its source repository.
 Repository: https://github.com/wravery/webview2-rs
@@ -23399,7 +23442,7 @@ Licence: MIT/Apache-2.0
 Source: https://github.com/retep998/winapi-rs
 Note: The published crate carries no licence file; the texts below are vendored in scripts/licence_texts/crate/winapi-i686-pc-windows-gnu-0.4.0/: upstream files from https://github.com/retep998/winapi-rs at 9497609ef44cc9bcd16cd2411c0ee6ccaf5483aa. Its SOURCE.txt gives the URL of each file.
 [[ file LICENSE-APACHE: shared text T64 ]]
-[[ file LICENSE-MIT: shared text T100 ]]
+[[ file LICENSE-MIT: shared text T101 ]]
 [[ begin file SOURCE.txt ]]
 Upstream licence files for this package, fetched from its source repository.
 Repository: https://github.com/retep998/winapi-rs
@@ -23416,7 +23459,7 @@ crate: winapi-util 0.1.11
 Licence: Unlicense OR MIT
 Source: https://github.com/BurntSushi/winapi-util
 [[ file COPYING: shared text T7 ]]
-[[ file LICENSE-MIT: shared text T83 ]]
+[[ file LICENSE-MIT: shared text T84 ]]
 [[ file UNLICENSE: shared text T9 ]]
 
 ==============================================================================
@@ -23425,7 +23468,7 @@ Licence: MIT/Apache-2.0
 Source: https://github.com/retep998/winapi-rs
 Note: The published crate carries no licence file; the texts below are vendored in scripts/licence_texts/crate/winapi-x86_64-pc-windows-gnu-0.4.0/: upstream files from https://github.com/retep998/winapi-rs at 9497609ef44cc9bcd16cd2411c0ee6ccaf5483aa. Its SOURCE.txt gives the URL of each file.
 [[ file LICENSE-APACHE: shared text T64 ]]
-[[ file LICENSE-MIT: shared text T100 ]]
+[[ file LICENSE-MIT: shared text T101 ]]
 [[ begin file SOURCE.txt ]]
 Upstream licence files for this package, fetched from its source repository.
 Repository: https://github.com/retep998/winapi-rs
@@ -23491,314 +23534,314 @@ Creator: Person: Daniel Thompson-Yvetot
 crate: windows 0.62.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows-collections 0.3.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows-core 0.62.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows-future 0.3.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows-implement 0.60.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows-interface 0.59.3
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows-link 0.2.1
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows-numerics 0.3.1
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows-result 0.4.1
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows-strings 0.5.1
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows-sys 0.45.0
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows-sys 0.52.0
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows-sys 0.59.0
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows-sys 0.60.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows-sys 0.61.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows-targets 0.42.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows-targets 0.52.6
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows-targets 0.53.5
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows-threading 0.2.1
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows-version 0.1.7
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_aarch64_gnullvm 0.42.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_aarch64_gnullvm 0.52.6
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_aarch64_gnullvm 0.53.1
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_aarch64_msvc 0.42.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_aarch64_msvc 0.52.6
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_aarch64_msvc 0.53.1
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_i686_gnu 0.42.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_i686_gnu 0.52.6
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_i686_gnu 0.53.1
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_i686_gnullvm 0.52.6
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_i686_gnullvm 0.53.1
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_i686_msvc 0.42.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_i686_msvc 0.52.6
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_i686_msvc 0.53.1
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_x86_64_gnu 0.42.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_x86_64_gnu 0.52.6
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_x86_64_gnu 0.53.1
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_x86_64_gnullvm 0.42.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_x86_64_gnullvm 0.52.6
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_x86_64_gnullvm 0.53.1
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_x86_64_msvc 0.42.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_x86_64_msvc 0.52.6
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: windows_x86_64_msvc 0.53.1
 Licence: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-[[ file license-apache-2.0: shared text T101 ]]
-[[ file license-mit: shared text T102 ]]
+[[ file license-apache-2.0: shared text T102 ]]
+[[ file license-mit: shared text T103 ]]
 
 ==============================================================================
 crate: winnow 0.5.40
 Licence: MIT
 Source: https://github.com/winnow-rs/winnow
-[[ file LICENSE-MIT: shared text T103 ]]
+[[ file LICENSE-MIT: shared text T104 ]]
 
 ==============================================================================
 crate: winnow 1.0.4
 Licence: MIT
 Source: https://github.com/winnow-rs/winnow
-[[ file LICENSE-MIT: shared text T103 ]]
+[[ file LICENSE-MIT: shared text T104 ]]
 
 ==============================================================================
 crate: winreg 0.55.0
@@ -23908,14 +23951,14 @@ crate: x11rb 0.13.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/psychon/x11rb
 [[ file LICENSE-APACHE: shared text T2 ]]
-[[ file LICENSE-MIT: shared text T104 ]]
+[[ file LICENSE-MIT: shared text T105 ]]
 
 ==============================================================================
 crate: x11rb-protocol 0.13.2
 Licence: MIT OR Apache-2.0
 Source: https://github.com/psychon/x11rb
 [[ file LICENSE-APACHE: shared text T2 ]]
-[[ file LICENSE-MIT: shared text T104 ]]
+[[ file LICENSE-MIT: shared text T105 ]]
 
 ==============================================================================
 crate: yoke 0.8.3
@@ -23933,19 +23976,19 @@ Source: https://github.com/unicode-org/icu4x
 crate: zbus 5.19.0
 Licence: MIT
 Source: https://github.com/z-galaxy/zbus/
-[[ file LICENSE: shared text T105 ]]
+[[ file LICENSE: shared text T106 ]]
 
 ==============================================================================
 crate: zbus_macros 5.19.0
 Licence: MIT
 Source: https://github.com/z-galaxy/zbus/
-[[ file LICENSE: shared text T105 ]]
+[[ file LICENSE: shared text T106 ]]
 
 ==============================================================================
 crate: zbus_names 4.3.5
 Licence: MIT
 Source: https://github.com/z-galaxy/zbus/
-[[ file LICENSE: shared text T105 ]]
+[[ file LICENSE: shared text T106 ]]
 
 ==============================================================================
 crate: zcheapstr 1.4.0
@@ -24045,13 +24088,13 @@ Source: https://github.com/dtolnay/zmij
 crate: zvariant 5.15.1
 Licence: MIT
 Source: https://github.com/z-galaxy/zbus/
-[[ file LICENSE: shared text T105 ]]
+[[ file LICENSE: shared text T106 ]]
 
 ==============================================================================
 crate: zvariant_derive 5.15.1
 Licence: MIT
 Source: https://github.com/z-galaxy/zbus/
-[[ file LICENSE: shared text T105 ]]
+[[ file LICENSE: shared text T106 ]]
 
 ==============================================================================
 crate: zvariant_utils 4.2.0
@@ -25775,7 +25818,7 @@ library: lilv 0.28.0
 Licence: ISC
 Source: https://drobilla.net/software/lilv
 Note: A separate shared library the helpers load, copied from the build machine: on macOS into formwav.app/Contents/Frameworks, on Windows beside the helpers; on Linux the system's copy is used and not bundled. It can be replaced with another build of the same library.
-[[ file COPYING: shared text T106 ]]
+[[ file COPYING: shared text T107 ]]
 [[ begin file AUTHORS ]]
 Author:
 	David Robillard <d@drobilla.net>
@@ -26925,15 +26968,15 @@ LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
 OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 [[ end file COPYING ]]
-[[ file AUTHORS: shared text T107 ]]
+[[ file AUTHORS: shared text T108 ]]
 
 ==============================================================================
 library: sord 0.16.22
 Licence: ISC
 Source: https://drobilla.net/software/sord
 Note: A separate shared library the helpers load, copied from the build machine: on macOS into formwav.app/Contents/Frameworks, on Windows beside the helpers; on Linux the system's copy is used and not bundled. It can be replaced with another build of the same library.
-[[ file COPYING: shared text T106 ]]
-[[ file AUTHORS: shared text T107 ]]
+[[ file COPYING: shared text T107 ]]
+[[ file AUTHORS: shared text T108 ]]
 
 ==============================================================================
 library: sratom 0.6.22
@@ -32714,6 +32757,28 @@ Permission is granted to anyone to use this software for any purpose, including 
 [[ end shared text T71 ]]
 
 [[ begin shared text T72 ]]
+Copyright (c) 2014 Carl Lerche and other MIO contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+[[ end shared text T72 ]]
+
+[[ begin shared text T73 ]]
 MIT License
 
 Copyright (c) 2022-2022 Tauri Programme within The Commons Conservancy
@@ -32735,9 +32800,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-[[ end shared text T72 ]]
+[[ end shared text T73 ]]
 
-[[ begin shared text T73 ]]
+[[ begin shared text T74 ]]
 Copyright (c) 2018, Daniel Wagner-Hall
 All rights reserved.
 
@@ -32765,9 +32830,9 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-[[ end shared text T73 ]]
+[[ end shared text T74 ]]
 
-[[ begin shared text T74 ]]
+[[ begin shared text T75 ]]
 Mozilla Public License Version 2.0
 ==================================
 
@@ -33141,9 +33206,9 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 
   This Source Code Form is "Incompatible With Secondary Licenses", as
   defined by the Mozilla Public License, v. 2.0.
-[[ end shared text T74 ]]
+[[ end shared text T75 ]]
 
-[[ begin shared text T75 ]]
+[[ begin shared text T76 ]]
 The MIT License (MIT)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -33163,9 +33228,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
-[[ end shared text T75 ]]
+[[ end shared text T76 ]]
 
-[[ begin shared text T76 ]]
+[[ begin shared text T77 ]]
 The MIT License (MIT)
 
 Copyright (c) 2014-2022 Steven Fackler, Yuki Okushi
@@ -33186,9 +33251,9 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-[[ end shared text T76 ]]
+[[ end shared text T77 ]]
 
-[[ begin shared text T77 ]]
+[[ begin shared text T78 ]]
 Copyright (c) 2015 nwin
 
 Permission is hereby granted, free of charge, to any
@@ -33214,9 +33279,9 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
-[[ end shared text T77 ]]
+[[ end shared text T78 ]]
 
-[[ begin shared text T78 ]]
+[[ begin shared text T79 ]]
                               Apache License
                         Version 2.0, January 2004
                      http://www.apache.org/licenses/
@@ -33418,9 +33483,9 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
-[[ end shared text T78 ]]
+[[ end shared text T79 ]]
 
-[[ begin shared text T79 ]]
+[[ begin shared text T80 ]]
 MIT License
 
 Copyright (c) 2019-2020 CreepySkeleton
@@ -33442,9 +33507,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-[[ end shared text T79 ]]
+[[ end shared text T80 ]]
 
-[[ begin shared text T80 ]]
+[[ begin shared text T81 ]]
 Copyright (c) 2017-present PyO3 Project and Contributors.  https://github.com/PyO3
 
                               Apache License
@@ -33623,9 +33688,9 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
    of your accepting any such warranty or additional liability.
 
 END OF TERMS AND CONDITIONS
-[[ end shared text T80 ]]
+[[ end shared text T81 ]]
 
-[[ begin shared text T81 ]]
+[[ begin shared text T82 ]]
 Copyright (c) 2023-present PyO3 Project and Contributors.  https://github.com/PyO3
 
 Permission is hereby granted, free of charge, to any
@@ -33651,9 +33716,9 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
-[[ end shared text T81 ]]
+[[ end shared text T82 ]]
 
-[[ begin shared text T82 ]]
+[[ begin shared text T83 ]]
 Short version for non-lawyers:
 
 `rustix` is triple-licensed under Apache 2.0 with the LLVM Exception,
@@ -33683,9 +33748,9 @@ is licensed under:
    <http://opensource.org/licenses/MIT>,
 
 at your option.
-[[ end shared text T82 ]]
+[[ end shared text T83 ]]
 
-[[ begin shared text T83 ]]
+[[ begin shared text T84 ]]
 The MIT License (MIT)
 
 Copyright (c) 2017 Andrew Gallant
@@ -33707,9 +33772,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
-[[ end shared text T83 ]]
+[[ end shared text T84 ]]
 
-[[ begin shared text T84 ]]
+[[ begin shared text T85 ]]
 MIT License
 
 Copyright (c) 2019 Graham Esau
@@ -33731,34 +33796,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-[[ end shared text T84 ]]
-
-[[ begin shared text T85 ]]
-Copyright (c) Individual contributors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 [[ end shared text T85 ]]
 
 [[ begin shared text T86 ]]
-MIT License
-
-Copyright (c) 2021 Chip Reed
+Copyright (c) Individual contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -33780,6 +33821,30 @@ SOFTWARE.
 [[ end shared text T86 ]]
 
 [[ begin shared text T87 ]]
+MIT License
+
+Copyright (c) 2021 Chip Reed
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+[[ end shared text T87 ]]
+
+[[ begin shared text T88 ]]
 Copyright 2015 Nicholas Allegra (comex).
 
 Licensed under the Apache License, Version 2.0 (the "License");
@@ -33793,9 +33858,9 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
-[[ end shared text T87 ]]
+[[ end shared text T88 ]]
 
-[[ begin shared text T88 ]]
+[[ begin shared text T89 ]]
 The MIT License (MIT)
 
 Copyright (c) 2015 Nicholas Allegra (comex).
@@ -33817,9 +33882,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
-[[ end shared text T88 ]]
+[[ end shared text T89 ]]
 
-[[ begin shared text T89 ]]
+[[ begin shared text T90 ]]
 Copyright (c) 2017 tokio-jsonrpc developers
 
 Permission is hereby granted, free of charge, to any
@@ -33845,9 +33910,9 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
-[[ end shared text T89 ]]
+[[ end shared text T90 ]]
 
-[[ begin shared text T90 ]]
+[[ begin shared text T91 ]]
 
                                  Apache License
                            Version 2.0, January 2004
@@ -34025,9 +34090,9 @@ DEALINGS IN THE SOFTWARE.
       of your accepting any such warranty or additional liability.
 
    END OF TERMS AND CONDITIONS
-[[ end shared text T90 ]]
+[[ end shared text T91 ]]
 
-[[ begin shared text T91 ]]
+[[ begin shared text T92 ]]
 MIT License
 
 Copyright (c) 2017 - Present Tauri Apps Contributors
@@ -34049,9 +34114,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-[[ end shared text T91 ]]
+[[ end shared text T92 ]]
 
-[[ begin shared text T92 ]]
+[[ begin shared text T93 ]]
 SPDXVersion: SPDX-2.1
 DataLicense: CC0-1.0
 PackageName: tauri
@@ -34072,34 +34137,12 @@ PackageDownloadLocation: git://github.com/tauri-apps/tauri
 PackageDownloadLocation: git+https://github.com/tauri-apps/tauri.git
 PackageDownloadLocation: git+ssh://github.com/tauri-apps/tauri.git
 Creator: Person: Daniel Thompson-Yvetot
-[[ end shared text T92 ]]
-
-[[ begin shared text T93 ]]
-MIT License
-
-Copyright (c) 2017 - Present Tauri Apps Contributors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 [[ end shared text T93 ]]
 
 [[ begin shared text T94 ]]
-Copyright (c) Jacob Pratt et al.
+MIT License
+
+Copyright (c) 2017 - Present Tauri Apps Contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -34121,9 +34164,7 @@ SOFTWARE.
 [[ end shared text T94 ]]
 
 [[ begin shared text T95 ]]
-MIT License
-
-Copyright (c) Tokio Contributors
+Copyright (c) Jacob Pratt et al.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -34145,35 +34186,31 @@ SOFTWARE.
 [[ end shared text T95 ]]
 
 [[ begin shared text T96 ]]
-Copyright (c) 2019 Tower Contributors
+MIT License
 
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
+Copyright (c) Tokio Contributors
 
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 [[ end shared text T96 ]]
 
 [[ begin shared text T97 ]]
-Copyright (c) 2019 Tokio Contributors
+Copyright (c) 2019 Tower Contributors
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -34201,6 +34238,34 @@ DEALINGS IN THE SOFTWARE.
 [[ end shared text T97 ]]
 
 [[ begin shared text T98 ]]
+Copyright (c) 2019 Tokio Contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+[[ end shared text T98 ]]
+
+[[ begin shared text T99 ]]
 The MIT License (MIT)
 
 Copyright (c) 2019 nabijaczleweli
@@ -34222,9 +34287,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-[[ end shared text T98 ]]
+[[ end shared text T99 ]]
 
-[[ begin shared text T99 ]]
+[[ begin shared text T100 ]]
 MIT License
 
 Copyright (c) 2021 Bill Avery
@@ -34246,9 +34311,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-[[ end shared text T99 ]]
+[[ end shared text T100 ]]
 
-[[ begin shared text T100 ]]
+[[ begin shared text T101 ]]
 Copyright (c) 2015 The winapi-rs Developers
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -34268,9 +34333,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-[[ end shared text T100 ]]
+[[ end shared text T101 ]]
 
-[[ begin shared text T101 ]]
+[[ begin shared text T102 ]]
                                  Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/
@@ -34472,9 +34537,9 @@ SOFTWARE.
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
-[[ end shared text T101 ]]
+[[ end shared text T102 ]]
 
-[[ begin shared text T102 ]]
+[[ begin shared text T103 ]]
     MIT License
 
     Copyright (c) Microsoft Corporation.
@@ -34496,9 +34561,9 @@ SOFTWARE.
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE
-[[ end shared text T102 ]]
+[[ end shared text T103 ]]
 
-[[ begin shared text T103 ]]
+[[ begin shared text T104 ]]
 Permission is hereby granted, free of charge, to any person obtaining
 a copy of this software and associated documentation files (the
 "Software"), to deal in the Software without restriction, including
@@ -34517,38 +34582,10 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
 LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-[[ end shared text T103 ]]
-
-[[ begin shared text T104 ]]
-Copyright 2019 x11rb Contributers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
 [[ end shared text T104 ]]
 
 [[ begin shared text T105 ]]
-Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
+Copyright 2019 x11rb Contributers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -34576,6 +34613,34 @@ DEALINGS IN THE SOFTWARE.
 [[ end shared text T105 ]]
 
 [[ begin shared text T106 ]]
+Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+[[ end shared text T106 ]]
+
+[[ begin shared text T107 ]]
 Copyright 2011-2026 David Robillard <d@drobilla.net>
 
 Permission to use, copy, modify, and/or distribute this software for any
@@ -34589,8 +34654,8 @@ INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
 LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
 OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
-[[ end shared text T106 ]]
-
-[[ begin shared text T107 ]]
-David Robillard <d@drobilla.net>
 [[ end shared text T107 ]]
+
+[[ begin shared text T108 ]]
+David Robillard <d@drobilla.net>
+[[ end shared text T108 ]]
