@@ -241,16 +241,19 @@ def _wav_view(media_id: str):
     if fmt is None:
         raise media.MediaError("the stored WAV has no format chunk")
     tag, channels, rate, bits = fmt
+    # issue #56: 24-bit, 32-bit integer and 64-bit float WAVs are kept as imported, and are read here as well
+    frames = size // (channels * (bits // 8)) if bits % 8 == 0 and bits else 0
     if tag == 3 and bits == 32:
-        dtype = "<f4"
-    elif tag == 1 and bits == 16:
-        dtype = "<i2"
-    else:
-        raise media.MediaError(f"the stored WAV is format {tag} at {bits} bits, which sample drawing does not read")
-    frames = size // (channels * (bits // 8))
-    raw = np.memmap(path, dtype=dtype, mode="r", offset=offset, shape=(frames, channels))
-    view = raw if dtype == "<f4" else _Scaled(raw, 1.0 / 32768.0)
-    return view, rate
+        return np.memmap(path, dtype="<f4", mode="r", offset=offset, shape=(frames, channels)), rate
+    if tag == 3 and bits == 64:
+        return _Scaled(np.memmap(path, dtype="<f8", mode="r", offset=offset, shape=(frames, channels)), 1.0), rate
+    if tag == 1 and bits == 16:
+        return _Scaled(np.memmap(path, dtype="<i2", mode="r", offset=offset, shape=(frames, channels)), 1.0 / 32768.0), rate
+    if tag == 1 and bits == 24:
+        return _Packed24(np.memmap(path, dtype="u1", mode="r", offset=offset, shape=(frames, channels, 3))), rate
+    if tag == 1 and bits == 32:
+        return _Scaled(np.memmap(path, dtype="<i4", mode="r", offset=offset, shape=(frames, channels)), 1.0 / 2147483648.0), rate
+    raise media.MediaError(f"the stored WAV is format {tag} at {bits} bits; formwav reads 16, 24 and 32-bit integer and 32 and 64-bit float WAVs")
 
 
 class _Scaled:
@@ -271,6 +274,31 @@ class _Scaled:
         import numpy as np
 
         whole = np.asarray(self.raw, dtype=np.float32) * np.float32(self.scale)
+        return whole if dtype is None else whole.astype(dtype, copy=False)
+
+
+class _Packed24:
+    """issue #56: a 24-bit WAV mapped from disk as its bytes, three per sample, read as float32 slice by slice like
+    _Scaled: indexing frames and channels picks the bytes, and only those are joined into samples."""
+
+    def __init__(self, raw):
+        self.raw = raw
+        self.shape = raw.shape[:2]
+
+    @staticmethod
+    def _join(b):
+        import numpy as np
+
+        b = np.asarray(b, dtype=np.int32)
+        v = b[..., 0] | (b[..., 1] << 8) | (b[..., 2] << 16)
+        v = np.where(v >= 1 << 23, v - (1 << 24), v)
+        return (v * np.float32(1.0 / 8388608.0)).astype(np.float32)
+
+    def __getitem__(self, key):
+        return self._join(self.raw[key])
+
+    def __array__(self, dtype=None, copy=None):
+        whole = self._join(self.raw)
         return whole if dtype is None else whole.astype(dtype, copy=False)
 
 
