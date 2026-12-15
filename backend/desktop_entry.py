@@ -57,6 +57,19 @@ def tool_path() -> None:
         os.environ["PATH"] = os.pathsep.join([p for p in have if p] + extra)
 
 
+def system_libraries() -> None:
+    """The frozen engine on Linux starts with LD_LIBRARY_PATH naming its unpacked folder, and every helper it starts
+    (fwhost, fwlv2, ffmpeg) would inherit it and load the engine's copies of shared libraries before the system's, as
+    plug-ins then did with an older libstdc++. The loader read the value when the engine started, so the engine keeps
+    its own; the helpers get the value the launcher gave."""
+    if not getattr(sys, "frozen", False) or not sys.platform.startswith("linux"):
+        return
+    if "LD_LIBRARY_PATH_ORIG" in os.environ:
+        os.environ["LD_LIBRARY_PATH"] = os.environ["LD_LIBRARY_PATH_ORIG"]
+    else:
+        os.environ.pop("LD_LIBRARY_PATH", None)
+
+
 def load_env(path: Path) -> None:
     if not path.is_file():
         return
@@ -195,6 +208,7 @@ def serve() -> int:
     from app.core import startup
 
     tool_path()
+    system_libraries()
     data = user_data_dir()
     try:
         data.mkdir(parents=True, exist_ok=True)
