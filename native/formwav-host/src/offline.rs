@@ -86,13 +86,24 @@ fn json(text: &str) -> String {
     out
 }
 
-/// A CLAP file, or the binary inside a CLAP bundle (macOS).
+/// A CLAP file, or the binary inside a CLAP bundle: in `Contents/MacOS` on macOS, and on Linux the `.so` the folder
+/// holds itself (its own name first, else the first by name).
 pub fn clap_binary(path: &Path) -> Result<PathBuf, String> {
     if path.is_file() {
         return Ok(path.to_path_buf());
     }
     let inner = path.join("Contents").join("MacOS");
-    std::fs::read_dir(&inner).ok().and_then(|mut d| d.find_map(|e| e.ok().map(|e| e.path()))).ok_or_else(|| format!("{} has no binary", path.display()))
+    if let Some(found) = std::fs::read_dir(&inner).ok().and_then(|mut d| d.find_map(|e| e.ok().map(|e| e.path()))) {
+        return Ok(found);
+    }
+    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let named = path.join(format!("{stem}.so"));
+    if named.is_file() {
+        return Ok(named);
+    }
+    let mut libraries: Vec<PathBuf> = std::fs::read_dir(path).map(|d| d.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "so")).collect()).unwrap_or_default();
+    libraries.sort();
+    libraries.into_iter().next().ok_or_else(|| format!("{} has no binary (no Contents/MacOS, and no .so in the folder)", path.display()))
 }
 
 pub(crate) unsafe fn clap_open(path: &Path) -> Result<(libloading::Library, *const clap_plugin_entry), String> {
