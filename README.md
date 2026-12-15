@@ -133,7 +133,7 @@ In the window, the Terminal button opens a terminal dock with shell tabs, a Chat
 
 ### The in-app agent's provider
 
-The in-app agent's model runs where Preferences, Keys and Models says: OpenCode Zen, OpenCode Go, Anthropic (the default, with the key and model you already set), OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or a provider of your own that speaks the OpenAI API, each with its address, model (List models asks the provider) and key. Keys stay in the system's password store, or a file only you can read, and go only to that provider's address, over https or to this computer.
+The in-app agent's model runs where Preferences, Keys and Models says: OpenCode, OpenCode Go, Anthropic (the default, with the key and model you already set), OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or a provider of your own that speaks the OpenAI API, each with its address, model (List models asks the provider) and key. Keys stay in the system's password store, or a file only you can read, and go only to that provider's address, over https or to this computer.
 
 ## Menus and the window
 
