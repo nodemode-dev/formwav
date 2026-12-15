@@ -19,6 +19,7 @@ import urllib.request
 
 from fastapi import APIRouter, HTTPException, Request
 
+from .. import providers
 from ..services import secrets
 
 router = APIRouter()
@@ -35,6 +36,18 @@ def _post(url: str, payload: dict, key: str) -> tuple[int, bytes]:
 
 @router.post("/agent/step")
 async def agent_step(request: Request) -> dict:
+    chosen = providers.find(providers.stored())
+    if chosen is not None and chosen["id"] != "anthropic":
+        try:
+            body = await request.json()
+        except ValueError as err:
+            raise HTTPException(422, "send messages (and optionally system and tools) as the Messages API takes them") from err
+        if not isinstance(body, dict) or not isinstance(body.get("messages"), list):
+            raise HTTPException(422, "send messages (and optionally system and tools) as the Messages API takes them")
+        try:
+            return await asyncio.to_thread(providers.step, chosen, body)
+        except providers.ProviderError as err:
+            raise HTTPException(502, str(err)) from err
     key = secrets.get("ANTHROPIC_API_KEY")
     if not key:
         from ..services.providers import env_file
@@ -46,7 +59,7 @@ async def agent_step(request: Request) -> dict:
     except (ValueError, KeyError, TypeError) as err:
         raise HTTPException(422, "send messages (and optionally system and tools) as the Messages API takes them") from err
     payload = {
-        "model": secrets.agent_model(),
+        "model": (chosen or {}).get("model") or secrets.agent_model(),
         "max_tokens": int(body.get("max_tokens", 2048)),
         "system": str(body.get("system", "")),
         "messages": messages,
@@ -64,3 +77,65 @@ async def agent_step(request: Request) -> dict:
     if status >= 400:
         raise HTTPException(502, f"The model service answered {status}: {raw[:300].decode(errors='replace')}")
     return json.loads(raw)
+
+
+def _view(data: dict) -> dict:
+    return {"providers": data, "keys": providers.key_views(data), "presets": [{"id": p.id, "name": p.name, "base_url": p.base_url, "local": p.local} for p in providers.PRESETS]}
+
+
+@router.get("/agent/providers")
+async def providers_read() -> dict:
+    """The agent's provider setting (contract C2), whether each provider's key is kept (never the key), and the presets."""
+    return await asyncio.to_thread(lambda: _view(providers.stored()))
+
+
+@router.put("/agent/providers")
+async def providers_write(request: Request) -> dict:
+    """Keep the provider setting given ({"providers": {"active", "list"}}), checked and completed with every preset."""
+    if request.scope.get("formwav.remote"):
+        raise HTTPException(403, "only the desktop can change the agent's provider")
+    body = await request.json()
+    data = providers.normalised(body.get("providers") if isinstance(body, dict) else None)
+    try:
+        providers.check(data)
+    except providers.ProviderError as err:
+        raise HTTPException(422, str(err)) from err
+    if (anthropic := providers.find(data, "anthropic")) is not None and anthropic["model"] != secrets.agent_model():
+        try:
+            await asyncio.to_thread(secrets.set_agent_model, anthropic["model"])
+        except ValueError as err:
+            raise HTTPException(422, str(err)) from err
+    await asyncio.to_thread(providers.save, data)
+    return await asyncio.to_thread(lambda: _view(providers.stored()))
+
+
+@router.put("/agent/providers/key")
+async def providers_key(request: Request) -> dict:
+    """Keep a provider's key ({"id", "key"}), or forget it when the key is empty."""
+    if request.scope.get("formwav.remote"):
+        raise HTTPException(403, "only the desktop can change the agent's provider")
+    body = await request.json()
+    data = await asyncio.to_thread(providers.stored)
+    pid = str(body.get("id") or "") if isinstance(body, dict) else ""
+    if providers.find(data, pid) is None:
+        raise HTTPException(404, "no such provider")
+    try:
+        if body.get("key"):
+            await asyncio.to_thread(providers.key_set, pid, str(body["key"]))
+        else:
+            await asyncio.to_thread(providers.key_clear, pid)
+    except providers.ProviderError as err:
+        raise HTTPException(422, str(err)) from err
+    return await asyncio.to_thread(lambda: _view(data))
+
+
+@router.get("/agent/providers/models")
+async def providers_models(id: str) -> dict:
+    """The models a provider lists (GET /models), for the model field to offer."""
+    p = providers.find(await asyncio.to_thread(providers.stored), id)
+    if p is None:
+        raise HTTPException(404, "no such provider")
+    try:
+        return {"models": await asyncio.to_thread(providers.models, p)}
+    except providers.ProviderError as err:
+        raise HTTPException(502, str(err)) from err

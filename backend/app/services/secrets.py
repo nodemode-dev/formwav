@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import tempfile
 import threading
 import time
@@ -148,8 +149,12 @@ def where() -> dict:
     return {"store": "system" if found else "file", "backend": type(found).__name__ if found else "file readable only by you"}
 
 
+#: The agent's language-model providers' keys (app/providers.py), kept here beside the ones above.
+PROVIDER_NAME = re.compile(r"^provider:[A-Za-z0-9-]{1,48}$")
+
+
 def _check(name: str) -> None:
-    if name not in KEYS:
+    if name not in KEYS and not PROVIDER_NAME.match(name):
         raise KeyError(name)
 
 
@@ -282,7 +287,7 @@ def put(name: str, value: str) -> str:
     _check(name)
     value = value.strip()
     if not value or len(value) > 512 or any(c.isspace() for c in value):
-        raise ValueError(f"That does not look like a {KEYS[name]} key.")
+        raise ValueError(f"That does not look like a {KEYS.get(name, 'provider')} key.")
     with _lock:
         _asked.discard(name)
         _refused.pop(f"name:{name}", None)
