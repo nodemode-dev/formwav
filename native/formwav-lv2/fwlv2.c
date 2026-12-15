@@ -194,6 +194,27 @@ static float *cv_block(int block, float value) {
     return buf;
 }
 
+/* The CV input blocks of the one instance live and edit host, by port index, so a value the editor writes or a saved
+   state restores reaches every frame of the block, not only the value read at connection. */
+static float **cv_inputs = NULL;
+static uint32_t cv_ports = 0;
+static int cv_frames = 0;
+
+static float *cv_input(uint32_t port, uint32_t n, int block, float value) {
+    if (cv_ports < n) {
+        cv_inputs = realloc(cv_inputs, n * sizeof(float *));
+        for (uint32_t i = cv_ports; i < n; ++i) cv_inputs[i] = NULL;
+        cv_ports = n;
+    }
+    cv_frames = block;
+    return cv_inputs[port] = cv_block(block, value);
+}
+
+static void cv_set(uint32_t port, float value) {
+    if (port >= cv_ports || !cv_inputs[port]) return;
+    for (int f = 0; f < cv_frames; ++f) cv_inputs[port][f] = value;
+}
+
 static bool is_input(Kind k) {
     return k == CONTROL_IN || k == CV_IN;
 }
@@ -755,13 +776,15 @@ static long port_of(PortCtx *c, const char *symbol) {
 static void set_port(const char *symbol, void *user, const void *value, uint32_t size, uint32_t type) {
     PortCtx *c = user;
     long i = port_of(c, symbol);
-    if (i >= 0 && (uint32_t)i < c->n && c->kinds[i] == CONTROL_IN && size == sizeof(float) && type == c->atom_float) c->controls[i] = *(const float *)value;
+    if (i < 0 || (uint32_t)i >= c->n || !is_input(c->kinds[i]) || size != sizeof(float) || type != c->atom_float) return;
+    c->controls[i] = *(const float *)value;
+    if (c->kinds[i] == CV_IN) cv_set((uint32_t)i, c->controls[i]);
 }
 
 static const void *get_port(const char *symbol, void *user, uint32_t *size, uint32_t *type) {
     PortCtx *c = user;
     long i = port_of(c, symbol);
-    if (i < 0 || (uint32_t)i >= c->n || c->kinds[i] != CONTROL_IN) return NULL;
+    if (i < 0 || (uint32_t)i >= c->n || !is_input(c->kinds[i])) return NULL;
     *size = sizeof(float);
     *type = c->atom_float;
     return &c->controls[i];
@@ -923,7 +946,7 @@ static int live(int argc, char **argv) {
                 break;
             case CV_IN:
             case CV_OUT:
-                lilv_instance_connect_port(inst, i, cv_block(block, kinds[i] == CV_IN ? values[i] : 0.0f));
+                lilv_instance_connect_port(inst, i, kinds[i] == CV_IN ? cv_input(i, n, block, values[i]) : cv_block(block, 0.0f));
                 break;
             default:
                 lilv_instance_connect_port(inst, i, NULL);
@@ -1157,8 +1180,9 @@ static void size_hints(Display *dpy, Window top, int width, int height, int fixe
 static void ui_write(LV2UI_Controller controller, uint32_t port, uint32_t size, uint32_t protocol, const void *buffer) {
     UiCtx *c = controller;
     if (port >= c->n) return;
-    if (protocol == 0 && c->kinds[port] == CONTROL_IN && size == sizeof(float)) {
+    if (protocol == 0 && is_input(c->kinds[port]) && size == sizeof(float)) {
         c->controls[port] = *(const float *)buffer;
+        if (c->kinds[port] == CV_IN) cv_set(port, c->controls[port]);
     } else if (protocol == c->event_transfer && c->kinds[port] == ATOM_IN && c->atoms[port]) {
         /* an atom for the plugin's input, at the start of the next run */
         LV2_Atom_Sequence *seq = (LV2_Atom_Sequence *)c->atoms[port];
@@ -1240,7 +1264,7 @@ static int edit(int argc, char **argv) {
                 break;
             case CV_IN:
             case CV_OUT:
-                lilv_instance_connect_port(inst, i, cv_block(block, kinds[i] == CV_IN ? controls[i] : 0.0f));
+                lilv_instance_connect_port(inst, i, kinds[i] == CV_IN ? cv_input(i, n, block, controls[i]) : cv_block(block, 0.0f));
                 break;
             case ATOM_IN:
             case ATOM_OUT:
