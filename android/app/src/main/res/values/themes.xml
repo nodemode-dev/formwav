@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="formwav_background">#111111</color>
+
+    <style name="Theme.Formwav" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/formwav_background</item>
+        <item name="android:statusBarColor">@color/formwav_background</item>
+        <item name="android:navigationBarColor">@color/formwav_background</item>
+        <item name="colorPrimary">@color/formwav_background</item>
+        <item name="colorAccent">#F97316</item>
+    </style>
+</resources>

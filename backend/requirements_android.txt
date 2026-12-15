@@ -1,0 +1,11 @@
+fastapi==0.115.14
+pydantic==2.14.4
+pydantic-core==2.50.5
+uvicorn==0.39.0
+h11==0.16.0
+wsproto==1.2.0
+httpx==0.28.1
+numpy==1.26.2
+keyring==25.7.0
+pyaaf2==1.7.1
+formwav-dsp==2.46.0

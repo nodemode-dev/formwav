@@ -43,6 +43,9 @@ backend/wheels/
 backend/*.spec
 !backend/formwav-engine-linux.spec
 
+# the Android build's output (setup/build_android)
+release-dist/
+
 # formwav-host, the plugin host (spike B's host, promoted at v1.28.0): build output
 native/formwav-host/target/
 

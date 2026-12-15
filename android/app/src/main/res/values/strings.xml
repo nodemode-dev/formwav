@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FormWav</string>
+    <string name="engine_failed">FormWav could not start its engine: %1$s</string>
+    <string name="webview_old">FormWav needs a newer Android System WebView. Update it from the Play Store, then open FormWav again.</string>
+    <string name="save_failed">FormWav could not save that file.</string>
+    <string name="share_title">Share</string>
+</resources>
