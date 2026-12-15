@@ -6,7 +6,8 @@
  * a mono file is spread round-robin over the plugin's inputs, and with --block 1 the plugin runs a frame at a time as
  * lv2apply's does. Altered and extended for formwav: blocks of frames (1024 by default), a mono plugin run once per
  * channel of a wider file, a tail of silence after the file (for reverbs and delays), atom ports given empty
- * sequences, the URID map, options and bounded block length many plugins require (lv2apply gives none), a worker run
+ * sequences, CV ports as controls at audio rate, the URID map, options and bounded block length many plugins require
+ * (lv2apply gives none), a worker run
  * in step for the synths that load in the background, and notes played on an instrument as MIDI events; a plugin
  * needing a feature or a port type not provided here is refused with the reason, never loaded half-supported.
  *
@@ -147,11 +148,23 @@ static void num(double v) {
 }
 
 /* ---- ports ---- */
-typedef enum { CONTROL_IN, CONTROL_OUT, AUDIO_IN, AUDIO_OUT, ATOM_IN, ATOM_OUT, OPTIONAL_PORT, UNSUPPORTED } Kind;
+typedef enum { CONTROL_IN, CONTROL_OUT, AUDIO_IN, AUDIO_OUT, ATOM_IN, ATOM_OUT, CV_IN, CV_OUT, OPTIONAL_PORT, UNSUPPORTED } Kind;
 
 typedef struct {
-    LilvNode *input, *output, *audio, *control, *atom, *optional, *integer, *toggled;
+    LilvNode *input, *output, *audio, *control, *atom, *cv, *optional, *integer, *toggled;
 } Uris;
+
+/* A CV port is a control at audio rate: an input gets a block holding its value in every frame, set like a control
+   input's, and an output gets a block the plugin writes and nothing reads. */
+static float *cv_block(int block, float value) {
+    float *buf = malloc((size_t)block * sizeof(float));
+    for (int f = 0; f < block; ++f) buf[f] = value;
+    return buf;
+}
+
+static bool is_input(Kind k) {
+    return k == CONTROL_IN || k == CV_IN;
+}
 
 static Uris uris_for(LilvWorld *w) {
     Uris u;
@@ -160,6 +173,7 @@ static Uris uris_for(LilvWorld *w) {
     u.audio = lilv_new_uri(w, LV2_CORE__AudioPort);
     u.control = lilv_new_uri(w, LV2_CORE__ControlPort);
     u.atom = lilv_new_uri(w, LV2_ATOM__AtomPort);
+    u.cv = lilv_new_uri(w, LV2_CORE__CVPort);
     u.optional = lilv_new_uri(w, LV2_CORE__connectionOptional);
     u.integer = lilv_new_uri(w, LV2_CORE__integer);
     u.toggled = lilv_new_uri(w, LV2_CORE__toggled);
@@ -171,6 +185,7 @@ static Kind kind_of(const LilvPlugin *p, const LilvPort *port, const Uris *u) {
     if (lilv_port_is_a(p, port, u->control)) return in ? CONTROL_IN : out ? CONTROL_OUT : UNSUPPORTED;
     if (lilv_port_is_a(p, port, u->audio)) return in ? AUDIO_IN : out ? AUDIO_OUT : UNSUPPORTED;
     if (lilv_port_is_a(p, port, u->atom)) return in ? ATOM_IN : out ? ATOM_OUT : UNSUPPORTED;
+    if (lilv_port_is_a(p, port, u->cv)) return in ? CV_IN : out ? CV_OUT : UNSUPPORTED;
     if (lilv_port_has_property(p, port, u->optional)) return OPTIONAL_PORT;
     return UNSUPPORTED;
 }
@@ -233,8 +248,8 @@ static int list(void) {
             Kind k = kind_of(p, port, &u);
             if (k == AUDIO_IN) ++ins;
             if (k == AUDIO_OUT) ++outs;
-            if (k != CONTROL_IN) continue;
-            printf("%s{\"index\": %u, \"symbol\": ", firstc ? "" : ", ", i);
+            if (!is_input(k)) continue;
+            printf("%s{\"index\": %u, \"cv\": %s, \"symbol\": ", firstc ? "" : ", ", i, k == CV_IN ? "true" : "false");
             firstc = false;
             js(lilv_node_as_string(lilv_port_get_symbol(p, port)));
             LilvNode *pname = lilv_port_get_name(p, port);
@@ -361,7 +376,7 @@ static int run(int argc, char **argv) {
             lilv_node_free(sym);
             if (port) index = (int)lilv_port_get_index(p, port);
         }
-        if (index < 0 || index >= (int)n || kinds[index] != CONTROL_IN) return fail("no control input named", key);
+        if (index < 0 || index >= (int)n || !is_input(kinds[index])) return fail("no control input named", key);
         values[index] = value;
     }
     if (block < 1) block = 1;
@@ -424,6 +439,10 @@ static int run(int argc, char **argv) {
                        calloc's 16 provides */
                     I->atoms[i] = calloc(1, ATOM_CAPACITY);
                     lilv_instance_connect_port(I->inst, i, I->atoms[i]);
+                    break;
+                case CV_IN:
+                case CV_OUT:
+                    lilv_instance_connect_port(I->inst, i, cv_block(block, kinds[i] == CV_IN ? values[i] : 0.0f));
                     break;
                 default:
                     lilv_instance_connect_port(I->inst, i, NULL);
@@ -558,7 +577,7 @@ static int instrument(int argc, char **argv) {
             lilv_node_free(sym);
             index = port ? (long)lilv_port_get_index(p, port) : -1;
         }
-        if (index < 0 || index >= (long)n || kinds[index] != CONTROL_IN) return fail("no control input named", argv[a]);
+        if (index < 0 || index >= (long)n || !is_input(kinds[index])) return fail("no control input named", argv[a]);
         values[index] = (float)atof(eq + 1);
     }
 
@@ -617,6 +636,10 @@ static int instrument(int argc, char **argv) {
             case ATOM_OUT:
                 atoms[i] = calloc(1, ATOM_CAPACITY);
                 lilv_instance_connect_port(inst, i, atoms[i]);
+                break;
+            case CV_IN:
+            case CV_OUT:
+                lilv_instance_connect_port(inst, i, cv_block(block, kinds[i] == CV_IN ? values[i] : 0.0f));
                 break;
             default:
                 lilv_instance_connect_port(inst, i, NULL);
@@ -797,7 +820,7 @@ static int live(int argc, char **argv) {
         const LilvPort *port = lilv_plugin_get_port_by_symbol(p, sym);
         lilv_node_free(sym);
         long index = port ? (long)lilv_port_get_index(p, port) : strtol(argv[a], NULL, 10);
-        if (index >= 0 && index < (long)n && kinds[index] == CONTROL_IN) values[index] = (float)atof(eq + 1);
+        if (index >= 0 && index < (long)n && is_input(kinds[index])) values[index] = (float)atof(eq + 1);
     }
     max_block = block;
     min_block = 1;
@@ -829,6 +852,10 @@ static int live(int argc, char **argv) {
             case ATOM_OUT:
                 atoms[i] = calloc(1, ATOM_CAPACITY);
                 lilv_instance_connect_port(inst, i, atoms[i]);
+                break;
+            case CV_IN:
+            case CV_OUT:
+                lilv_instance_connect_port(inst, i, cv_block(block, kinds[i] == CV_IN ? values[i] : 0.0f));
                 break;
             default:
                 lilv_instance_connect_port(inst, i, NULL);
@@ -1118,6 +1145,10 @@ static int edit(int argc, char **argv) {
             case AUDIO_IN:
             case AUDIO_OUT:
                 lilv_instance_connect_port(inst, i, calloc(block, sizeof(float)));
+                break;
+            case CV_IN:
+            case CV_OUT:
+                lilv_instance_connect_port(inst, i, cv_block(block, kinds[i] == CV_IN ? controls[i] : 0.0f));
                 break;
             case ATOM_IN:
             case ATOM_OUT:
