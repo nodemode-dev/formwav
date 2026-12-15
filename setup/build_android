@@ -83,6 +83,9 @@ if [ -n "$PINS" ] && curl -fsSL "$FFMPEG_URL" -o "$FFMPEG_TMP/ffmpeg.tar.gz"; th
   for program in ffmpeg ffprobe; do
     cp "$(find "$FFMPEG_TMP" -type f -name "$program-aarch64-linux-android" | head -1)" "$STAGE/jniLibs/arm64-v8a/lib$program.so"
   done
+  libs="$(find "$FFMPEG_TMP" -type d -name lib-aarch64-linux-android | head -1)"
+  [ -n "$libs" ] || fail "the FFmpeg archive has no lib-aarch64-linux-android folder (the Android build is --enable-shared)"
+  find "$libs" -maxdepth 1 -type f -exec cp {} "$STAGE/jniLibs/arm64-v8a/" \;
   mkdir -p "$STAGE/ffmpeg-notices"
   for doc in LGPL-2.1.txt THIRD-PARTY-NOTICES.txt ffmpeg-licence.json; do
     found="$(find "$FFMPEG_TMP" -type f -name "$doc" | head -1)"
