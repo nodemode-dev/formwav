@@ -28,7 +28,7 @@ class Engine(private val context: Context) {
                     .callAttr("start", context.filesDir.absolutePath, context.applicationInfo.nativeLibraryDir, "", "").toString()
                 val parts = said.split("\n", limit = 2)
                 require(parts.size == 2 && parts[0].startsWith("http://127.0.0.1:")) { "the engine gave no address" }
-                Address(parts[0], parts[1])
+                Address(parts[0], parts[1]).also { EngineProvider.publish(it.origin, it.key, "/mcp") }
             }
             main.post {
                 outcome = result
