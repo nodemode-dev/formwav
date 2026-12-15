@@ -13,8 +13,9 @@
 # already names one.
 #
 # FFmpeg (LGPL, a separate program) comes from formai-binaries' release for aarch64-linux-android and is shipped as
-# jniLibs/arm64-v8a/libffmpeg.so and libffprobe.so, the only place Android lets an app run a program from; until that
-# release is published the APK is built without it and the engine says so where a file needs it.
+# jniLibs/arm64-v8a/libffmpeg.so and libffprobe.so, the only place Android lets an app run a program from, each file
+# checked against its SHA-256 in backend/app/ffmpeg_record.py first. Until that release and its record exist the build
+# stops, unless FORMAI_ANDROID_ALLOW_MISSING_BINARIES=1, when the APK is built without it and the engine says so.
 #
 # The APK is signed with the release key when FORMAI_ANDROID_KEYSTORE (a path), FORMAI_ANDROID_KEYSTORE_PASSWORD,
 # FORMAI_ANDROID_KEY_ALIAS and FORMAI_ANDROID_KEY_PASSWORD are set (FORMWAV_ANDROID_* are read as fallbacks), and with
@@ -57,7 +58,7 @@ say "1 of 6: the window (frontend, with its WebAssembly audio core)"
 [ -s frontend/dist/core/formwav_dsp.wasm ] || fail "the window was built without its audio core (frontend/dist/core/formwav_dsp.wasm)"
 
 say "2 of 6: Android wheels that no index publishes (pydantic-core, formwav's audio core)"
-rm -rf "$STAGE/python" "$STAGE/site" "$STAGE/jniLibs"
+rm -rf "$STAGE/python" "$STAGE/site" "$STAGE/jniLibs" "$STAGE/ffmpeg-notices"
 mkdir -p "$STAGE/wheels" "$STAGE/python" "$STAGE/jniLibs/arm64-v8a"
 [ -d "$STAGE/venv" ] || python3.13 -m venv "$STAGE/venv"
 "$STAGE/venv/bin/python" -m pip install -q --upgrade pip
@@ -71,16 +72,26 @@ tar -C frontend/dist --exclude='*.map' -cf - . | tar -C "$STAGE/python/formwav_d
 
 say "4 of 6: FFmpeg for aarch64-linux-android (formai-binaries $FFMPEG_RELEASE)"
 FFMPEG_TMP="$(mktemp -d)"
-if curl -fsSL "$FFMPEG_URL" -o "$FFMPEG_TMP/ffmpeg.tar.gz"; then
+PINS="$(cd backend && python3 -c 'from app.ffmpeg_record import FILES; [print(p, d) for p, d in FILES.get("aarch64-linux-android", ())]')"
+if [ -n "$PINS" ] && curl -fsSL "$FFMPEG_URL" -o "$FFMPEG_TMP/ffmpeg.tar.gz"; then
   tar -C "$FFMPEG_TMP" -xzf "$FFMPEG_TMP/ffmpeg.tar.gz"
+  while read -r path digest; do
+    found="$(find "$FFMPEG_TMP" -type f -path "*/$path" | head -1)"
+    [ -n "$found" ] || fail "the FFmpeg archive has no $path"
+    [ "$(sha256sum "$found" | cut -d' ' -f1)" = "$digest" ] || fail "$path does not match its SHA-256 in backend/app/ffmpeg_record.py"
+  done <<< "$PINS"
   for program in ffmpeg ffprobe; do
-    found="$(find "$FFMPEG_TMP" -type f -name "$program-aarch64-linux-android" | head -1)"
-    [ -n "$found" ] || fail "the FFmpeg archive has no $program-aarch64-linux-android"
-    cp "$found" "$STAGE/jniLibs/arm64-v8a/lib$program.so"
-    echo "$program: sha256 $(sha256sum "$found" | cut -d' ' -f1)"
+    cp "$(find "$FFMPEG_TMP" -type f -name "$program-aarch64-linux-android" | head -1)" "$STAGE/jniLibs/arm64-v8a/lib$program.so"
   done
+  mkdir -p "$STAGE/ffmpeg-notices"
+  for doc in LGPL-2.1.txt THIRD-PARTY-NOTICES.txt ffmpeg-licence.json; do
+    found="$(find "$FFMPEG_TMP" -type f -name "$doc" | head -1)"
+    [ -n "$found" ] && cp "$found" "$STAGE/ffmpeg-notices/$doc"
+  done
+elif [ "${FORMAI_ANDROID_ALLOW_MISSING_BINARIES:-0}" = 1 ]; then
+  echo "formai-binaries has no aarch64-linux-android release of ffmpeg yet: built without it (FORMAI_ANDROID_ALLOW_MISSING_BINARIES=1)."
 else
-  echo "No FFmpeg release for aarch64-linux-android yet ($FFMPEG_URL): the APK is built without it."
+  fail "formai-binaries has no aarch64-linux-android release of ffmpeg yet; publish it first (or set FORMAI_ANDROID_ALLOW_MISSING_BINARIES=1 to build without it)"
 fi
 rm -rf "$FFMPEG_TMP"
 
@@ -90,7 +101,7 @@ say "5 of 6: the notices for what the APK carries"
   --python-version 3.13 --implementation cp --abi cp313 --only-binary=:all: \
   --find-links "$STAGE/wheels" --extra-index-url https://chaquo.com/pypi-13.1 \
   -r backend/requirements_android.txt
-"$STAGE/venv/bin/python" setup/notices_android.py --site "$STAGE/site" --python "$CHAQUOPY_PYTHON" --out "$STAGE/python/THIRD-PARTY-NOTICES.txt"
+"$STAGE/venv/bin/python" setup/notices_android.py --site "$STAGE/site" --python "$CHAQUOPY_PYTHON" --out "$STAGE/python/THIRD-PARTY-NOTICES.txt" --extra "$STAGE/ffmpeg-notices"
 cp LICENSE NOTICE "$STAGE/python/"
 
 say "6 of 6: the APK"

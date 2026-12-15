@@ -51,9 +51,13 @@ def _texts(dist: md.Distribution) -> list[tuple[str, str]]:
     return out
 
 
-def render(site: str, python: str) -> str:
+def render(site: str, python: str, extra: str = "") -> str:
     rule = "=" * 80
     parts = [INTRO]
+    shipped = sorted(Path(extra).iterdir()) if extra and Path(extra).is_dir() else []
+    if shipped:
+        parts.append(f"{rule}\nFFmpeg (LGPL-2.1, a separate program in the app's native library folder), as its release carries it\n")
+        parts.extend(f"--- {f.name} ---\n{f.read_text(encoding='utf-8', errors='replace').rstrip()}\n" for f in shipped)
     for name, version, licence, source, note in RUNTIME:
         parts.append(f"{rule}\n{name} {version.format(python=python)}\nLicence: {licence}\nSource: {source}\n{note}\n")
     found = sorted(md.distributions(path=[site]), key=lambda d: d.metadata["Name"].lower())
@@ -77,8 +81,9 @@ def main() -> int:
     parser.add_argument("--site", required=True, help="a folder the Android packages were installed into with pip --target")
     parser.add_argument("--python", required=True, help="the version of Chaquopy's Python, for example 3.13.16")
     parser.add_argument("--out", required=True)
+    parser.add_argument("--extra", default="", help="a folder of notices for programs the APK carries (FFmpeg's)")
     args = parser.parse_args()
-    text = render(args.site, args.python)
+    text = render(args.site, args.python, args.extra)
     Path(args.out).write_text(text, encoding="utf-8", newline="\n")
     print(f"wrote {args.out} ({len(text) // 1024} KiB)")
     return 0
