@@ -18,6 +18,7 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -56,12 +57,57 @@ def scan(refresh: bool = False) -> list[dict]:
             apply_folders()
         # built whole, then kept: a request answered while the LV2 scan still ran saw the CLAP and VST3 plugins alone
         try:
-            done = subprocess.run([host_binary(), "scan"], capture_output=True, timeout=180)
+            env = {**os.environ, "FORMWAV_EXECSTACK_HELPER": "1" if execstack_helper() else "0"}
+            done = subprocess.run([host_binary(), "scan"], capture_output=True, timeout=180, env=env)
             found = json.loads(done.stdout or b"[]") if done.returncode == 0 else []
         except (media.MediaError, subprocess.TimeoutExpired, ValueError, OSError):
             found = []
         _scanned = found + _lv2_scan()
         return _scanned
+
+
+EXECSTACK_KEY = "pluginExecStackHelper"
+EXECSTACK_TUNABLE = "glibc.rtld.execstack=2"
+
+
+def execstack_helper() -> bool:
+    """Q34: on Linux, a plug-in that needs an executable stack (which glibc 2.41 and later refuse once a program runs)
+    is loaded only in a helper process started with GLIBC_TUNABLES=glibc.rtld.execstack=2; formwav's own processes keep
+    the protection. On by default; Preferences turns it off, and such a plug-in is then listed with the reason."""
+    from . import secrets
+
+    return secrets._settings().get(EXECSTACK_KEY) is not False
+
+
+def set_execstack_helper(on: bool) -> bool:
+    from . import secrets
+
+    found = secrets._settings()
+    if on:
+        found.pop(EXECSTACK_KEY, None)
+    else:
+        found[EXECSTACK_KEY] = False
+    with secrets._lock:
+        secrets.data_dir().mkdir(parents=True, exist_ok=True)
+        secrets._write(secrets.data_dir() / "settings.json", found)
+    scan(refresh=True)
+    return execstack_helper()
+
+
+def _execstack(path: str) -> bool:
+    """Whether the plug-in at `path` loads only in the executable-stack helper (the scan marked it, fwhost's
+    execstack_retry, and the helper is on)."""
+    marked = any(p.get("path") == path and p.get("execstack") and "error" not in p for p in _scanned or [])
+    return marked and execstack_helper() and sys.platform.startswith("linux")
+
+
+def _host(path: str) -> list[str]:
+    """The plug-in host's command for the plug-in at `path`: fwhost itself, or fwhost started with an executable stack
+    allowed for one that needs it."""
+    if _execstack(path):
+        own = os.environ.get("GLIBC_TUNABLES", "")
+        return ["env", f"GLIBC_TUNABLES={own + ':' if own else ''}{EXECSTACK_TUNABLE}", host_binary()]
+    return [host_binary()]
 
 
 FOLDERS_KEY = "pluginFolders"
@@ -300,7 +346,7 @@ def play_instrument(name: str, notes: list[tuple[int, int, int, int]], rate: int
                 env = {**os.environ, "QT_QPA_PLATFORM": os.environ.get("QT_QPA_PLATFORM", "offscreen")}
                 done = subprocess.run([lv2_binary(), "instrument", path, str(listing), str(out), str(rate), f"{seconds:g}"], capture_output=True, timeout=900, env=env)
             else:
-                done = subprocess.run([host_binary(), "instrument", path, str(listing), str(out), str(rate), f"{seconds:g}", saved], capture_output=True, timeout=900)
+                done = subprocess.run([*_host(path), "instrument", path, str(listing), str(out), str(rate), f"{seconds:g}", saved], capture_output=True, timeout=900)
         except subprocess.TimeoutExpired as err:
             raise media.MediaError(f"{plugin['name']} did not finish within 15 minutes") from err
         if done.returncode != 0 or not out.is_file():
@@ -340,7 +386,7 @@ def params(name: str) -> list[dict]:
         return controls
     if name not in _params:
         try:
-            done = subprocess.run([host_binary(), "params", fmt, path], capture_output=True, timeout=120)
+            done = subprocess.run([*_host(path), "params", fmt, path], capture_output=True, timeout=120)
             if done.returncode != 0:
                 return []  # not kept: a failure (an old host, a busy plugin) is asked again next time
             rows = json.loads(done.stdout or b"[]")
@@ -384,7 +430,7 @@ def edit(name: str, state: str | None = None, seconds: float = 3600) -> dict:
             # v2.39.0: an LV2 plug-in's X11 editor through fwlv2, its state as lilv's text
             command = [lv2_binary(), "edit", path, str(given) if state else "-", str(out), f"{max(1.0, seconds):g}"]
         else:
-            command = [host_binary(), "edit", fmt, path, str(given) if state else "-", str(out), f"{max(1.0, seconds):g}", kind]
+            command = [*_host(path), "edit", fmt, path, str(given) if state else "-", str(out), f"{max(1.0, seconds):g}", kind]
         try:
             proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         except OSError as err:
@@ -442,7 +488,7 @@ def live_insert(entry: dict) -> tuple[str, bytes | None, list[tuple[int, float]]
         raise media.MediaError(f"{plugin['name']}: its saved state is not base64") from err
     given = entry.get("values") if isinstance(entry.get("values"), dict) else {}
     values = [(int(k[1:]), float(v)) for k, v in given.items() if isinstance(k, str) and k.startswith("p") and k[1:].isdigit() and isinstance(v, (int, float))]
-    if fmt == "clap":
+    if fmt == "clap" and not _execstack(path):
         return path, state, values
     # v2.39.0: VST3, Audio Unit and LV2 inserts play live in a helper process (the core's helper.rs), so a crash there
     # is the helper's
@@ -471,7 +517,7 @@ def helper_command(fmt: str, kind: str, path: str, label: str, state: bytes | No
         return [lv2_binary(), "live", kind, path, "{rate}", *saved, *(f"{i}={v:g}" for i, v in values)]
     if fmt not in ("vst3", "au", "clap"):
         raise media.MediaError(f"{label}: {fmt.upper()} plug-ins do not play live; render it onto the clip instead")
-    return [host_binary(), "live", fmt, kind, path, "{rate}", _state_file(state), json.dumps({str(i): v for i, v in values})]
+    return [*_host(path), "live", fmt, kind, path, "{rate}", _state_file(state), json.dumps({str(i): v for i, v in values})]
 
 
 def apply(media_id: str, name: str, params: dict | None = None) -> dict:
@@ -497,7 +543,7 @@ def apply(media_id: str, name: str, params: dict | None = None) -> dict:
             if fmt == "lv2":  # AU-27: fwlv2, controls by port index, the tail as seconds of silence after the clip
                 command = [lv2_binary(), "run", path, str(source), str(out), "--tail", f"{tail:g}"] + [f"{k}={v:g}" for k, v in values.items()]
             else:
-                command = [host_binary(), "process", fmt, path, str(source), str(out), f"{tail:g}", json.dumps(values)]
+                command = [*_host(path), "process", fmt, path, str(source), str(out), f"{tail:g}", json.dumps(values)]
                 if fmt in ("clap", "vst3"):
                     lines =[f"{max(0, round(float(t) * rate))} {k[1:]} {float(v):g}" for k, pts in automation.items() if k.startswith("p") and k[1:].isdigit() for t, v in pts]
                     auto_file = Path(tmp) / "automation.txt"

@@ -163,6 +163,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       group("Plug-ins") +
       row("Plug-in folders", "Plug-ins are found in the system's plug-in folders, in the folders added here and in those FORMWAV_PLUGIN_PATH names", `<span class="fw-prefs-state" data-prefs-plugins></span>${btn("plugins-scan", "Scan again")}`) +
       `<div class="fw-prefs-folders"><ul class="fw-prefs-folder-list" data-prefs-folders aria-label="Plug-in folders added here"><li class="fw-prefs-folder-empty" data-key="empty">No folders added yet</li></ul><div class="fw-prefs-folder-add"><input type="text" data-prefs-folder-input spellcheck="false" autocomplete="off" placeholder="Full path of a plug-in folder" aria-label="Full path of a plug-in folder">${btn("folder-add", "Add folder")}</div><p class="fw-prefs-folder-note" data-prefs-folder-note aria-live="polite"></p></div>` +
+      `<div data-prefs-execstack hidden>${row("Executable stack", "Newer Linux systems refuse plug-ins that need an executable stack; such a plug-in loads in a separate helper process that allows one, and formwav itself keeps the protection", check("execstack", "Load plug-ins that need an executable stack in a helper"))}</div>` +
       group("Extensions") +
       row("Reload extensions", "Read the installed and development extensions again", proxy('[data-ext-act="reload"]', "Reload")) +
       row("Manage in FormPortal", "Install, update and remove extensions in FormPortal", proxy('[data-ext-act="manage"]', "Open FormPortal")),
@@ -544,6 +545,36 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     e.preventDefault();
     void addFolder();
   });
+  // Linux: plug-ins that need an executable stack load in a helper process (on unless turned off here)
+  const showExecstack = (got: { available?: boolean; enabled?: boolean }) => {
+    const box = dialog.querySelector<HTMLElement>("[data-prefs-execstack]");
+    if (box && box.hidden !== !got.available) box.hidden = !got.available;
+    const tick = pref("execstack");
+    if (tick && typeof got.enabled === "boolean" && tick.checked !== got.enabled) tick.checked = got.enabled;
+  };
+  const loadExecstack = async () => {
+    try {
+      showExecstack((await (await fetch("/api/plugins/execstack")).json()) as { available?: boolean; enabled?: boolean });
+    } catch {
+      /* the engine is not answering: the row stays as it was */
+    }
+  };
+  const saveExecstack = async (on: boolean) => {
+    const tick = pref("execstack");
+    if (tick) tick.disabled = true;
+    try {
+      const res = await fetch("/api/plugins/execstack", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: on }) });
+      const got = (await res.json()) as { available?: boolean; enabled?: boolean; found?: number };
+      showExecstack(got);
+      const state = dialog.querySelector<HTMLElement>("[data-prefs-plugins]");
+      const count = got.found === 1 ? "1 plug-in found" : `${got.found ?? 0} plug-ins found`;
+      if (res.ok && state && state.textContent !== count) state.textContent = count;
+    } catch {
+      void loadExecstack();
+    } finally {
+      if (tick) tick.disabled = false;
+    }
+  };
   // the kept autosave and the plug-ins found, read from the engine each time the dialog opens
   const refreshStates = async (rescan = false) => {
     const say = (sel: string, text: string) => {
@@ -559,6 +590,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       say("[data-prefs-autosave]", "");
     }
     void loadFolders();
+    void loadExecstack();
     const scan = dialog.querySelector<HTMLButtonElement>('[data-prefs-act="plugins-scan"]');
     try {
       if (scan) scan.disabled = true;
@@ -596,6 +628,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     const k = el.dataset.pref;
     if (k === "home") setHomeAtLaunch(el.checked);
     else if (k === "desktop-entry") void setDesktopEntry(el.checked);
+    else if (k === "execstack") void saveExecstack(el.checked);
     else if (k === "ui-scale" && el.value !== "custom") void setScale(Number(el.value) / 100);
     else if (k === "ui-scale-custom" && el.value !== "") void setScale(Number(el.value) / 100);
     else if (k === "theme") setTheme(el.value);

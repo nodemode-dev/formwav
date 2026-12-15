@@ -706,6 +706,31 @@ def plugin_folders_save(request: Request, payload: dict = Body(...)) -> dict:
     return {"folders": kept, "environment": plugins.environment_folders(), "found": len(plugins.scan())}
 
 
+@router.get("/plugins/execstack")
+def plugin_execstack() -> dict:
+    """Whether a plug-in that needs an executable stack loads in a helper process that allows one (Linux only)."""
+    import sys
+
+    from ..services import plugins
+
+    return {"available": sys.platform.startswith("linux"), "enabled": plugins.execstack_helper()}
+
+
+@router.put("/plugins/execstack")
+def plugin_execstack_save(request: Request, payload: dict = Body(...)) -> dict:
+    """Turn the executable-stack helper on or off ({"enabled": bool}) and scan again. Only the desktop window."""
+    import sys
+
+    from ..services import plugins
+
+    if request.scope.get("formwav.remote"):
+        raise HTTPException(status_code=403, detail="only the desktop can change how plug-ins load")
+    if not isinstance(payload.get("enabled"), bool):
+        raise HTTPException(status_code=422, detail="enabled is true or false")
+    enabled = plugins.set_execstack_helper(payload["enabled"])
+    return {"available": sys.platform.startswith("linux"), "enabled": enabled, "found": len(plugins.scan())}
+
+
 @router.get("/plugins/params")
 def plugin_params(name: str) -> dict:
     """A scanned plugin's parameters as effect controls (services/plugins.py), for its generated controls."""
