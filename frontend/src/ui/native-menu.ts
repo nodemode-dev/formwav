@@ -25,7 +25,7 @@ const GLYPHS: Record<string, string> = { "⌘": "CmdOrCtrl", "⇧": "Shift", "�
 const NAMED: Record<string, string> = { Space: "Space", Enter: "Enter", Tab: "Tab", Delete: "Delete", Backspace: "Backspace", Esc: "Escape" };
 // the keys the system's Edit menu owns, so the menu bar does not take them from a text field
 const EDIT_KEYS = new Set(["CmdOrCtrl+A", "CmdOrCtrl+C", "CmdOrCtrl+V", "CmdOrCtrl+X"]);
-const MENUS = ["File", "Edit", "View", "Track", "Clip", "Event", "Transport", "Extensions", "Settings", "Help"];
+const MENUS = ["File", "Edit", "View", "Track", "Clip", "Event", "Transport", "Extensions", "Settings", "Window", "Help"];
 
 /** A shortcut as the pops write it (⇧⌘E, ⌥⇧H, ⌘,) as a Tauri accelerator (CmdOrCtrl+Shift+E); null for a bare key or what has no name. */
 export function accelerator(text: string | null | undefined): string | null {

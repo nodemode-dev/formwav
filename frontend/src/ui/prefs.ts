@@ -5,7 +5,7 @@ import type { Engine } from "../engine";
 import { armedTrack } from "./arm";
 import { dockFloating, HEIGHT_KEY } from "./dock";
 import { DEFAULT_PRESETS, PRESETS_KEY } from "./editing";
-import { desktopEntry, setDesktopEntry, type DesktopEntryStatus } from "./desktop";
+import { desktopEntry, isLinuxDesktop, setDesktopEntry, type DesktopEntryStatus } from "./desktop";
 import { language, LANGUAGES, onLanguage, setLanguage } from "./i18n";
 import { readScale, setScale, UI_SCALE_EVENT, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from "./ui-scale";
 import { inputDevices, onInputsChanged, refreshInputs, setTrackInput, trackInput } from "./inputs";
@@ -132,6 +132,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       row("Editor", "The editor panel under the tracks", check("pane-editor", "Show the editor")) +
       group("Window") +
       row("Window configuration", "Arrange the panels as a preset or as one you saved; the same list as View > Layout", selectOf("layout", "Window configuration", [["", "Layout"]])) +
+      `<div data-prefs-titlebar hidden>${row("Titlebar", "The desktop's own titlebar above formwav's row of menus, instead of formwav's titlebar; takes effect when formwav starts again", check("desktop-titlebar", "Use the desktop's titlebar"))}</div>` +
       row("Dock height", "How tall the editor panel opens under the tracks", slide("dock-height", 140, 600, 10, "px", "Dock height in pixels")) +
       group("Zoom") +
       row("Zoom presets", "Five zoom levels the number keys recall; Shift with a key stores the zoom in view", `<span class="fw-prefs-zooms">${ZOOM_PRESET_KEYS.map((k, i) => `<input type="number" data-pref="${k}" min="0.25" max="8000" step="any" aria-label="Zoom preset ${i + 1}">`).join("")}</span>`),
@@ -448,6 +449,19 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     if (status?.appimage && tick && tick.checked !== status.enabled) tick.checked = status.enabled;
   };
   void desktopEntry().then(showDesktopEntry);
+  // Linux: the desktop's own titlebar instead of formwav's (the shell reads it when it opens the window)
+  const titlebarBox = dialog.querySelector<HTMLElement>("[data-prefs-titlebar]");
+  if (titlebarBox && isLinuxDesktop()) titlebarBox.hidden = false;
+  const loadTitlebar = async () => {
+    if (!isLinuxDesktop()) return;
+    try {
+      const got = (await (await fetch("/api/settings/titlebar")).json()) as { desktop?: boolean };
+      const tick = pref("desktop-titlebar");
+      if (tick && tick.checked !== !!got.desktop) tick.checked = !!got.desktop;
+    } catch {
+      /* the engine is not answering: the box stays as it was */
+    }
+  };
   // the plug-in folders added here, each with Remove, and those FORMWAV_PLUGIN_PATH named, shown without one
   let addedFolders: string[] = [];
   const folderList = dialog.querySelector<HTMLUListElement>("[data-prefs-folders]");
@@ -591,6 +605,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     }
     void loadFolders();
     void loadExecstack();
+    void loadTitlebar();
     const scan = dialog.querySelector<HTMLButtonElement>('[data-prefs-act="plugins-scan"]');
     try {
       if (scan) scan.disabled = true;
@@ -629,6 +644,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     if (k === "home") setHomeAtLaunch(el.checked);
     else if (k === "desktop-entry") void setDesktopEntry(el.checked);
     else if (k === "execstack") void saveExecstack(el.checked);
+    else if (k === "desktop-titlebar") void fetch("/api/settings/titlebar", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ desktop: el.checked }) }).then(loadTitlebar, loadTitlebar);
     else if (k === "ui-scale" && el.value !== "custom") void setScale(Number(el.value) / 100);
     else if (k === "ui-scale-custom" && el.value !== "") void setScale(Number(el.value) / 100);
     else if (k === "theme") setTheme(el.value);

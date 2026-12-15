@@ -343,9 +343,14 @@ fn main() {
                         // macOS: the page's 38 px title row is the title bar (traffic lights over it, native title hidden).
                         #[cfg(target_os = "macos")]
                         let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
-                        // Windows and Linux: the page draws its own caption buttons (frontend/src/ui/desktop.ts).
+                        // Windows and Linux: the page draws its own caption buttons (frontend/src/ui/desktop.ts); on Linux
+                        // the person may choose the desktop's titlebar, and the page's menu row then sits under it.
                         #[cfg(not(target_os = "macos"))]
-                        let builder = builder.decorations(false);
+                        let desktop_titlebar = cfg!(target_os = "linux") && engine_start::desktop_titlebar();
+                        #[cfg(not(target_os = "macos"))]
+                        let builder = builder.decorations(desktop_titlebar);
+                        #[cfg(not(target_os = "macos"))]
+                        let builder = if desktop_titlebar { builder.initialization_script("window.__FORMWAV_DESKTOP_TITLEBAR = true;") } else { builder };
                         let builder = builder.on_page_load(|window, payload| {
                             ui_scale::apply(window.as_ref());
                             if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {

@@ -2,6 +2,7 @@
 // on Windows and Linux, the window title, and the native macOS menu's events. Everything here is a no-op in a plain
 // browser: it speaks to Tauri only through window.__TAURI_INTERNALS__, so there is no @tauri-apps/api dependency.
 
+import { mountMenu } from "./file-menu";
 import { t } from "./i18n";
 import { confirmClose } from "./projects";
 import { toast } from "./toast";
@@ -48,6 +49,12 @@ export const desktopEntry = (): Promise<DesktopEntryStatus | null> => ask<Deskto
 export const setDesktopEntry = (on: boolean): Promise<string | null> => ask<string>("desktop_entry_set", { on });
 
 const isMac = (): boolean => /Mac/.test(navigator.platform) || /Mac/.test(navigator.userAgent);
+
+/** The desktop app on Linux, where Preferences offers the desktop's own titlebar. */
+export const isLinuxDesktop = (): boolean => internals() !== null && !isMac() && /Linux/.test(navigator.platform) && !/Android/.test(navigator.userAgent);
+
+/** The shell opened this window with the desktop's titlebar (Linux, chosen in Preferences): the page's row of menus sits under it. */
+const usesDesktopTitlebar = (): boolean => (window as unknown as { __FORMWAV_DESKTOP_TITLEBAR?: boolean }).__FORMWAV_DESKTOP_TITLEBAR === true;
 
 /** The menus live in the macOS system menu bar: only in the desktop app on a Mac (elsewhere, and in a browser, the page keeps its own). */
 export const wantsNativeMenus = (): boolean => internals() !== null && isMac();
@@ -114,6 +121,26 @@ function mountCaptionButtons(actions: HTMLElement): void {
   look();
 }
 
+/** The Window menu, before Help in the desktop app on every system (on macOS it goes to the system menu bar with the
+ *  rest): minimize, maximize or restore, and close, which asks about unsaved changes first like the close button. */
+function mountWindowMenu(host: HTMLElement): void {
+  const help = [...host.querySelectorAll<HTMLElement>(".fw-topbar .fw-menu")].find((m) => m.querySelector('.fw-menu-pop[aria-label="Help"]'));
+  if (!help || host.querySelector('.fw-topbar .fw-menu-pop[aria-label="Window"]')) return;
+  const menu = document.createElement("div");
+  menu.className = "fw-menu";
+  menu.innerHTML =
+    `<button type="button" class="fw-menu-btn" aria-haspopup="menu" aria-expanded="false">Window</button><div class="cv-menu fw-menu-pop" role="menu" aria-label="Window" hidden>` +
+    `<button class="fw-ibtn" type="button" role="menuitem" data-win="minimize" title="Minimize the window"><span>Minimize</span></button>` +
+    `<button class="fw-ibtn" type="button" role="menuitem" data-win="toggle_maximize" title="Fill the screen with the window, or give it back its size"><span>Maximize or restore</span></button>` +
+    `<button class="fw-ibtn" type="button" role="menuitem" data-win="close" title="Close the window; unsaved changes are asked about first"><span>Close window</span></button></div>`;
+  help.before(menu);
+  menu.addEventListener("click", (event) => {
+    const action = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-win]")?.dataset.win : undefined;
+    if (action) windowCall(action);
+  });
+  mountMenu(menu);
+}
+
 function mirrorTitle(): void {
   let last = "";
   const send = (): void => {
@@ -146,15 +173,18 @@ export function mountDesktop(host: HTMLElement): void {
   if (!internals()) return;
   const root = document.documentElement;
   const header = host.querySelector<HTMLElement>(".fw-topbar");
+  mountWindowMenu(host);
   if (isMac()) {
     root.classList.add("has-overlay-titlebar", "has-native-menus");
     listenMenu(host);
+  } else if (usesDesktopTitlebar()) {
+    root.classList.add("has-desktop-titlebar");
   } else {
     const actions = host.querySelector<HTMLElement>(".fw-topbar-actions");
     if (actions && !actions.querySelector(".fw-caption")) mountCaptionButtons(actions);
     root.classList.add("has-caption-buttons");
   }
-  if (header) {
+  if (header && !usesDesktopTitlebar()) {
     // Tauri drags (and maximizes on a double click) only from an element carrying the attribute itself, so the header and
     // its empty containers carry it; buttons and fields inside them do not and keep their clicks.
     for (const el of [header, ...header.querySelectorAll<HTMLElement>(".fw-titlebar-left, .fw-topbar-mid, .fw-topbar-actions")]) {

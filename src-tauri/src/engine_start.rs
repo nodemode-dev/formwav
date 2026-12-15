@@ -127,6 +127,17 @@ pub fn log_path(os: &str, var: &dyn Fn(&str) -> Option<String>, home: Option<&Pa
     data_folder(os, var, home).map(|folder| folder.join("Logs").join(LOG_NAME))
 }
 
+/// Linux: whether the person chose the desktop's own titlebar in Preferences (the engine keeps it in its settings.json
+/// as desktopTitlebar); read when the main window is made, so a change shows at the next start.
+pub fn desktop_titlebar() -> bool {
+    let var = |name: &str| std::env::var(name).ok();
+    data_folder(std::env::consts::OS, &var, std::env::home_dir().as_deref())
+        .and_then(|folder| std::fs::read_to_string(folder.join("settings.json")).ok())
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|value| value.get("desktopTitlebar").and_then(|on| on.as_bool()))
+        .unwrap_or(false)
+}
+
 pub fn engine_log() -> Option<PathBuf> {
     let var = |name: &str| std::env::var(name).ok();
     log_path(std::env::consts::OS, &var, std::env::home_dir().as_deref())
