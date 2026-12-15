@@ -30,6 +30,7 @@ class Engine(private val context: Context) {
                 require(parts.size == 2 && parts[0].startsWith("http://127.0.0.1:")) { "the engine gave no address" }
                 Address(parts[0], parts[1]).also { EngineProvider.publish(it.origin, it.key, "/mcp") }
             }
+            if (result.isSuccess) watch() else EngineProvider.clear()
             main.post {
                 outcome = result
                 starting = false
@@ -38,5 +39,19 @@ class Engine(private val context: Context) {
                 calls.forEach { it(result) }
             }
         }
+    }
+
+    /** The provider answers only for a live engine: an engine that stopped or ended unexpectedly clears it. */
+    private fun watch() {
+        main.postDelayed({
+            worker.execute {
+                val alive = runCatching { Python.getInstance().getModule("formwav_android").callAttr("alive").toBoolean() }.getOrDefault(false)
+                if (alive) watch() else EngineProvider.clear()
+            }
+        }, WATCH_MS)
+    }
+
+    private companion object {
+        const val WATCH_MS = 30_000L
     }
 }
