@@ -1,0 +1,8 @@
+{
+"Ask in the line below: the in-app agent answers, with the provider chosen in Preferences, Keys and Models.": "Tanyakan di baris bawah: agen dalam aplikasi menjawab dengan penyedia yang dipilih di Preferensi, Kunci dan Model.",
+"Ollama is reached by its address: set it in Preferences, Keys and Models, with Ollama on another computer or in Termux": "Ollama dijangkau lewat alamatnya: atur di Preferensi, Kunci dan Model, dengan Ollama di komputer lain atau di Termux",
+"Ollama answers in the in-app agent now": "Sekarang Ollama menjawab di agen aplikasi",
+"Started in Termux": "Dijalankan di Termux",
+"Termux could not start it: Preferences, Agents shows the two Termux steps": "Termux tidak dapat menjalankannya: Preferensi, Agen menampilkan dua langkah Termux",
+"Ollama could not be made the agent's provider": "Ollama tidak dapat dijadikan penyedia agen"
+}

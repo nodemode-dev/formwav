@@ -1,0 +1,8 @@
+{
+"Ask in the line below: the in-app agent answers, with the provider chosen in Preferences, Keys and Models.": "下の行で質問してください。環境設定のキーとモデルで選んだプロバイダーで、アプリ内エージェントが答えます。",
+"Ollama is reached by its address: set it in Preferences, Keys and Models, with Ollama on another computer or in Termux": "Ollama にはアドレスで接続します。別のコンピュータや Termux で動く Ollama のアドレスを、環境設定のキーとモデルで設定してください",
+"Ollama answers in the in-app agent now": "アプリ内エージェントで Ollama が答えるようになりました",
+"Started in Termux": "Termux で起動しました",
+"Termux could not start it: Preferences, Agents shows the two Termux steps": "Termux で起動できませんでした。環境設定のエージェントに Termux の 2 つの手順があります",
+"Ollama could not be made the agent's provider": "Ollama をエージェントのプロバイダーにできませんでした"
+}

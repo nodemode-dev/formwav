@@ -1,0 +1,8 @@
+{
+"Ask in the line below: the in-app agent answers, with the provider chosen in Preferences, Keys and Models.": "Fragen Sie in der Zeile unten: Der Agent in der App antwortet, mit dem Anbieter aus Einstellungen, Schlüssel und Modelle.",
+"Ollama is reached by its address: set it in Preferences, Keys and Models, with Ollama on another computer or in Termux": "Ollama wird über seine Adresse erreicht: Legen Sie sie in Einstellungen, Schlüssel und Modelle fest, mit Ollama auf einem anderen Computer oder in Termux",
+"Ollama answers in the in-app agent now": "Ollama antwortet jetzt im Agenten der App",
+"Started in Termux": "In Termux gestartet",
+"Termux could not start it: Preferences, Agents shows the two Termux steps": "Termux konnte es nicht starten: Einstellungen, Agenten zeigt die zwei Schritte für Termux",
+"Ollama could not be made the agent's provider": "Ollama konnte nicht zum Anbieter des Agenten werden"
+}

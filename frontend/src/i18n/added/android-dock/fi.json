@@ -1,0 +1,8 @@
+{
+"Ask in the line below: the in-app agent answers, with the provider chosen in Preferences, Keys and Models.": "Kysy alla olevalla rivillä: sovelluksen agentti vastaa asetuksissa (Avaimet ja mallit) valitulla palveluntarjoajalla.",
+"Ollama is reached by its address: set it in Preferences, Keys and Models, with Ollama on another computer or in Termux": "Ollamaan yhdistetään osoitteella: aseta se kohdassa Asetukset, Avaimet ja mallit, kun Ollama on toisella tietokoneella tai Termuxissa",
+"Ollama answers in the in-app agent now": "Ollama vastaa nyt sovelluksen agentissa",
+"Started in Termux": "Käynnistetty Termuxissa",
+"Termux could not start it: Preferences, Agents shows the two Termux steps": "Termux ei voinut käynnistää sitä: Asetukset, Agentit näyttää Termuxin kaksi vaihetta",
+"Ollama could not be made the agent's provider": "Ollamasta ei voitu tehdä agentin palveluntarjoajaa"
+}

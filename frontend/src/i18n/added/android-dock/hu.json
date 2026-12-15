@@ -1,0 +1,8 @@
+{
+"Ask in the line below: the in-app agent answers, with the provider chosen in Preferences, Keys and Models.": "Kérdezz az alábbi sorban: az alkalmazás ügynöke válaszol, a Beállítások, Kulcsok és modellek alatt választott szolgáltatóval.",
+"Ollama is reached by its address: set it in Preferences, Keys and Models, with Ollama on another computer or in Termux": "Az Ollama a címén érhető el: add meg a Beállítások, Kulcsok és modellek alatt, ha az Ollama másik gépen vagy a Termuxban fut",
+"Ollama answers in the in-app agent now": "Most az Ollama válaszol az alkalmazás ügynökében",
+"Started in Termux": "Elindítva a Termuxban",
+"Termux could not start it: Preferences, Agents shows the two Termux steps": "A Termux nem tudta elindítani: a Beállítások, Ügynökök alatt látható a Termux két lépése",
+"Ollama could not be made the agent's provider": "Az Ollamát nem sikerült az ügynök szolgáltatójává tenni"
+}

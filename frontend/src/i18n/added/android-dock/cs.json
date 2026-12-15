@@ -1,0 +1,8 @@
+{
+"Ask in the line below: the in-app agent answers, with the provider chosen in Preferences, Keys and Models.": "Zeptejte se v řádku níže: odpoví agent v aplikaci s poskytovatelem zvoleným v Předvolbách, Klíče a modely.",
+"Ollama is reached by its address: set it in Preferences, Keys and Models, with Ollama on another computer or in Termux": "Ollama se zastihne přes svou adresu: nastavte ji v Předvolbách, Klíče a modely, s Ollamou na jiném počítači nebo v Termuxu",
+"Ollama answers in the in-app agent now": "Teď odpovídá Ollama v agentovi aplikace",
+"Started in Termux": "Spuštěno v Termuxu",
+"Termux could not start it: Preferences, Agents shows the two Termux steps": "Termux ho nemohl spustit: Předvolby, Agenti ukazují dva kroky pro Termux",
+"Ollama could not be made the agent's provider": "Ollamu se nepodařilo nastavit jako poskytovatele agenta"
+}

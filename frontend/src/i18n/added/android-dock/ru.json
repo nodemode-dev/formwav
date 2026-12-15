@@ -1,0 +1,8 @@
+{
+"Ask in the line below: the in-app agent answers, with the provider chosen in Preferences, Keys and Models.": "Спросите в строке ниже: ответит встроенный агент с поставщиком, выбранным в разделе «Настройки, Ключи и модели».",
+"Ollama is reached by its address: set it in Preferences, Keys and Models, with Ollama on another computer or in Termux": "Ollama доступна по адресу: укажите его в разделе «Настройки, Ключи и модели», если Ollama работает на другом компьютере или в Termux",
+"Ollama answers in the in-app agent now": "Теперь во встроенном агенте отвечает Ollama",
+"Started in Termux": "Запущено в Termux",
+"Termux could not start it: Preferences, Agents shows the two Termux steps": "Termux не смог запустить: в разделе «Настройки, Агенты» показаны два шага для Termux",
+"Ollama could not be made the agent's provider": "Не удалось сделать Ollama поставщиком агента"
+}

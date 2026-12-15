@@ -1,0 +1,8 @@
+{
+"Ask in the line below: the in-app agent answers, with the provider chosen in Preferences, Keys and Models.": "ถามในบรรทัดด้านล่าง เอเจนต์ในแอปจะตอบด้วยผู้ให้บริการที่เลือกในการตั้งค่า คีย์และโมเดล",
+"Ollama is reached by its address: set it in Preferences, Keys and Models, with Ollama on another computer or in Termux": "เชื่อมต่อ Ollama ด้วยที่อยู่ ตั้งค่าในการตั้งค่า คีย์และโมเดล เมื่อ Ollama อยู่บนคอมพิวเตอร์อื่นหรือใน Termux",
+"Ollama answers in the in-app agent now": "ตอนนี้ Ollama ตอบในเอเจนต์ของแอป",
+"Started in Termux": "เริ่มใน Termux แล้ว",
+"Termux could not start it: Preferences, Agents shows the two Termux steps": "Termux เริ่มไม่ได้ การตั้งค่า เอเจนต์ แสดงสองขั้นตอนของ Termux",
+"Ollama could not be made the agent's provider": "ไม่สามารถตั้ง Ollama เป็นผู้ให้บริการของเอเจนต์ได้"
+}

@@ -1,0 +1,8 @@
+{
+"Ask in the line below: the in-app agent answers, with the provider chosen in Preferences, Keys and Models.": "在下方這一行提問：應用程式內代理程式會用「偏好設定，金鑰與模型」中選擇的供應商回答。",
+"Ollama is reached by its address: set it in Preferences, Keys and Models, with Ollama on another computer or in Termux": "Ollama 透過位址連線：在「偏好設定，金鑰與模型」中填入在另一台電腦或 Termux 中執行的 Ollama 位址",
+"Ollama answers in the in-app agent now": "現在由 Ollama 在應用程式內代理程式中回答",
+"Started in Termux": "已在 Termux 中啟動",
+"Termux could not start it: Preferences, Agents shows the two Termux steps": "Termux 無法啟動它：「偏好設定，代理程式」中列出了 Termux 的兩個步驟",
+"Ollama could not be made the agent's provider": "無法將 Ollama 設為代理程式的供應商"
+}
