@@ -1,0 +1,7 @@
+{
+"Agents in Termux": "Agentit Termuxissa",
+"Command line agents installed in Termux on this device; each one starts in Termux": "Tämän laitteen Termuxiin asennetut komentoriviagentit; jokainen käynnistyy Termuxissa",
+"Looking in Termux...": "Etsitään Termuxista...",
+"Two steps first": "Ensin kaksi vaihetta",
+"No agents found in Termux": "Termuxista ei löytynyt agentteja"
+}

@@ -240,6 +240,17 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun platform(): String = this@MainActivity.platform()
 
+        /** Which command line agents Termux has (contract C5's Termux bridge), answered to window.__formwavTermux. */
+        @JavascriptInterface
+        fun termux() {
+            Termux.probe(this@MainActivity) { state ->
+                web?.evaluateJavascript("window.__formwavTermux && window.__formwavTermux(${state.json()})", null)
+            }
+        }
+
+        @JavascriptInterface
+        fun termuxStart(id: String): Boolean = Termux.start(this@MainActivity, id)
+
         /** A file the window would download (an export, a saved layout): kept in the cache, then Android's save sheet. */
         @JavascriptInterface
         fun save(name: String, mime: String, base64: String) {

@@ -6,7 +6,7 @@ import { armedTrack } from "./arm";
 import { dockFloating, HEIGHT_KEY } from "./dock";
 import { DEFAULT_PRESETS, PRESETS_KEY } from "./editing";
 import { desktopEntry, isLinuxDesktop, setDesktopEntry, type DesktopEntryStatus } from "./desktop";
-import { ANDROID_PLUGINS, isAndroid } from "./platform";
+import { ANDROID_PLUGINS, isAndroid, onTermux, probeTermux, startInTermux } from "./platform";
 import { language, LANGUAGES, onLanguage, setLanguage } from "./i18n";
 import { readScale, setScale, UI_SCALE_EVENT, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from "./ui-scale";
 import { inputDevices, onInputsChanged, refreshInputs, setTrackInput, trackInput } from "./inputs";
@@ -175,6 +175,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     agents:
       group("Agents") +
       row("Agents", "Connect an AI agent to formwav's MCP server", btn("agents", "Agents…")) +
+      (isAndroid() ? row("Agents in Termux", "Command line agents installed in Termux on this device; each one starts in Termux", `<span class="fw-prefs-state" data-prefs-termux>Looking in Termux...</span>`) + `<div class="fw-prefs-folders" data-prefs-termux-list></div>` : "") +
       group("Devices") +
       row("Devices on this network", "Pair a phone or tablet as a microphone; off until you turn it on", btn("devices", "Devices…")) +
       row("MIDI", "Clock to and from other devices, and controllers learned to move faders and synth values", btn("midi", "MIDI…")),
@@ -591,6 +592,32 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       if (tick) tick.disabled = false;
     }
   };
+  // Android: the agents Termux has, through the app's Termux bridge; without Termux or its two settings, the steps
+  // each row is kept by its key and only what changed is written, so a probe that finds the same agents moves nothing
+  onTermux((s) => {
+    const list = dialog.querySelector<HTMLElement>("[data-prefs-termux-list]");
+    const agents = s.agents ?? [];
+    const steps = s.steps ?? [];
+    const state = dialog.querySelector<HTMLElement>("[data-prefs-termux]");
+    const said = steps.length ? s.note || "Two steps first" : agents.length ? "" : "No agents found in Termux";
+    if (state && state.textContent !== said) state.textContent = said;
+    if (!list) return;
+    type Row = { key: string; text: string; agent?: string };
+    const rows: Row[] = [...agents.map((a) => ({ key: `agent:${a.id}`, text: a.label, agent: a.id })), ...steps.map((text) => ({ key: `step:${text}`, text }))];
+    patchList(list, rows, {
+      key: (r) => r.key,
+      create: (r) => {
+        const el = r.agent ? Object.assign(document.createElement("button"), { type: "button", className: "fw-prefs-btn", translate: false }) : Object.assign(document.createElement("p"), { className: "fw-prefs-folder-note" });
+        if (r.agent) el.dataset.termux = r.agent;
+        el.textContent = r.text;
+        return el;
+      },
+      update: (el, r) => {
+        if (el.textContent !== r.text) el.textContent = r.text;
+      },
+    });
+  });
+  const loadTermux = () => probeTermux();
   // the kept autosave and the plug-ins found, read from the engine each time the dialog opens
   const refreshStates = async (rescan = false) => {
     const say = (sel: string, text: string) => {
@@ -608,6 +635,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     void loadFolders();
     void loadExecstack();
     void loadTitlebar();
+    loadTermux();
     const scan = dialog.querySelector<HTMLButtonElement>('[data-prefs-act="plugins-scan"]');
     try {
       if (scan) scan.disabled = true;
@@ -712,6 +740,11 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     if (pick) {
       setTheme(pick);
       sync();
+      return;
+    }
+    const termux = t.closest<HTMLElement>("[data-termux]")?.dataset.termux;
+    if (termux) {
+      startInTermux(termux);
       return;
     }
     const proxied = t.closest<HTMLElement>("[data-prefs-click]")?.dataset.prefsClick;

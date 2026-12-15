@@ -23,6 +23,41 @@ export const isAndroid = (): boolean => formPlatform()?.os === "android";
 export const ANDROID_PLUGINS =
   "Plug-ins in the CLAP, VST3, LV2, LADSPA and Audio Unit formats are desktop programs and do not exist on Android; formwav's own effects and instruments work here.";
 
+/** What the Android app's Termux bridge found (its Termux.kt): the command line agents on Termux's PATH, or the steps. */
+export interface TermuxState {
+  installed?: boolean;
+  permitted?: boolean;
+  answered?: boolean;
+  agents?: { id: string; program: string; label: string }[];
+  steps?: string[];
+  note?: string;
+}
+interface AndroidBridge {
+  termux(): void;
+  termuxStart(id: string): boolean;
+}
+const bridge = (): AndroidBridge | null => (window as unknown as { FormwavAndroid?: AndroidBridge }).FormwavAndroid ?? null;
+const listeners = new Set<(s: TermuxState) => void>();
+let lastTermux: TermuxState | null = null;
+
+/** Asks the app which agents Termux has; every listener hears each answer, the latest one first when it subscribes. */
+export function onTermux(listener: (s: TermuxState) => void): void {
+  listeners.add(listener);
+  if (lastTermux) listener(lastTermux);
+}
+
+export function probeTermux(): void {
+  const b = isAndroid() ? bridge() : null;
+  if (!b) return;
+  (window as unknown as { __formwavTermux?: (s: TermuxState) => void }).__formwavTermux = (s) => {
+    lastTermux = s;
+    for (const l of listeners) l(s);
+  };
+  b.termux();
+}
+
+export const startInTermux = (id: string): boolean => bridge()?.termuxStart(id) ?? false;
+
 function apply(): void {
   const p = formPlatform();
   if (p?.os !== "android") return;
