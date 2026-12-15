@@ -63,12 +63,15 @@ static const char *unmap_uri(LV2_URID_Unmap_Handle handle, LV2_URID urid) {
 
 static LV2_URID_Map urid_map = {NULL, map_uri};
 static LV2_URID_Unmap urid_unmap = {NULL, unmap_uri};
-static int32_t min_block = 1, max_block = 1024;
-static LV2_Options_Option options[3];
+#define ATOM_CAPACITY 8192
+static int32_t min_block = 1, max_block = 1024, nominal_block = 1024, sequence_size = ATOM_CAPACITY;
+static LV2_Options_Option options[5];
 static LV2_Feature f_map = {LV2_URID__map, &urid_map};
 static LV2_Feature f_unmap = {LV2_URID__unmap, &urid_unmap};
 static LV2_Feature f_options = {LV2_OPTIONS__options, options};
 static LV2_Feature f_bounded = {LV2_BUF_SIZE__boundedBlockLength, NULL};
+static LV2_Feature f_fixed = {LV2_BUF_SIZE__fixedBlockLength, NULL};
+static LV2_Feature f_pow2 = {LV2_BUF_SIZE__powerOf2BlockLength, NULL};
 
 /* The worker, run in step: offline there is no audio thread to keep free, so work a plugin schedules is done at once
    (as hosts do when exporting), and its responses are handed back after the run that scheduled it. `worker.inst` is
@@ -120,13 +123,42 @@ static void worker_after_run(void) {
 static LV2_Worker_Schedule schedule = {&worker, schedule_work};
 static LV2_Feature f_schedule = {LV2_WORKER__schedule, &schedule};
 static const LV2_Feature *features[] = {&f_map, &f_unmap, &f_options, &f_bounded, &f_schedule, NULL};
-static const char *provided[] = {LV2_URID__map, LV2_URID__unmap, LV2_OPTIONS__options, LV2_BUF_SIZE__boundedBlockLength, LV2_WORKER__schedule, NULL};
+static const LV2_Feature *fixed_features[] = {&f_map, &f_unmap, &f_options, &f_bounded, &f_fixed, &f_pow2, &f_schedule, NULL};
+static const char *provided[] = {LV2_URID__map, LV2_URID__unmap, LV2_OPTIONS__options, LV2_BUF_SIZE__boundedBlockLength, LV2_BUF_SIZE__fixedBlockLength, LV2_BUF_SIZE__powerOf2BlockLength, LV2_WORKER__schedule, NULL};
 
 static void set_options(void) {
     LV2_URID atom_int = map_uri(NULL, LV2_ATOM__Int);
     options[0] = (LV2_Options_Option){LV2_OPTIONS_INSTANCE, 0, map_uri(NULL, LV2_BUF_SIZE__minBlockLength), sizeof(int32_t), atom_int, &min_block};
     options[1] = (LV2_Options_Option){LV2_OPTIONS_INSTANCE, 0, map_uri(NULL, LV2_BUF_SIZE__maxBlockLength), sizeof(int32_t), atom_int, &max_block};
-    options[2] = (LV2_Options_Option){LV2_OPTIONS_INSTANCE, 0, 0, 0, 0, NULL};
+    options[2] = (LV2_Options_Option){LV2_OPTIONS_INSTANCE, 0, map_uri(NULL, LV2_BUF_SIZE__nominalBlockLength), sizeof(int32_t), atom_int, &nominal_block};
+    options[3] = (LV2_Options_Option){LV2_OPTIONS_INSTANCE, 0, map_uri(NULL, LV2_BUF_SIZE__sequenceSize), sizeof(int32_t), atom_int, &sequence_size};
+    options[4] = (LV2_Options_Option){LV2_OPTIONS_INSTANCE, 0, 0, 0, 0, NULL};
+}
+
+/* Whether the plugin asks to be run with one block length every time (fixed, or a power of two). Such a plugin runs
+   only whole blocks of a power-of-two length, the last one padded with silence, and is offered both features. */
+static bool wants_fixed(LilvWorld *w, const LilvPlugin *p) {
+    LilvNode *fixed = lilv_new_uri(w, LV2_BUF_SIZE__fixedBlockLength), *pow2 = lilv_new_uri(w, LV2_BUF_SIZE__powerOf2BlockLength);
+    bool yes = lilv_plugin_has_feature(p, fixed) || lilv_plugin_has_feature(p, pow2);
+    lilv_node_free(fixed);
+    lilv_node_free(pow2);
+    return yes;
+}
+
+static int pow2_at_least(int n) {
+    int b = 1;
+    while (b < n && b < 65536) b <<= 1;
+    return b;
+}
+
+/* The options a run is told (any length up to `block`, or exactly `block` for a plugin that runs fixed blocks) and
+   the features it is instantiated with. */
+static const LV2_Feature *const *blocks_for(bool fixed, int block) {
+    min_block = fixed ? block : 1;
+    max_block = block;
+    nominal_block = block;
+    set_options();
+    return fixed ? fixed_features : features;
 }
 
 /* ---- JSON ---- */
@@ -320,8 +352,6 @@ typedef struct {
     uint8_t **atoms;      /* per port: an atom buffer, or NULL */
 } Instance;
 
-#define ATOM_CAPACITY 8192
-
 static int fail(const char *msg, const char *detail) {
     fprintf(stderr, "fwlv2: %s%s%s\n", msg, detail ? " " : "", detail ? detail : "");
     return 1;
@@ -381,6 +411,8 @@ static int run(int argc, char **argv) {
     }
     if (block < 1) block = 1;
     if (block > 65536) block = 65536;
+    bool fixed = wants_fixed(world, p);
+    if (fixed) block = pow2_at_least(block);
     if (n_in == 0) return fail("the plugin takes no audio input", NULL);
 
     SF_INFO info;
@@ -401,15 +433,13 @@ static int run(int argc, char **argv) {
         sf_close(in);
         return fail(msg, NULL);
     }
-    max_block = block;
-    min_block = 1;
-    set_options();
+    const LV2_Feature *const *feats = blocks_for(fixed, block);
     LV2_URID atom_sequence = map_uri(NULL, LV2_ATOM__Sequence), atom_chunk = map_uri(NULL, LV2_ATOM__Chunk);
 
     Instance *inst = calloc(instances, sizeof(Instance));
     for (int k = 0; k < instances; ++k) {
         Instance *I = &inst[k];
-        I->inst = lilv_plugin_instantiate(p, info.samplerate, features);
+        I->inst = lilv_plugin_instantiate(p, info.samplerate, feats);
         if (!I->inst) {
             sf_close(in);
             return fail("the plugin would not instantiate", uri);
@@ -481,6 +511,8 @@ static int run(int argc, char **argv) {
                     for (uint32_t c = 0; c < n_in; ++c) I->audio_in[c][f] = filebuf[f * C + (c % C)]; /* round-robin */
                 }
             }
+            if (fixed)
+                for (uint32_t c = 0; c < n_in && frames < block; ++c) memset(I->audio_in[c] + frames, 0, (size_t)(block - frames) * sizeof(float));
             for (uint32_t i = 0; i < n; ++i) {
                 if (!I->atoms[i]) continue;
                 LV2_Atom_Sequence *seq = (LV2_Atom_Sequence *)I->atoms[i];
@@ -495,7 +527,7 @@ static int run(int argc, char **argv) {
                 }
             }
             worker_for(I->inst);
-            lilv_instance_run(I->inst, (uint32_t)frames);
+            lilv_instance_run(I->inst, (uint32_t)(fixed ? block : frames));
             worker_after_run();
             for (long f = 0; f < frames; ++f) {
                 if (instances > 1) outbuf[f * out_channels + k] = I->audio_out[0][f];
@@ -605,12 +637,11 @@ static int instrument(int argc, char **argv) {
     if (total < last) total = last;
     if (total < 1) total = 1;
 
-    max_block = block;
-    min_block = 1;
-    set_options();
+    bool fixed = wants_fixed(world, p);
+    const LV2_Feature *const *feats = blocks_for(fixed, block);
     LV2_URID atom_sequence = map_uri(NULL, LV2_ATOM__Sequence), atom_chunk = map_uri(NULL, LV2_ATOM__Chunk);
     LV2_URID midi_event = map_uri(NULL, LV2_MIDI__MidiEvent);
-    LilvInstance *inst = lilv_plugin_instantiate(p, rate, features);
+    LilvInstance *inst = lilv_plugin_instantiate(p, rate, feats);
     if (!inst) return fail("the plugin would not instantiate", uri);
     float *controls = calloc(n, sizeof(float));
     memcpy(controls, values, n * sizeof(float));
@@ -685,7 +716,7 @@ static int instrument(int argc, char **argv) {
             ++next;
         }
         worker_for(inst);
-        lilv_instance_run(inst, (uint32_t)frames);
+        lilv_instance_run(inst, (uint32_t)(fixed ? block : frames));
         worker_after_run();
         for (long f = 0; f < frames; ++f) {
             outbuf[f * 2] = outs[0][f];
@@ -771,6 +802,44 @@ static int read_all(void *buf, size_t size) {
     return size == 0 || fread(buf, 1, size, stdin) == size;
 }
 
+typedef struct {
+    uint32_t at;
+    uint8_t msg[3];
+} LiveEvent;
+
+#define LIVE_FIXED 512
+#define LIVE_PENDING 4096
+
+/* One run over `frames` frames already in the inputs: the atom inputs emptied and the outputs given room, then the
+   events (times inside the run) on the MIDI input. types: the sequence, chunk and MIDI event URIDs. */
+static void live_run(LilvInstance *inst, uint8_t **atoms, const Kind *kinds, uint32_t n, int midi_port, const LiveEvent *events, uint32_t count, uint32_t frames, const LV2_URID *types) {
+    for (uint32_t i = 0; i < n; ++i) {
+        if (!atoms[i]) continue;
+        LV2_Atom_Sequence *seq = (LV2_Atom_Sequence *)atoms[i];
+        seq->atom.type = kinds[i] == ATOM_IN ? types[0] : types[1];
+        seq->atom.size = kinds[i] == ATOM_IN ? sizeof(LV2_Atom_Sequence_Body) : ATOM_CAPACITY - sizeof(LV2_Atom);
+        seq->body.unit = 0;
+        seq->body.pad = 0;
+    }
+    if (midi_port >= 0) {
+        LV2_Atom_Sequence *seq = (LV2_Atom_Sequence *)atoms[midi_port];
+        for (uint32_t e = 0; e < count; ++e) {
+            uint32_t room = ATOM_CAPACITY - sizeof(LV2_Atom) - seq->atom.size;
+            uint32_t need = (uint32_t)(sizeof(LV2_Atom_Event) + 8);
+            if (need > room) break;
+            LV2_Atom_Event *ev = (LV2_Atom_Event *)((uint8_t *)LV2_ATOM_BODY(&seq->atom) + seq->atom.size);
+            ev->time.frames = events[e].at < frames ? events[e].at : frames - 1;
+            ev->body.type = types[2];
+            ev->body.size = 3;
+            memcpy(LV2_ATOM_BODY(&ev->body), events[e].msg, 3);
+            seq->atom.size += need;
+        }
+    }
+    worker_for(inst);
+    lilv_instance_run(inst, frames);
+    worker_after_run();
+}
+
 static int live(int argc, char **argv) {
     const char *kind = argv[2], *uri = argv[3];
     int rate = atoi(argv[4]);
@@ -822,16 +891,15 @@ static int live(int argc, char **argv) {
         long index = port ? (long)lilv_port_get_index(p, port) : strtol(argv[a], NULL, 10);
         if (index >= 0 && index < (long)n && is_input(kinds[index])) values[index] = (float)atof(eq + 1);
     }
-    max_block = block;
-    min_block = 1;
-    set_options();
+    bool fixed = wants_fixed(world, p);
+    const LV2_Feature *const *feats = blocks_for(fixed, fixed ? LIVE_FIXED : block);
     LV2_URID atom_sequence = map_uri(NULL, LV2_ATOM__Sequence), atom_chunk = map_uri(NULL, LV2_ATOM__Chunk);
     LV2_URID midi_event = map_uri(NULL, LV2_MIDI__MidiEvent);
-    LilvInstance *inst = lilv_plugin_instantiate(p, rate, features);
+    LilvInstance *inst = lilv_plugin_instantiate(p, rate, feats);
     if (!inst) return fail("the plugin would not instantiate", uri);
     float *controls = calloc(n, sizeof(float));
     memcpy(controls, values, n * sizeof(float));
-    float *in[2] = {calloc(block, sizeof(float)), calloc(block, sizeof(float))};
+    float *in[2] ={calloc(block, sizeof(float)), calloc(block, sizeof(float))};
     float **outs = calloc(n_out, sizeof(float *));
     uint8_t **atoms = calloc(n, sizeof(uint8_t *));
     for (uint32_t i = 0, ai = 0, ao = 0; i < n; ++i) {
@@ -878,14 +946,22 @@ static int live(int argc, char **argv) {
                 seq->body.pad = 0;
             }
         worker_for(inst);
-        lilv_instance_run(inst, 64);
+        lilv_instance_run(inst, fixed ? LIVE_FIXED : 64);
         worker_after_run();
         if (li < n && controls[li] > 0) latency = (int32_t)llround(controls[li]);
     }
+    if (fixed) latency += LIVE_FIXED;
     fwrite(&latency, 4, 1, stdout);
     fflush(stdout);
     uint8_t head[8], raw[8 * 1024];
     float *audio = calloc((size_t)block * 2, sizeof(float));
+    const LV2_URID types[3] = {atom_sequence, atom_chunk, midi_event};
+    static LiveEvent given[1024], pending[LIVE_PENDING], due[LIVE_PENDING];
+    uint32_t held = 0;
+    const size_t F = sizeof(float), room = (size_t)block + LIVE_FIXED;
+    size_t have_in = 0, have_out = fixed ? LIVE_FIXED : 0;
+    float *queue_in[2] = {calloc(room, F), calloc(room, F)};
+    float *queue_out[2] = {calloc(room, F), calloc(room, F)};
     for (;;) {
         if (!read_all(head, 8)) break;
         uint32_t frames, count;
@@ -904,38 +980,56 @@ static int live(int argc, char **argv) {
         }
         if (frames > (uint32_t)block) return fail("a block longer than 4096 frames", NULL);
         if (!read_all(audio, (size_t)frames * 8)) break;
-        memcpy(in[0], audio, frames * sizeof(float));
-        memcpy(in[1], audio + frames, frames * sizeof(float));
-        for (uint32_t i = 0; i < n; ++i) {
-            if (!atoms[i]) continue;
-            LV2_Atom_Sequence *seq = (LV2_Atom_Sequence *)atoms[i];
-            seq->atom.type = kinds[i] == ATOM_IN ? atom_sequence : atom_chunk;
-            seq->atom.size = kinds[i] == ATOM_IN ? sizeof(LV2_Atom_Sequence_Body) : ATOM_CAPACITY - sizeof(LV2_Atom);
-            seq->body.unit = 0;
-            seq->body.pad = 0;
+        for (uint32_t e = 0; e < count; ++e) {
+            memcpy(&given[e].at, raw + 8 * e, 4);
+            if (given[e].at >= frames) given[e].at = frames - 1;
+            given[e].msg[0] = raw[8 * e + 4];
+            given[e].msg[1] = (uint8_t)(raw[8 * e + 5] & 0x7F);
+            given[e].msg[2] = (uint8_t)(raw[8 * e + 6] & 0x7F);
         }
-        if (midi_port >= 0) {
-            LV2_Atom_Sequence *seq = (LV2_Atom_Sequence *)atoms[midi_port];
-            for (uint32_t e = 0; e < count; ++e) {
-                uint32_t at;
-                memcpy(&at, raw + 8 * e, 4);
-                uint32_t room = ATOM_CAPACITY - sizeof(LV2_Atom) - seq->atom.size;
-                uint32_t need = (uint32_t)(sizeof(LV2_Atom_Event) + 8);
-                if (need > room) break;
-                LV2_Atom_Event *ev = (LV2_Atom_Event *)((uint8_t *)LV2_ATOM_BODY(&seq->atom) + seq->atom.size);
-                ev->time.frames = at < frames ? at : frames - 1;
-                ev->body.type = midi_event;
-                ev->body.size = 3;
-                uint8_t msg[3] = {raw[8 * e + 4], (uint8_t)(raw[8 * e + 5] & 0x7F), (uint8_t)(raw[8 * e + 6] & 0x7F)};
-                memcpy(LV2_ATOM_BODY(&ev->body), msg, 3);
-                seq->atom.size += need;
+        if (!fixed) {
+            memcpy(in[0], audio, frames * F);
+            memcpy(in[1], audio + frames, frames * F);
+            live_run(inst, atoms, kinds, n, midi_port, given, count, frames, types);
+            memcpy(audio, outs[0], frames * F);
+            memcpy(audio + frames, outs[n_out > 1 ? 1 : 0], frames * F);
+        } else {
+            /* a plugin that runs fixed blocks: what arrives is queued and run a whole block at a time, and the answer
+               comes one block later (the latency said at the start) */
+            for (uint32_t e = 0; e < count && held < LIVE_PENDING; ++e) {
+                pending[held] = given[e];
+                pending[held++].at += (uint32_t)have_in;
             }
+            memcpy(queue_in[0] + have_in, audio, frames * F);
+            memcpy(queue_in[1] + have_in, audio + frames, frames * F);
+            have_in += frames;
+            while (have_in >= LIVE_FIXED) {
+                memcpy(in[0], queue_in[0], LIVE_FIXED * F);
+                memcpy(in[1], queue_in[1], LIVE_FIXED * F);
+                uint32_t now = 0, kept = 0;
+                for (uint32_t e = 0; e < held; ++e) {
+                    if (pending[e].at < LIVE_FIXED) {
+                        due[now++] = pending[e];
+                    } else {
+                        pending[kept] = pending[e];
+                        pending[kept++].at -= LIVE_FIXED;
+                    }
+                }
+                held = kept;
+                live_run(inst, atoms, kinds, n, midi_port, due, now, LIVE_FIXED, types);
+                memcpy(queue_out[0] + have_out, outs[0], LIVE_FIXED * F);
+                memcpy(queue_out[1] + have_out, outs[n_out > 1 ? 1 : 0], LIVE_FIXED * F);
+                have_out += LIVE_FIXED;
+                have_in -= LIVE_FIXED;
+                memmove(queue_in[0], queue_in[0] + LIVE_FIXED, have_in * F);
+                memmove(queue_in[1], queue_in[1] + LIVE_FIXED, have_in * F);
+            }
+            memcpy(audio, queue_out[0], frames * F);
+            memcpy(audio + frames, queue_out[1], frames * F);
+            have_out -= frames;
+            memmove(queue_out[0], queue_out[0] + frames, have_out * F);
+            memmove(queue_out[1], queue_out[1] + frames, have_out * F);
         }
-        worker_for(inst);
-        lilv_instance_run(inst, frames);
-        worker_after_run();
-        memcpy(audio, outs[0], frames * sizeof(float));
-        memcpy(audio + frames, outs[n_out > 1 ? 1 : 0], frames * sizeof(float));
         if (fwrite(audio, sizeof(float), (size_t)frames * 2, stdout) != (size_t)frames * 2) break;
         fflush(stdout);
     }
@@ -1129,11 +1223,9 @@ static int edit(int argc, char **argv) {
         kinds[i] = kind_of(p, lilv_plugin_get_port_by_index(p, i), &u);
         if (isnan(controls[i])) controls[i] = 0.0f;
     }
-    max_block = block;
-    min_block = 1;
-    set_options();
+    const LV2_Feature *const *feats = blocks_for(wants_fixed(world, p), block);
     LV2_URID atom_sequence = map_uri(NULL, LV2_ATOM__Sequence), atom_chunk = map_uri(NULL, LV2_ATOM__Chunk);
-    LilvInstance *inst = lilv_plugin_instantiate(p, rate, features);
+    LilvInstance *inst = lilv_plugin_instantiate(p, rate, feats);
     if (!inst) return fail("the plugin would not instantiate", uri);
     uint8_t **atoms = calloc(n, sizeof(uint8_t *));
     for (uint32_t i = 0; i < n; ++i) {
