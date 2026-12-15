@@ -53,7 +53,7 @@ if (-not (Test-Path "dist\core\formwav_dsp.wasm")) { throw "The interface was bu
 Write-Host "audio core: dist\core\formwav_dsp.wasm ($((Get-Item dist\core\formwav_dsp.wasm).Length) bytes)"
 Pop-Location
 
-Say "Building the engine (Python -> one binary)"
+Say "Building the engine (Python -> a program and its folder)"
 Push-Location (Join-Path $Root "backend")
 Run python @("-m", "venv", ".venv-package")
 $Py = ".venv-package\Scripts\python.exe"
@@ -66,7 +66,7 @@ Run $Py @("-m", "pip", "install", "--force-reinstall", (Get-ChildItem wheels\*.w
 # PyInstaller's data separator on Windows is ;
 $Windowed = @()
 if ($env:FORMWAV_ENGINE_WINDOWED -ne "0") { $Windowed = @("--noconsole") }
-Run ".venv-package\Scripts\pyinstaller.exe" ($Windowed + @("--clean", "--noconfirm", "--onefile", "--name", "formwav-engine",
+Run ".venv-package\Scripts\pyinstaller.exe" ($Windowed + @("--clean", "--noconfirm", "--onedir", "--contents-directory", "formwav-engine-files", "--name", "formwav-engine",
   "--collect-all", "uvicorn", "--collect-all", "formwav_dsp", "--collect-all", "app", "--collect-all", "keyring", "--hidden-import", "app.main", "--collect-all", "winpty",
   "--add-data", "..\frontend\dist;frontend_dist",
   "--add-data", "..\native\formwav-nyquist\runtime;nyquist_runtime",
@@ -77,16 +77,20 @@ Run ".venv-package\Scripts\pyinstaller.exe" ($Windowed + @("--clean", "--noconfi
   "--add-data", "app\services\cmudict;app\services\cmudict",
   "--add-data", "app\services\singers;app\services\singers",
   "desktop_entry.py"))
-$Check = Start-Process -FilePath "dist\formwav-engine.exe" -ArgumentList "--selfcheck" -Wait -PassThru -NoNewWindow -RedirectStandardOutput "dist\selfcheck.out" -RedirectStandardError "dist\selfcheck.err"
+$Check = Start-Process -FilePath "dist\formwav-engine\formwav-engine.exe" -ArgumentList "--selfcheck" -Wait -PassThru -NoNewWindow -RedirectStandardOutput "dist\selfcheck.out" -RedirectStandardError "dist\selfcheck.err"
 Get-Content "dist\selfcheck.out", "dist\selfcheck.err" | Write-Host
-if ($Check.ExitCode -ne 0) { throw "failed ($($Check.ExitCode)): dist\formwav-engine.exe --selfcheck" }
+if ($Check.ExitCode -ne 0) { throw "failed ($($Check.ExitCode)): dist\formwav-engine\formwav-engine.exe --selfcheck" }
 Pop-Location
 
 Say "Placing the engine and the helpers for this machine's target triple"
 $Triple = ((& rustc -Vv) | Where-Object { $_ -like "host:*" }) -replace "host:\s*", ""
 $Bin = Join-Path $Root "src-tauri\binaries"
 New-Item -ItemType Directory -Force -Path $Bin | Out-Null
-Copy-Item (Join-Path $Root "backend\dist\formwav-engine.exe") (Join-Path $Bin "formwav-engine-$Triple.exe") -Force
+Copy-Item (Join-Path $Root "backend\dist\formwav-engine\formwav-engine.exe") (Join-Path $Bin "formwav-engine-$Triple.exe") -Force
+$EngineFiles = Join-Path $Bin "formwav-engine-files"
+if (Test-Path $EngineFiles) { Remove-Item -Recurse -Force $EngineFiles }
+Copy-Item (Join-Path $Root "backend\dist\formwav-engine\formwav-engine-files") $EngineFiles -Recurse -Force
+if (-not (Test-Path (Join-Path $EngineFiles "base_library.zip"))) { throw "The engine's folder was not placed whole ($EngineFiles has no base_library.zip): stopping." }
 Run cargo @("build", "--release", "--manifest-path", (Join-Path $Root "native\formwav-host\Cargo.toml"))
 Copy-Item (Join-Path $Root "native\formwav-host\target\release\fwhost.exe") (Join-Path $Bin "fwhost-$Triple.exe") -Force
 InMsys "native/formwav-nyquist/build_fwnyq && native/formwav-vamp/build_fwvamp && native/formwav-lv2/build_fwlv2"

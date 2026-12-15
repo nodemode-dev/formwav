@@ -148,7 +148,8 @@ fn start_limit(late: &tauri::async_runtime::Sender<EngineStep>, limit: std::time
 }
 
 fn engine_failed(handle: &tauri::AppHandle, failure: engine_start::Failure, tail: &engine_start::Tail) {
-    let text = engine_start::message(&failure, &tail.lines(), engine_start::engine_log().as_deref());
+    let logged = engine_start::logged_this_start();
+    let text = engine_start::message(&failure, &tail.lines(), logged.as_deref(), engine_start::engine_log().as_deref());
     eprintln!("formwav: {text}");
     let _ = handle
         .dialog()
@@ -210,6 +211,7 @@ fn main() {
             reveal::round_splash(&handle);
             #[cfg(target_os = "linux")]
             desktop_entry::sync(&handle, &DESKTOP);
+            engine_start::mark_log();
             let started = app.shell().sidecar("formwav-engine").map_err(|_| engine_start::Failure::Missing).and_then(|engine| {
                 engine
                 .env("FORMWAV_PORT", "0")

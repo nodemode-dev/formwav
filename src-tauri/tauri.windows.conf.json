@@ -1,7 +1,8 @@
 {
   "bundle": {
     "resources": {
-      "binaries/dlls/*.dll": "./"
+      "binaries/dlls/*.dll": "./",
+      "binaries/formwav-engine-files": "formwav-engine-files"
     }
   }
 }

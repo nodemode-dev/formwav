@@ -1,5 +1,7 @@
 use std::collections::VecDeque;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 pub const APP: &str = "FormWav";
@@ -14,6 +16,9 @@ const LOG_NAME: &str = "formwav-engine.log";
 const KEY_MARK: &str = "window-key";
 const TAIL_LINES: usize = 12;
 const LINE_CHARS: usize = 300;
+const LOG_READ_MAX: u64 = 65_536;
+
+static LOG_MARK: OnceLock<u64> = OnceLock::new();
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Wait {
@@ -81,13 +86,22 @@ pub fn sentence(failure: &Failure) -> String {
     }
 }
 
-pub fn message(failure: &Failure, tail: &[String], log: Option<&Path>) -> String {
+pub fn message(failure: &Failure, tail: &[String], logged: Option<&[String]>, log: Option<&Path>) -> String {
     let mut text = sentence(failure);
     if !tail.is_empty() {
         text.push_str("\n\nThe engine's last lines:\n");
         text.push_str(&tail.join("\n"));
     } else if matches!(failure, Failure::Stopped(_) | Failure::TimedOut(_)) {
-        text.push_str("\n\nThe engine wrote nothing before that.");
+        match logged {
+            Some(lines) if !lines.is_empty() => {
+                text.push_str("\n\nThe engine started, then wrote nothing more to the app. The last lines of its log from this start:\n");
+                text.push_str(&lines.join("\n"));
+            }
+            Some(_) if matches!(failure, Failure::TimedOut(_)) => text.push_str(
+                "\n\nThe engine never started running: it wrote nothing, not even the first line of its log. Security software that checks or holds a program as it starts can do this; allowing FormWav's folder there, or starting FormWav again once the check has finished, may let it start.",
+            ),
+            _ => text.push_str("\n\nThe engine wrote nothing before that."),
+        }
     }
     if let Some(path) = log {
         text.push_str("\n\nThe engine's log: ");
@@ -118,6 +132,40 @@ pub fn engine_log() -> Option<PathBuf> {
     log_path(std::env::consts::OS, &var, std::env::home_dir().as_deref())
 }
 
+pub fn log_length(path: Option<&Path>) -> u64 {
+    path.and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len()).unwrap_or(0)
+}
+
+pub fn lines_since(path: &Path, mark: u64) -> Vec<String> {
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return Vec::new();
+    };
+    let length = file.metadata().map(|m| m.len()).unwrap_or(0);
+    let from = if length < mark { 0 } else { mark };
+    let from = from.max(length.saturating_sub(LOG_READ_MAX));
+    if file.seek(SeekFrom::Start(from)).is_err() {
+        return Vec::new();
+    }
+    let mut bytes = Vec::new();
+    if file.take(LOG_READ_MAX).read_to_end(&mut bytes).is_err() {
+        return Vec::new();
+    }
+    let mut tail = Tail::default();
+    for line in String::from_utf8_lossy(&bytes).lines() {
+        tail.push(line);
+    }
+    tail.lines()
+}
+
+pub fn mark_log() {
+    let _ = LOG_MARK.set(log_length(engine_log().as_deref()));
+}
+
+pub fn logged_this_start() -> Option<Vec<String>> {
+    let mark = *LOG_MARK.get()?;
+    Some(engine_log().map(|path| lines_since(&path, mark)).unwrap_or_default())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -146,13 +194,13 @@ mod tests {
     fn every_failure_has_its_sentence_the_last_lines_and_the_log() {
         let log = Path::new("/data/Logs/formwav-engine.log");
         let said = vec!["formwav is already running on /data (engine process 7).".to_string()];
-        let busy = message(&Failure::Stopped(Some(BUSY_CODE)), &said, Some(log));
+        let busy = message(&Failure::Stopped(Some(BUSY_CODE)), &said, None, Some(log));
         assert!(busy.starts_with("FormWav could not start: another copy of its engine holds its data folder."));
         assert!(busy.contains("The engine's last lines:\nformwav is already running on /data (engine process 7)."));
         assert!(busy.ends_with("The engine's log: /data/Logs/formwav-engine.log"));
-        assert!(message(&Failure::Stopped(Some(3)), &[], Some(log)).contains("stopped with code 3"));
-        assert!(message(&Failure::Stopped(None), &[], None).ends_with("The engine wrote nothing before that."));
-        assert!(message(&Failure::Missing, &[], None).ends_with("puts it back."));
+        assert!(message(&Failure::Stopped(Some(3)), &[], None, Some(log)).contains("stopped with code 3"));
+        assert!(message(&Failure::Stopped(None), &[], None, None).ends_with("The engine wrote nothing before that."));
+        assert!(message(&Failure::Missing, &[], None, None).ends_with("puts it back."));
         assert!(sentence(&Failure::NotStarted("Access is denied.".to_string())).ends_with("its engine: Access is denied."));
         assert_eq!(sentence(&Failure::Window), "FormWav could not open its window.");
     }
