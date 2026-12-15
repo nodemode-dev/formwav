@@ -328,6 +328,13 @@ def open_agent(kind: str, base: str, cols: int, rows: int) -> Session:
     found = claude_code.usable(kind)
     if found.state != "runs":
         raise FileNotFoundError(agent_programs.said(found))
+    if kind == "ollama":
+        # Ollama is a model server with a chat of its own, not an MCP client: its tab chats with the model chosen for
+        # it in Preferences, and gets no token
+        model = agent_programs.ollama_model()
+        if not model:
+            raise LookupError("Choose a model for Ollama first: in Preferences, Keys and Models, pick Ollama as the agent's provider, then List models")
+        return _open(f"Ollama {model}", kind, claude_code.shell_wrapped([found.path, "run", model]), str(claude_code.workdir()), cols, rows, None, found.path)
     token = claude_code.issue_token()
     try:
         folder = agent_programs.tab_folder(kind) if kind in agent_programs.OWN_FOLDER else claude_code.workdir()

@@ -104,7 +104,7 @@ def clients(base: str = "http://127.0.0.1:8060") -> list[dict]:
         {"id": "cursor", "name": "Cursor", "kind": "file", "file": str(FILES["cursor"]()), "text": json.dumps({"mcpServers": {NAME: _stdio()}}, indent=2), "installable": True, "present": _present("cursor")},
         {"id": "antigravity", "name": "Antigravity", "kind": "file", "file": str(FILES["antigravity"]()), "text": json.dumps({"mcpServers": {NAME: _stdio()}}, indent=2), "installable": True, "present": _present("antigravity")},
         {"id": "claude-desktop", "name": "Claude Desktop", "kind": "file", "file": str(_desktop_file()), "text": json.dumps({"mcpServers": {NAME: _stdio()}}, indent=2), "installable": True, "present": _present("claude-desktop")},
-        {"id": "grok", "name": "Grok", "kind": "file", "file": str(FILES["grok"]()), "text": _codex_block(), "installable": True, "present": _present("grok")},
+        {"id": "grok", "name": "Grok Build", "kind": "file", "file": str(FILES["grok"]()), "text": _codex_block(), "installable": True, "present": _present("grok")},
         {"id": "vscode", "name": "VS Code", "kind": "file", "file": ".vscode/mcp.json (in your project)", "text": json.dumps({"servers": {NAME: {"type": "stdio", **_stdio()}}}, indent=2), "installable": False, "present": None},
         {"id": "any", "name": "Any other client", "kind": "command", "file": None, "text": _line([command, *args]), "installable": False, "present": None},
     ]

@@ -142,9 +142,10 @@ interface TermInfo {
   kind?: string;
   alive?: boolean;
 }
-type Extra = "antigravity" | "grok";
-const PROGRAM_NAMES: [string, string][] = [["claude", "Claude Code"], ["codex", "Codex"], ["cursor", "Cursor"], ["antigravity", "Antigravity"], ["grok", "Grok"]];
-const KINDS: (PtyKind | Extra)[] = ["shell", "claude", "codex", "cursor", "antigravity", "grok"];
+type Extra = "antigravity" | "grok" | "opencode" | "ollama";
+const PROGRAM_NAMES: [string, string][] = [["claude", "Claude Code"], ["codex", "Codex"], ["opencode", "OpenCode"], ["grok", "Grok Build"], ["cursor", "Cursor"], ["antigravity", "Antigravity"], ["ollama", "Ollama"]];
+const KINDS: (PtyKind | Extra)[] = ["shell", "claude", "codex", "cursor", "antigravity", "grok", "opencode", "ollama"];
+const EXTRA_LABELS: Record<string, string> = { opencode: "OpenCode", ollama: "Ollama" };
 const termRecord = (info: TermInfo): DockTerminal<Extra> => ({ id: info.id, title: info.title, alive: info.alive !== false, kind: KINDS.find((k) => k === info.kind) ?? "shell" });
 
 export interface DockDeps {
@@ -185,9 +186,10 @@ export function formwavDock(deps: DockDeps): DockAdapter<Extra> {
     passKey: (e) => dockCombo(e) !== null,
     isDockChord: (e) => dockCombo(e) === "toggle",
     chordLabel: () => (isMac ? "Cmd+J" : "Ctrl+J"),
-    tabs: () => ({ builtin: ["chat", "shell", "claude", "codex", "cursor", "antigravity", "grok"] }),
+    tabs: () => ({ builtin: ["chat", "shell", "claude", "codex", "opencode", "grok", "cursor", "antigravity", "ollama"] }),
     classes: { iconButton: "fw-ibtn fw-ibtn-icon", button: "fw-ibtn", primaryButton: "fw-dock-primary", input: "fw-dock-input", select: "fw-dock-select", note: "fw-dock-note" },
-    t: (_key, english) => english,
+    // xAI's terminal agent is Grok Build in the suite's dock (the module's own words say Grok)
+    t: (_key, english) => english.replace(/\bGrok\b(?! Build)/g, "Grok Build"),
     onTheme: (handler) => document.addEventListener("nm:ui-settings-changed", handler),
     keyHeaders: () => ({ [WINDOW_KEY_HEADER]: windowKey() }),
     errors: {
@@ -222,9 +224,9 @@ export function formwavDock(deps: DockDeps): DockAdapter<Extra> {
     agentStatus: async () => {
       const said = await call<Record<string, { installed?: boolean; version?: string | null; install?: string; signedIn?: boolean | null; finding?: string; said?: string } | undefined>>("/api/agents/status");
       const out: DockAgentStatus<Extra> = {};
-      for (const kind of ["claude", "codex", "cursor", "antigravity", "grok"] as const) {
+      for (const kind of ["claude", "codex", "cursor", "antigravity", "grok", "opencode", "ollama"] as const) {
         const p = said[kind];
-        if (p) out[kind] = { installed: p.installed === true, version: p.version ?? null, install: p.install ?? "", signedIn: p.signedIn ?? null, ...(p.finding && p.finding !== "runs" && p.said ? { note: p.said } : {}) };
+        if (p) out[kind] = { installed: p.installed === true, version: p.version ?? null, install: p.install ?? "", signedIn: p.signedIn ?? null, ...(EXTRA_LABELS[kind] ? { label: EXTRA_LABELS[kind] } : {}), ...(p.finding && p.finding !== "runs" && p.said ? { note: p.said } : {}) };
       }
       return out;
     },
