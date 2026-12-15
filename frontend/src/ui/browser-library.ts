@@ -3,6 +3,7 @@ import { LIVE_PLUGIN, type Instrument, type Track } from "../engine/document";
 import { INSTRUMENT_NAMES, type InstrumentKind } from "../engine/instruments";
 import { renderNotes } from "../audio/notes";
 import { setText } from "../vendor/nodemode/dom-stable";
+import { ANDROID_PLUGINS, isAndroid } from "./platform";
 
 /**
  * Issue #48: the browser's plug-in libraries. The Effects tab gains the installed plug-in effects (CLAP, VST3, LV2 and
@@ -113,6 +114,10 @@ export function mountBrowserLibrary(host: HTMLElement, engine: Engine): void {
         const bad = listed.filter((p) => p.error && FORMAT_LABEL[p.format]);
         fx = ok.filter((p) => !p.instrument);
         inst = ok.filter((p) => p.instrument);
+        if (isAndroid()) {
+          fxBox.innerHTML = instBox.innerHTML = `<p class="fw-fxlib-more">${ANDROID_PLUGINS}</p>`;
+          return;
+        }
         fxBox.innerHTML = (fx.length ? groups(fx, "data-plugfx", "Add this plug-in to the selected clip's track, live") : `<p class="fw-fxlib-more">No plug-in effects found. Settings, Plug-in folders adds a folder to look in.</p>`) + unread(bad) + RESCAN;
         instBox.innerHTML = (inst.length ? groups(inst, "data-pluginst", "Play the note track through this plug-in") : `<p class="fw-fxlib-more">No plug-in instruments found. Settings, Plug-in folders adds a folder to look in.</p>`) + unread(bad) + RESCAN;
         // rows that arrive after a search was typed are filtered as the rows already there were

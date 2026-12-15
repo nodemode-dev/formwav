@@ -6,6 +6,7 @@ import { armedTrack } from "./arm";
 import { dockFloating, HEIGHT_KEY } from "./dock";
 import { DEFAULT_PRESETS, PRESETS_KEY } from "./editing";
 import { desktopEntry, isLinuxDesktop, setDesktopEntry, type DesktopEntryStatus } from "./desktop";
+import { ANDROID_PLUGINS, isAndroid } from "./platform";
 import { language, LANGUAGES, onLanguage, setLanguage } from "./i18n";
 import { readScale, setScale, UI_SCALE_EVENT, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from "./ui-scale";
 import { inputDevices, onInputsChanged, refreshInputs, setTrackInput, trackInput } from "./inputs";
@@ -162,6 +163,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       row("Google Drive and Dropbox", "Open a session from, or save it to, your cloud storage", proxy('[data-action="cloud"]', "Cloud…")),
     plugins:
       group("Plug-ins") +
+      (isAndroid() ? `<p class="fw-prefs-note">${ANDROID_PLUGINS}</p>` : "") +
       row("Plug-in folders", "Plug-ins are found in the system's plug-in folders, in the folders added here and in those FORMWAV_PLUGIN_PATH names", `<span class="fw-prefs-state" data-prefs-plugins></span>${btn("plugins-scan", "Scan again")}`) +
       `<div class="fw-prefs-folders"><ul class="fw-prefs-folder-list" data-prefs-folders aria-label="Plug-in folders added here"><li class="fw-prefs-folder-empty" data-key="empty">No folders added yet</li></ul><div class="fw-prefs-folder-add"><input type="text" data-prefs-folder-input spellcheck="false" autocomplete="off" placeholder="Full path of a plug-in folder" aria-label="Full path of a plug-in folder">${btn("folder-add", "Add folder")}</div><p class="fw-prefs-folder-note" data-prefs-folder-note aria-live="polite"></p></div>` +
       `<div data-prefs-execstack hidden>${row("Executable stack", "Newer Linux systems refuse plug-ins that need an executable stack; such a plug-in loads in a separate helper process that allows one, and formwav itself keeps the protection", check("execstack", "Load plug-ins that need an executable stack in a helper"))}</div>` +

@@ -5,6 +5,7 @@ import { WINDOW_KEY_HEADER, windowKey } from "./io/window-key";
 import { ChatPane, el } from "./ui/chat-pane";
 import { commands } from "./ui/commands";
 import { agentIcon } from "./ui/icons-agent";
+import { isAndroid } from "./ui/platform";
 import { setText } from "./vendor/nodemode/dom-stable";
 
 export const DOCK_KEY = "formwav.dock";
@@ -186,7 +187,8 @@ export function formwavDock(deps: DockDeps): DockAdapter<Extra> {
     passKey: (e) => dockCombo(e) !== null,
     isDockChord: (e) => dockCombo(e) === "toggle",
     chordLabel: () => (isMac ? "Cmd+J" : "Ctrl+J"),
-    tabs: () => ({ builtin: ["chat", "shell", "claude", "codex", "opencode", "grok", "cursor", "antigravity", "ollama"] }),
+    // Android has no terminal programs to start: the in-app agent, with its provider, is the agent there
+    tabs: () => ({ builtin: isAndroid() ? [] : ["chat", "shell", "claude", "codex", "opencode", "grok", "cursor", "antigravity", "ollama"] }),
     classes: { iconButton: "fw-ibtn fw-ibtn-icon", button: "fw-ibtn", primaryButton: "fw-dock-primary", input: "fw-dock-input", select: "fw-dock-select", note: "fw-dock-note" },
     // xAI's terminal agent is Grok Build in the suite's dock (the module's own words say Grok)
     t: (_key, english) => english.replace(/\bGrok\b(?! Build)/g, "Grok Build"),

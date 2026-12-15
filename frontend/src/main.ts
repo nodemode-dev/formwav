@@ -18,6 +18,7 @@ import "./styles/chat.css";
 import "./styles/home.css";
 import "./styles/prefs.css";
 import "./styles/desktop.css";
+import "./styles/android.css";
 import "./styles/extensions.css";
 import "./styles/form-family.css";
 import "./styles/editor-family.css";
@@ -65,6 +66,7 @@ import { mountHome } from "./ui/home";
 import { mountStartContent } from "./ui/start-content";
 import { mountPreferences } from "./ui/prefs";
 import { desktopReady, mountDesktop } from "./ui/desktop";
+import { mountPlatform } from "./ui/platform";
 import { mountLanguage, startI18n } from "./ui/i18n";
 import { mountEditorTabs } from "./ui/editor-tabs";
 import { mountClipTab } from "./ui/clip-tab";
@@ -145,6 +147,7 @@ const i18nReady = startI18n(() => {
   ];
 });
 if (host) {
+  mountPlatform(); // the Android app's layout classes, before the first paint; nothing elsewhere
   mountShell(host, engine);
   mountCounters(host, engine);
   mountSession(host, engine, player);
