@@ -46,7 +46,10 @@ def probabilities(media_id: str) -> np.ndarray:
     cache = media.media_dir().parent / "speech" / f"{media_id}.vad.npy"
     if cache.exists():
         return np.load(cache)
-    import onnxruntime as ort
+    try:
+        import onnxruntime as ort
+    except ImportError as err:
+        raise media.MediaError("Speech detection needs ONNX Runtime, which does not install on this system (it has no Android build), so it is not available here") from err
 
     if _session is None:
         _session = ort.InferenceSession(str(model_path()), providers=["CPUExecutionProvider"])

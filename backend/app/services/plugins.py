@@ -47,6 +47,9 @@ def host_binary() -> str:
 def scan(refresh: bool = False) -> list[dict]:
     """The plugins installed here, cached until a refresh; a plugin that could not be read is listed with its reason."""
     global _scanned
+    if sys.platform == "android":
+        _scanned = []
+        return _scanned
     if _scanned is not None and not refresh:
         return _scanned
     before = _scanned
