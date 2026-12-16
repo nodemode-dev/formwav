@@ -19,6 +19,7 @@ mod window;
 mod mac;
 mod offline;
 mod params;
+mod vst3_msg;
 mod wav;
 
 use std::ffi::{c_char, c_void, CStr, CString};
@@ -46,7 +47,7 @@ use vst3::Steinberg::Vst::{
     AudioBusBuffers, AudioBusBuffers__type0, BusDirections_, IAudioProcessor, IAudioProcessorTrait, IComponent, IComponentTrait, IHostApplication, IHostApplicationTrait, MediaTypes_, ProcessData,
     ProcessModes_, ProcessSetup, SpeakerArr, String128, SymbolicSampleSizes_,
 };
-use vst3::Steinberg::{kNotImplemented, kResultOk, tresult, FUnknown, IPluginBaseTrait, IPluginFactory, IPluginFactoryTrait, PClassInfo, TUID};
+use vst3::Steinberg::{kResultOk, tresult, FUnknown, IPluginBaseTrait, IPluginFactory, IPluginFactoryTrait, PClassInfo, TUID};
 use vst3::{Class, ComPtr, ComWrapper, Interface};
 
 struct HostApplication;
@@ -64,9 +65,8 @@ impl IHostApplicationTrait for HostApplication {
         kResultOk
     }
 
-    unsafe fn createInstance(&self, _cid: *mut TUID, _iid: *mut TUID, obj: *mut *mut c_void) -> tresult {
-        *obj = ptr::null_mut();
-        kNotImplemented
+    unsafe fn createInstance(&self, cid: *mut TUID, iid: *mut TUID, obj: *mut *mut c_void) -> tresult {
+        vst3_msg::create(cid, iid, obj)
     }
 }
 
