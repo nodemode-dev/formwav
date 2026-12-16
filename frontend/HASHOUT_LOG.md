@@ -106,6 +106,7 @@ frontend/
 
 ## Table of contents
 
+- [Vite 8.3.8 clears GHSA-p4f5-76q4-ffq7 (v2.48.1)](#package-vite-8-3-8)
 - [The edit request carries the insert's values and its mix bus (v2.48.0)](#live-editor)
 - [Reset all preferences also resets the interface size (v2.43.0)](#reset-scale)
 - [The Home side panel's header in FormDeck's measures, and the version in About (v2.43.0)](#home-brand-about)
@@ -228,6 +229,17 @@ frontend/
 - [src/ui/arm.ts and recording into a track (v0.25.0)](#src-ui-arm)
 - [src/ui/mixer.ts and the mute and solo commands (v0.33.0)](#src-ui-mixer)
 - [src/vendor/nodemode/](#src-vendor-nodemode)
+
+---
+
+## package.json · Vite 8.3.8 clears GHSA-p4f5-76q4-ffq7 (v2.48.1) {#package-vite-8-3-8}
+
+- refers-to: frontend/package.json (the exact `vite` pin), frontend/package-lock.json (vite and its own dependencies)
+- kind: dependency
+- logged: v2.48.1 · 2026-12-16
+- Changed: `"vite": "8.3.5"` to `"vite": "8.3.8"`, exact as before. GHSA-p4f5-76q4-ffq7 (critical): Vite 8.3.0 to 8.3.6 lets a dev server exposed to the network run code sent to it, so `npm audit --audit-level=low` in CI failed, and the 2.48.1 pull request's interface jobs with it. formwav's dev server is never exposed (`server.host` is false) and Vite does not ship in the app, so no user was at risk; the move keeps the family rule of zero `npm audit` findings (#package-vite-audit). 8.3.8 is the newest 8.3 release (the fix landed in 8.3.7); not 8.4.x, so the window stays on the minor it was built and checked with.
+- The lock file is the output of `npm install --save-exact vite@8.3.8`; only Vite's own dependencies moved with it.
+- This is the same change as the separate Vite pull request prepared for formwav after 2.48.0; it rides in 2.48.1 so that one pull request passes its checks, and that separate one is not needed.
 
 ---
 
