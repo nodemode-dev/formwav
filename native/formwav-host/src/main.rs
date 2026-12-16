@@ -14,6 +14,7 @@ mod editors;
 mod instrument;
 mod ladspa;
 mod live;
+mod live_editor;
 mod window;
 #[cfg(target_os = "macos")]
 mod mac;

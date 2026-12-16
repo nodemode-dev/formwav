@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.48.0
+
+Plug-in windows from issue #59. This release fixes its items 1 and 2; with items 3 and 4, fixed in 2.47.0, it closes the issue.
+
+### Fixed
+
+- A plug-in's own window now opens on the plug-in that plays the track. Its meters show the track's sound, and what you change there is heard at once while the track plays, not only after you press Done. This holds for effects on a track, instruments on a note clip and the instrument you play from the keyboard.
+- What you change in a CLAP or VST3 plug-in's window while playback is stopped is kept when you press Done.
+- Moving one of a plug-in's values in formwav while its own window is open no longer closes that window or loses what you changed there.
+- When two tracks use the same plug-in with the same settings, its window now opens on the one you asked from, and what you change there is heard on that track only.
+- The plug-in editor window no longer fails to open now and then on a display with no other program on it.
+- DISTRHO's VST3 plug-ins no longer report an error in every audio block.
+
+### Known issues
+
+- While a plug-in's window opens during playback, or while it shows a dialog of its own, that plug-in is skipped for the moment: an effect's track plays without it and an instrument is silent. The rest of the mix plays on.
+- An LV2 plug-in's window: a change it sends as a message, made while playback is stopped, may not be kept when you press Done. Start playback for a moment first.
+- Checked on Linux with CLAP, VST3 and LV2 effects and instruments. macOS and Windows have been built for but not yet tried with this change.
+
 ## 2.47.0
 
 Plug-in fixes from issue #59.

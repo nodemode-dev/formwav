@@ -750,7 +750,9 @@ def plugin_edit(payload: dict = Body(...)) -> dict:
     from ..services import plugins
 
     try:
-        return plugins.edit(str(payload.get("name") or ""), payload.get("state") if isinstance(payload.get("state"), str) else None)
+        values = payload.get("values") if isinstance(payload.get("values"), dict) else None
+        bus = payload.get("bus") if isinstance(payload.get("bus"), int) and not isinstance(payload.get("bus"), bool) else None
+        return plugins.edit(str(payload.get("name") or ""), payload.get("state") if isinstance(payload.get("state"), str) else None, values=values, bus=bus)
     except media.MediaError as err:
         raise HTTPException(status_code=422, detail=str(err)) from err
 

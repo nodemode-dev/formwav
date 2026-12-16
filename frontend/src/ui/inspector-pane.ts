@@ -30,7 +30,7 @@ import { loadPresets, savePresets, type Preset } from "../io/presets-client";
 import { setText } from "../vendor/nodemode/dom-stable";
 import { inputDevices, inputSignature, onInputsChanged, refreshInputs, setTrackChannels, setTrackInput, setTrackMonitor, trackChannels, trackInput, trackMonitor } from "./inputs";
 import { setMonitorLevel } from "../audio/recorder";
-import { loadOutput } from "../audio/player";
+import { loadOutput, mixBusFor } from "../audio/player";
 import { mountCurveEditor } from "./curve-editor";
 import { mountEssentialSound } from "./essential-sound";
 
@@ -3216,7 +3216,9 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
       editingPlugins.add(name);
       setText(button, "Done");
       setText(notice, "The plug-in's editor is open: what you set there is kept when you close it");
-      void fetch("/api/plugins/edit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, ...(target.state ? { state: target.state } : {}) }) })
+      const owner = scope === "track" ? find(engine.get("document"))?.track.id : scope === "bus" ? currentBus()?.id : undefined;
+      const bus = owner === undefined ? undefined : mixBusFor(scope === "track" ? `track:${owner}` : owner);
+      void fetch("/api/plugins/edit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, ...(target.state ? { state: target.state } : {}), ...(target.values ? { values: target.values } : {}), ...(bus !== undefined ? { bus } : {}) }) })
         .then(async (res) => {
           const out = (await res.json().catch(() => ({}))) as { state?: string; detail?: unknown };
           if (!res.ok || typeof out.state !== "string") throw new Error(typeof out.detail === "string" ? out.detail : `the engine answered ${res.status}`);

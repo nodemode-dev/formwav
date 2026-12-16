@@ -17,6 +17,34 @@ formcompiler runs `./build_macos_app`, `build_windows_app.ps1` and `BUNDLES=deb,
 - `android/app/src/main/java/ai/nodemode/formwav/Termux.kt` is the suite's shared file; copy a new version over it with only the package line changed.
 - numpy is Chaquopy's 1.26.2 for Python 3.13 (the desktop has 2.5.2).
 
+## Checks run for 2.48.0 (2026-12-16)
+
+- DISTRHO's 3BandEQ under Xvfb, a 100 Hz sine through the live helpers: dragging Low in the plug-in's own window during playback took the output from 0.353 to 0.158 RMS within half a second (VST3 and CLAP builds) and to 0.082 (LV2 build). The window opened in 0.08 to 0.13 s.
+- x42's EBU meter (LV2) on the live helper: both needles at +12 for a -6 dBFS sine, so the editor sees the signal that plays.
+- Through the engine (`formwav_dsp.NativeOutput` on the null device, an in-engine CLAP insert moved into a helper): the drag took loudness from -8.1 to -15.0 LUFS, the state from 122 to 135 bytes; `rekey` moved the helper to the new key and the next mix kept it.
+- `NativeOutput.editor_closed`: False while the editor was open, True after a close from the app, and the helper's `formwav-editor-closed` line arrived when the window manager closed the window, for fwhost (VST3) and fwlv2.
+- A protocol driver at real-time pace against `fwhost live clap effect` and `fwlv2 live effect` (3BandEQ, MVerb): every control code answers as `native/HASHOUT_LOG.md` #live-helper says, open and close four times in a row works, and a block's round trip with the editor open is p95 0.10 to 0.30 ms, at most 2 to 6 ms (it was p95 5.0 ms, at most 9.8 ms, while each turn kept `pump`'s 5 ms pause).
+- DPF's VST3 assertion `outparamsptr != nullptr`, printed in every block before: gone.
+- A VST3 live session ends cleanly with its module left loaded (unloading it before the COM pointers were released ended the helper with signal 11).
+- Through the running engine (uvicorn under Xvfb, `/api/plugins/edit` while the native output played a 100 Hz sine): 3BandEQ as a VST3, CLAP (moved into a helper) and LV2 insert, Nekobi as a note clip's instrument (VST3, CLAP, LV2) and on the keyboard (VST3): each answered `"live": true` with a new state, the level moved while the window was open (3BandEQ 0.500 to 0.224, LV2 0.500 to 0.116; Nekobi 0.118 to 0.060), and the next mix or note source with the new state kept the same helper process. The keyboard's helper was started again after its edit; the fix now in the tree was run in a copy (same process, level kept). Audio missing while a window opened, with the round trip still under the audio lock: 0 to 0.09 s.
+- `pytest tests/test_plugin_stateless.py` in `backend`: 1 passed.
+- `cargo check --release` for x86_64-pc-windows-gnu, x86_64-pc-windows-msvc, aarch64-apple-darwin and x86_64-apple-darwin: no errors in `native/formwav-host`, none in `native/formwav-dsp` with the python and native features. `cargo build --release --target x86_64-pc-windows-gnu` links fwhost.exe with mingw-w64. fwlv2.c compiles with `-Wall -Wextra` and no warnings for mingw and for its non-Linux branch.
+- `cargo build` of fwhost on Linux: no warnings; fwlv2.c with `-Wall -Wextra`: no warnings.
+- The checks above ran before the last round of changes (the helper's own lock and its 20 ms block deadline, `bus`, the keyboard's key, `held_entry`, the flushes, the display hold and the review fixes). On the final tree:
+  - formwav-dsp: `cargo check --features native,python` clean, `cargo test --features native` all suites passed. fwhost: `cargo build --release` no warnings, `cargo test --release` passed, `cargo check --release` for x86_64-pc-windows-gnu and aarch64-apple-darwin clean (main.rs's older unused `take_gui_resize` aside). fwlv2.c with `-Wall -Wextra`: no warnings; `native/formwav-lv2/build_fwlv2` built it.
+  - A stand-in helper that stalls 3 s as an insert on bus 1: playback went on, bus 2 kept its peak 0.488, bus 1 passed dry during the stall and was processed again right after; a status message sent during it waited 2.72 s without stopping the audio. A 30 s stall: marked stopped after 5 s, the audio went on.
+  - Two inserts with one key on buses 3 and 5: each bus reaches its own helper, and a rekey on bus 5 renames only that one.
+  - Through the running engine: the 3BandEQ inserts (VST3, CLAP, LV2) and Nekobi on note clips and on the keyboard as above, the keyboard's helper now kept after its edit (0.060); a second edit request while one is open answers 422; moving a value in a "clips" message while the window is open keeps the helper and the window; an editor error names the plug-in once.
+  - No blocks at all, a drag, then the state: 3BandEQ's state held the edit 15 of 15 for VST3 and 15 of 15 for CLAP (122 to 135 bytes), where before it did not; closing without asking for the state first, 12 of 12 each.
+  - The black window under Xvfb (an X server with no other client resets when DISTRHO's VST3 editor closes its own connection): live opens failed 5 of 15 before the display hold and 0 of 36 after, CLAP 10 of 10; `fwhost edit vst3 3BandEQ - 1 </dev/null` 3 of 15 failed before, 20 of 20 opened after.
+  - x42's fil4 (LV2, OpenGL) opens on the live helper in 357 ms and opens again after a close.
+  - `pytest tests/test_plugin_stateless.py`: 1 passed.
+  - `npx tsc --noEmit` in `frontend`: exit 0. fwhost `cargo check --release` for x86_64-pc-windows-gnu, x86_64-pc-windows-msvc, x86_64-apple-darwin and aarch64-apple-darwin: no errors; `cargo build --release --target x86_64-pc-windows-gnu` links fwhost.exe. The formwav-dsp wheel rebuilt with maturin and the engine check run again on it: the CLAP insert moved into a helper, -8.05 to -15.0 LUFS after the drag, state 122 to 135 bytes, rekeyed, the same helper after the next mix.
+  - The bus, through the running engine: two clips on buses 1 and 2, each with the same VST3 3BandEQ insert at the same state. An edit with bus 2 changed only bus 2 (0.500 and 0.224), with bus 1 only bus 1 (0.224 and 0.500), with no bus the first insert as before, and with a bus not in the mix a separate copy opened.
+- A helper from 2.47.0 or before exits on the first control message (run here), so fwhost and fwlv2 must be rebuilt with the engine.
+- Not run here: macOS and Windows at run time, a physical audio device, LSP and Surge XT (not installed), a Qt LV2 editor, the page itself in a browser.
+- Open: fwlv2 does not flush an LV2 UI's pending atom messages before the state is read, so such a change made with the transport stopped may be lost; a helper from an older release is not told apart before the first control message. Both are in the native log (#live-editor, #live-editor-engine).
+
 ## Checks run for 2.47.0 (2026-12-16)
 
 - `cargo build --release` in `native/formwav-host`: no warnings; `cargo test`: passed.

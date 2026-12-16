@@ -1205,6 +1205,11 @@ pub trait Insert: Send {
     fn latency(&self) -> usize;
     fn reset(&mut self);
     fn key(&self) -> &str;
+    /// v2.48.0: the helper process the insert plays in, if it plays in one (its editor opens there).
+    #[cfg(feature = "native")]
+    fn helper(&mut self) -> Option<&mut crate::helper::Helper> {
+        None
+    }
 }
 
 /// A stage holding an insert. A copy holds none and passes the signal through (the master chain's copies for the

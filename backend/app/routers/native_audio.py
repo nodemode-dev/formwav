@@ -38,6 +38,17 @@ def devices() -> dict:
     return {"native": core is not None, "devices": core.NativeOutput.devices() if core else []}
 
 
+async def _close(out) -> None:
+    """v2.48.0: the output closed once an editor open on one of its instances has let it go (output_closed asked that
+    editor to close; its last message may still be on its way)."""
+    for _ in range(20):
+        try:
+            out.close()
+            return
+        except RuntimeError:
+            await asyncio.sleep(0.1)
+
+
 async def _live(out, msg: dict, ws: WebSocket) -> None:
     """v2.39.0: what a keyboard plays, on the output's live instrument: notes, bend, the mod wheel, a built-in synth, or a
     plug-in instrument (VST3, CLAP, LV2, AU) started in its helper process, which the page cannot run."""
@@ -63,7 +74,8 @@ async def _live(out, msg: dict, ws: WebSocket) -> None:
         except ValueError as err:
             raise media.MediaError(f"{plugin['name']}: its saved state is not base64") from err
         command = plugins.helper_command(fmt, "instrument", path, plugin["name"], state, [])
-        await asyncio.to_thread(out.live_plugin, json.dumps(command), name)
+        # v2.48.0: known by the plug-in and its state, as a note clip's is, so the instance its editor changed is kept
+        await asyncio.to_thread(out.live_plugin, json.dumps(command), json.dumps([name, raw if isinstance(raw, str) else ""]))
         await ws.send_text(json.dumps({"type": "live-plugin-ready", "id": name}))
     elif kind == "live-plugin-off":
         await asyncio.to_thread(out.live_plugin_off)
@@ -90,6 +102,7 @@ async def live(ws: WebSocket) -> None:
                 if msg.get("type") == "open":
                     if out is None:
                         out = await asyncio.to_thread(core.NativeOutput, int(msg.get("rate") or 48000), None)
+                        plugins.output_opened(out)
                     await ws.send_text(json.dumps({"type": "ready", "device": out.device, "rate": out.rate}))
                 elif out is None:
                     raise ValueError("open the output first")
@@ -101,8 +114,9 @@ async def live(ws: WebSocket) -> None:
         pass
     finally:
         if out is not None:
+            plugins.output_closed(out)
             await asyncio.to_thread(out.live_plugin_off)
-            out.close()
+            await _close(out)
 
 
 @router.websocket("/native")
@@ -133,11 +147,13 @@ async def native(ws: WebSocket) -> None:
             try:
                 if kind == "open":
                     if out is not None:
+                        plugins.output_closed(out)
                         out.stop()
-                        out.close()
+                        await _close(out)
                     out = None
                     loaded.clear()
                     out = await asyncio.to_thread(core.NativeOutput, int(msg.get("rate") or 48000), msg.get("device") or None)
+                    plugins.output_opened(out)
                     await ws.send_text(json.dumps({"type": "ready", "device": out.device, "rate": out.rate}))
                 elif out is None:
                     raise ValueError("open the output first")
@@ -157,7 +173,7 @@ async def native(ws: WebSocket) -> None:
                     resolved = []
                     for entry in msg.get("plugins") or []:
                         try:
-                            path, state, values = plugins.live_insert(entry if isinstance(entry, dict) else {})
+                            path, state, values = plugins.live_insert(plugins.held_entry(entry) if isinstance(entry, dict) else {})
                             resolved.append({"path": path, "state": list(state) if state else None, "values": values})
                         except media.MediaError as err:
                             failed.append(str(err))
@@ -209,8 +225,9 @@ async def native(ws: WebSocket) -> None:
     finally:
         reporter.cancel()
         if out is not None:
+            plugins.output_closed(out)
             out.stop()
-            out.close()
+            await _close(out)
 
 
 # The comparison's Multitrack recording row: capture through the engine, every channel of an interface (a browser's
