@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 from . import media
@@ -411,15 +412,26 @@ def params(name: str) -> list[dict]:
 _editing: dict[str, subprocess.Popen] = {}
 
 
-def edit(name: str, state: str | None = None, seconds: float = 3600) -> dict:
+def edit(name: str, state: str | None = None, seconds: float = 3600, values: dict | None = None, bus: int | None = None) -> dict:
     """Opens an installed CLAP plug-in's own editor window (X11 on Linux; v2.39.0: Cocoa on macOS, Win32 on Windows,
     and VST3 editors on all three) with its saved state (base64) loaded, and waits until the window is closed or close_editor is called; returns the plug-in's state after editing
-    ({"name", "state", "ended"}). Only one editor per plug-in at a time."""
+    ({"name", "state", "ended"}). Only one editor per plug-in at a time. v2.48.0: when a native output plays the
+    plug-in (with this state and, for an insert, these values; on the mix's bus `bus` when given, as two inserts of
+    one plug-in at one state are known by the same key), the editor opens on that instance (_edit_live)."""
     fmt, path, plugin = _installed(name)
     if fmt not in ("clap", "vst3") and not (fmt == "lv2" and plugin.get("editor")):
         raise media.MediaError(f"{plugin['name']}: its own editor does not open here")
-    if name in _editing:
+    if name in _editing or name in _editing_live:
         raise media.MediaError(f"{plugin['name']}'s editor is already open")
+    if _outputs:
+        try:
+            live = _edit_live(name, state, values, seconds, bus)
+        except media.MediaError:
+            raise
+        except ValueError as err:
+            raise media.MediaError(f"{plugin['name']}: {err}") from err
+        if live is not None:
+            return live
     with tempfile.TemporaryDirectory(prefix="formwav-editor-") as tmp:
         given = Path(tmp) / "in.state"
         if state:
@@ -462,9 +474,120 @@ def edit(name: str, state: str | None = None, seconds: float = 3600) -> dict:
         return {"name": name, "state": base64.b64encode(out.read_bytes()).decode(), "ended": report.get("ended", "")}
 
 
+#: v2.48.0, issue #59: the native outputs open now (native_audio adds and removes them); a plug-in playing in one of
+#: them opens its editor on that instance, so the editor hears what plays and what is set there is heard at once
+_outputs: list = []
+#: the editors open on a playing instance, by plug-in name: (output, key, state, values) as the instance was asked by
+#: (output and key None while it is being found), and those the app asked to close
+_editing_live: dict[str, tuple] = {}
+_close_live: set[str] = set()
+_live_lock = threading.Lock()
+_OPEN, _CLOSE, _STATUS, _STATE = 1, 2, 3, 4
+
+
+def output_opened(out) -> None:
+    if out not in _outputs:
+        _outputs.append(out)
+
+
+def output_closed(out) -> None:
+    """The output going away: the editors open on its instances are asked to close first, so none waits on it."""
+    if out in _outputs:
+        _outputs.remove(out)
+    for key, held in list(_editing_live.items()):
+        if held[0] is out:
+            _close_live.add(key)
+
+
+def held_entry(entry: dict) -> dict:
+    """v2.48.0: a mix entry for a plug-in whose editor is open on a playing instance, given the values that instance
+    was asked by (when its state is the same), so a mix sent while the editor is open (a value moved in the app's own
+    controls) keeps that instance instead of starting the plug-in again; the values set apply once the editor closes."""
+    held = _editing_live.get(str(entry.get("name") or ""))
+    if not held or (entry.get("state") or None) != (held[2] or None):
+        return entry
+    return {**entry, "values": held[3]}
+
+
+def _edit_live(name: str, state: str | None, values: dict | None, seconds: float, bus: int | None = None) -> dict | None:
+    """The editor of `name` opened on the instance a native output plays (a bus insert with this state and these
+    values, on bus `bus` when given; a note clip's instrument or the keyboard's, known by the plug-in and this state),
+    until its window is closed or close_editor; its state after editing, the helper then known by that state so the mix
+    keeps it. None when nothing plays it in a helper (after a CLAP insert hosted in the engine was moved into one), or
+    when the editor would not open on that instance: a separate copy is then opened."""
+    import formwav_dsp as core
+
+    fmt, path, plugin = _installed(name)
+    raw = state or ""
+    if plugin.get("instrument"):
+        keys, insert, where = [json.dumps([name, raw])], None, None
+    else:
+        ipath, istate, ivals = live_insert({"name": name, "state": state, "values": values or {}})
+        keys, insert, where = [core.plugin_key(ipath, istate, ivals)], (ipath, istate, ivals), bus
+    with _live_lock:
+        if name in _editing_live:
+            raise media.MediaError(f"{plugin['name']}'s editor is already open")
+        _editing_live[name] = (None, None, state, values or {})
+    try:
+        for out in list(_outputs):
+            found = next((k for k in keys if out.helper_control(k, _STATUS, where) is not None), None)
+            if found is None and insert and not insert[0].startswith("helper:"):
+                argv = helper_command(fmt, "effect", path, plugin["name"], insert[1], insert[2])
+                if out.insert_to_helper(keys[0], json.dumps(argv), where):
+                    found = keys[0]
+            if found is None:
+                continue
+            opened = out.helper_control(found, _OPEN, where)
+            if opened is None:
+                continue
+            code, why = opened
+            if code == 2:
+                raise media.MediaError(f"{plugin['name']}'s editor is already open")
+            if code < 0:
+                print(f"formwav: {plugin['name']}'s editor did not open on the playing instance ({bytes(why).decode(errors='replace')[:300]}); a separate copy opens", file=sys.stderr)
+                return None
+            _editing_live[name] = (out, found, state, values or {})
+            ended, got = "time", None
+            try:
+                deadline = time.monotonic() + max(1.0, seconds)
+                while time.monotonic() < deadline:
+                    time.sleep(0.1)
+                    if name in _close_live:
+                        ended = "closed from the app"
+                        break
+                    if out.editor_closed(found, where) is not False:
+                        ended = "window closed"
+                        break
+                got = out.helper_control(found, _STATE, where)
+            except ValueError as err:
+                raise media.MediaError(f"{plugin['name']}: {err}") from err
+            finally:
+                try:
+                    out.helper_control(found, _CLOSE, where)
+                except ValueError:
+                    pass
+            if got is None:
+                raise media.MediaError(f"{plugin['name']} stopped playing while its editor was open")
+            encoded = base64.b64encode(bytes(got[1])).decode()
+            if insert:
+                npath, nstate, nvals = live_insert({"name": name, "state": encoded, "values": values or {}})
+                out.rekey(found, core.plugin_key(npath, nstate, nvals), where)
+            else:
+                out.rekey(found, json.dumps([name, encoded]))
+            return {"name": name, "state": encoded, "ended": ended, "live": True}
+        return None
+    finally:
+        _editing_live.pop(name, None)
+        _close_live.discard(name)
+
+
 def close_editor(name: str | None = None) -> int:
     """Asks the open editor of `name` (every open one without a name) to close; how many were asked."""
     asked = 0
+    for key in list(_editing_live):
+        if name is None or key == name:
+            _close_live.add(key)
+            asked += 1
     for key, proc in list(_editing.items()):
         if name is None or key == name:
             try:
@@ -514,9 +637,9 @@ def helper_command(fmt: str, kind: str, path: str, label: str, state: bytes | No
     """v2.39.0: the command line of the helper that hosts a plug-in live (`{rate}` filled in by the core): fwlv2 for
     LV2 (values as port=value), fwhost for the rest (values as `{"<id>": value}`)."""
     if fmt == "lv2":
-        # a synth whose DSP library loads Qt gets Qt's offscreen platform, as for renders
-        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-        saved = [f"@{_state_file(state)}"] if state else []
+        # a synth whose DSP library loads Qt gets Qt's offscreen platform from fwlv2 live itself (v2.48.0: not from this
+        # process's environment, which every helper and editor inherited, so a Qt editor opened on the instance shows)
+        saved =[f"@{_state_file(state)}"] if state else []
         return [lv2_binary(), "live", kind, path, "{rate}", *saved, *(f"{i}={v:g}" for i, v in values)]
     if fmt not in ("vst3", "au", "clap"):
         raise media.MediaError(f"{label}: {fmt.upper()} plug-ins do not play live; render it onto the clip instead")
