@@ -11,7 +11,7 @@ import type { Engine } from "../engine";
 import { CHORD_NAMES, cleanFx, cleanSynth, DEFAULT_SYNTH, type Instrument, type MidiFx, type RackChain, type SynthPatch, type Track, type TrackFx } from "../engine/document";
 import { PROCESSOR_BY_ID, PROCESSORS, processorValues } from "../engine/processors";
 import { INSTRUMENT_NAMES, INSTRUMENT_PARAMS, instrumentValues, isInstrumentKind, type InstrumentKind } from "../engine/instruments";
-import type { Player } from "../audio/player";
+import { mixBusFor, type Player } from "../audio/player";
 import { renderNotes, scheduleBounce } from "../audio/notes";
 import { loadDeviceGroups, saveDeviceGroups, type DeviceGroup } from "../io/device-groups-client";
 import { setText } from "../vendor/nodemode/dom-stable";
@@ -554,7 +554,7 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
     setFx((list) => list.map((f, j) => (j !== i ? f : withValue(f, key, value))));
   };
   // a plug-in's own window, opened by the engine; Done (or closing the window) keeps what was set as its state
-  const openEditor = (id: string, state: string | undefined, keep: (state: string) => void) => {
+  const openEditor = (id: string, state: string | undefined, keep: (state: string) => void, values?: Record<string, number>, bus?: number) => {
     if (editing.has(id)) {
       void fetch(`/api/plugins/edit/close?name=${encodeURIComponent(id)}`, { method: "POST" });
       return;
@@ -563,7 +563,7 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
     render();
     if (notice) notice.title = "";
     setText(notice, "The plug-in is open in its own window: press Done or close the window to keep what you set");
-    void fetch("/api/plugins/edit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: id, ...(state ? { state } : {}) }) })
+    void fetch("/api/plugins/edit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: id, ...(state ? { state } : {}), ...(values ? { values } : {}), ...(bus !== undefined ? { bus } : {}) }) })
       .then(async (r) => {
         const got = (await r.json().catch(() => ({}))) as { state?: string; detail?: unknown };
         if (!r.ok || typeof got.state !== "string") throw new Error(typeof got.detail === "string" ? got.detail : `the engine answered ${r.status}`);
@@ -625,7 +625,7 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
         return openEditor(name, f.state, (state) => {
           const now = engine.get("document").tracks.find((t) => t.id === trackId);
           if (now) engine.dispatch({ type: "set-track-fx", trackId, fx: (now.fx ?? []).map((x) => (x.kind === "plugin" && x.name === name ? { ...x, state } : x)) });
-        });
+        }, f.values, mixBusFor(`track:${trackId}`));
       }
     }
   });

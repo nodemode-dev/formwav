@@ -38,6 +38,8 @@ export interface ClipPlan {
   meterGains?: number[];
   /** S17: the hosted plug-ins a stage [21, k, ...] names by k (native output and the export host them). */
   plugins?: MixPlugin[];
+  /** v2.48.0: the mix's bus id (native output's too) by a user bus's id, or `track:<id>` for a track's own bus. */
+  busIds?: ReadonlyMap<string, number>;
 }
 
 /** S17: a hosted plug-in as the mix names it: the engine's name for it (plugin:clap:<path>), its saved state (base64)
@@ -463,7 +465,15 @@ export function planClips(doc: SessionDoc, sources: Map<string, number>): ClipPl
     if (target) target.keys = [...(target.keys ?? []), si, busIndex.get(ref) ?? busIndex.get(`track:${ref}`) ?? 0];
   }
   const masterLane = doc.masterAutomation?.length ? doc.masterAutomation.flatMap((p) => [p.time, p.value]) : undefined;
-  return { clips, end, skipped, buses, masterDb: masterLane ? 0 : doc.masterGainDb ?? 0, ...(masterLane ? { masterPoints: masterLane } : {}), places, busPlaces, fold: !!doc.surroundFold && (places.length > 0 || busPlaces.length > 0), surroundFormat: LAYOUT_IDS[doc.spatialFormat ?? "5.1"] ?? 0, processors, processorTracks, panLaw: PAN_LAWS[doc.panLaw ?? ""] ?? 0, ...(plugins.length ? { plugins } : {}), ...(meterGains.length ? { meterGains } : {}) };
+  return { clips, end, skipped, buses, masterDb: masterLane ? 0 : doc.masterGainDb ?? 0, ...(masterLane ? { masterPoints: masterLane } : {}), places, busPlaces, fold: !!doc.surroundFold && (places.length > 0 || busPlaces.length > 0), surroundFormat: LAYOUT_IDS[doc.spatialFormat ?? "5.1"] ?? 0, processors, processorTracks, panLaw: PAN_LAWS[doc.panLaw ?? ""] ?? 0, ...(plugins.length ? { plugins } : {}), ...(meterGains.length ? { meterGains } : {}), busIds: busIndex };
+}
+
+let heardBuses: ReadonlyMap<string, number> = new Map();
+
+/** v2.48.0: the bus id the mix playing now gives a user bus (its id) or a track's own bus (`track:<id>`), so a
+ *  plug-in's editor opens on the insert of that bus; undefined when that bus is not in the mix. */
+export function mixBusFor(scope: string): number | undefined {
+  return heardBuses.get(scope);
 }
 
 function send(node: AudioWorkletNode, message: WorkletMessage, transfer: Transferable[] = []): void {
@@ -1057,6 +1067,7 @@ export class Player {
   private sendPlan(node: AudioWorkletNode, doc: SessionDoc): void {
     this.syncNoteSources(node, doc);
     this.lastPlan = planClips(doc, this.sources);
+    heardBuses = this.lastPlan.busIds ?? new Map();
     const loop = doc.loop?.enabled && doc.loop.end > doc.loop.start ? doc.loop : null;
     const processors = [...this.lastPlan.processors];
     send(node, { type: "clips", clips: this.lastPlan.clips, end: this.open || loop ? 0 : this.lastPlan.end, buses: this.lastPlan.buses, masterDb: this.lastPlan.masterDb, masterPoints: this.lastPlan.masterPoints, masterFx: flatStages(doc.masterFx, processors), processors, panLaw: this.lastPlan.panLaw, timeTrack: doc.timeTrack?.length ? doc.timeTrack.flatMap((p) => [p.at, p.speed]) : undefined, timeTrackLog: doc.timeTrackLog === true, places: this.lastPlan.places, busPlaces: this.lastPlan.busPlaces, fold: this.lastPlan.fold, surroundFormat: this.lastPlan.surroundFormat, plugins: this.lastPlan.plugins });
