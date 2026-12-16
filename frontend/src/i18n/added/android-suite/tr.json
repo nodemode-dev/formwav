@@ -31,5 +31,8 @@
 "Close window": "Pencereyi kapat",
 "Minimize the window": "Pencereyi simge durumuna küçült",
 "Fill the screen with the window, or give it back its size": "Pencere ekranı kaplasın ya da boyutuna geri dönsün",
-"Close the window; unsaved changes are asked about first": "Pencereyi kapat; önce kaydedilmemiş değişiklikler sorulur"
+"Close the window; unsaved changes are asked about first": "Pencereyi kapat; önce kaydedilmemiş değişiklikler sorulur",
+"Grok Build": "Grok Build",
+"OpenCode": "OpenCode",
+"Ollama": "Ollama"
 }

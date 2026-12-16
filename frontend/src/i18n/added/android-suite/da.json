@@ -31,5 +31,8 @@
 "Close window": "Luk vinduet",
 "Minimize the window": "Minimer vinduet",
 "Fill the screen with the window, or give it back its size": "Lad vinduet fylde skærmen, eller giv det sin størrelse tilbage",
-"Close the window; unsaved changes are asked about first": "Luk vinduet; der spørges først om ændringer, der ikke er gemt"
+"Close the window; unsaved changes are asked about first": "Luk vinduet; der spørges først om ændringer, der ikke er gemt",
+"Grok Build": "Grok Build",
+"OpenCode": "OpenCode",
+"Ollama": "Ollama"
 }

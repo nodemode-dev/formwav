@@ -31,5 +31,8 @@
 "Close window": "Zavřít okno",
 "Minimize the window": "Minimalizovat okno",
 "Fill the screen with the window, or give it back its size": "Roztáhnout okno na celou obrazovku, nebo mu vrátit jeho velikost",
-"Close the window; unsaved changes are asked about first": "Zavřít okno; nejprve se zeptá na neuložené změny"
+"Close the window; unsaved changes are asked about first": "Zavřít okno; nejprve se zeptá na neuložené změny",
+"Grok Build": "Grok Build",
+"OpenCode": "OpenCode",
+"Ollama": "Ollama"
 }

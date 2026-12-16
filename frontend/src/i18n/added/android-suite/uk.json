@@ -31,5 +31,8 @@
 "Close window": "Закрити вікно",
 "Minimize the window": "Згорнути вікно",
 "Fill the screen with the window, or give it back its size": "Розгорнути вікно на весь екран або повернути йому розмір",
-"Close the window; unsaved changes are asked about first": "Закрити вікно; спершу буде запитання про незбережені зміни"
+"Close the window; unsaved changes are asked about first": "Закрити вікно; спершу буде запитання про незбережені зміни",
+"Grok Build": "Grok Build",
+"OpenCode": "OpenCode",
+"Ollama": "Ollama"
 }

@@ -31,5 +31,8 @@
 "Close window": "關閉視窗",
 "Minimize the window": "最小化視窗",
 "Fill the screen with the window, or give it back its size": "讓視窗填滿螢幕，或恢復原本的大小",
-"Close the window; unsaved changes are asked about first": "關閉視窗；會先詢問未儲存的變更"
+"Close the window; unsaved changes are asked about first": "關閉視窗；會先詢問未儲存的變更",
+"Grok Build": "Grok Build",
+"OpenCode": "OpenCode",
+"Ollama": "Ollama"
 }

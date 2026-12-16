@@ -31,5 +31,8 @@
 "Close window": "창 닫기",
 "Minimize the window": "창 최소화",
 "Fill the screen with the window, or give it back its size": "창으로 화면을 채우거나 원래 크기로 돌립니다",
-"Close the window; unsaved changes are asked about first": "창을 닫습니다. 저장하지 않은 변경은 먼저 묻습니다"
+"Close the window; unsaved changes are asked about first": "창을 닫습니다. 저장하지 않은 변경은 먼저 묻습니다",
+"Grok Build": "Grok Build",
+"OpenCode": "OpenCode",
+"Ollama": "Ollama"
 }

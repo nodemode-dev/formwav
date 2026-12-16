@@ -31,5 +31,8 @@
 "Close window": "Sulje ikkuna",
 "Minimize the window": "Pienennä ikkuna",
 "Fill the screen with the window, or give it back its size": "Anna ikkunan täyttää näyttö tai palauta sen koko",
-"Close the window; unsaved changes are asked about first": "Sulje ikkuna; tallentamattomista muutoksista kysytään ensin"
+"Close the window; unsaved changes are asked about first": "Sulje ikkuna; tallentamattomista muutoksista kysytään ensin",
+"Grok Build": "Grok Build",
+"OpenCode": "OpenCode",
+"Ollama": "Ollama"
 }

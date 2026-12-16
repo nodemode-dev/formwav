@@ -213,7 +213,8 @@ export function formwavDock(deps: DockDeps): DockAdapter<Extra> {
     tabs: () => ({ builtin: isAndroid() ? ["chat", "ollama", ...termuxKinds()] : ["chat", "shell", "claude", "codex", "opencode", "grok", "cursor", "antigravity", "ollama"] }),
     classes: { iconButton: "fw-ibtn fw-ibtn-icon", button: "fw-ibtn", primaryButton: "fw-dock-primary", input: "fw-dock-input", select: "fw-dock-select", note: "fw-dock-note" },
     // xAI's terminal agent is Grok Build in the suite's dock (the module's own words say Grok)
-    t: (_key, english) => english.replace(/\bGrok\b(?! Build)/g, "Grok Build"),
+    // and a program the shared module does not know is named, not shown by its id, before its status arrives
+    t: (_key, english) => (EXTRA_LABELS[english] ?? english).replace(/\bGrok\b(?! Build)/g, "Grok Build"),
     onTheme: (handler) => document.addEventListener("nm:ui-settings-changed", handler),
     keyHeaders: () => ({ [WINDOW_KEY_HEADER]: windowKey() }),
     errors: {

@@ -31,5 +31,8 @@
 "Close window": "Tutup jendela",
 "Minimize the window": "Minimalkan jendela",
 "Fill the screen with the window, or give it back its size": "Buat jendela memenuhi layar, atau kembalikan ukurannya",
-"Close the window; unsaved changes are asked about first": "Tutup jendela; perubahan yang belum disimpan ditanyakan dulu"
+"Close the window; unsaved changes are asked about first": "Tutup jendela; perubahan yang belum disimpan ditanyakan dulu",
+"Grok Build": "Grok Build",
+"OpenCode": "OpenCode",
+"Ollama": "Ollama"
 }

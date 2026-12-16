@@ -31,5 +31,8 @@
 "Close window": "Chiudi finestra",
 "Minimize the window": "Riduci a icona la finestra",
 "Fill the screen with the window, or give it back its size": "Porta la finestra a schermo intero, o ridalle la sua dimensione",
-"Close the window; unsaved changes are asked about first": "Chiudi la finestra; prima viene chiesto delle modifiche non salvate"
+"Close the window; unsaved changes are asked about first": "Chiudi la finestra; prima viene chiesto delle modifiche non salvate",
+"Grok Build": "Grok Build",
+"OpenCode": "OpenCode",
+"Ollama": "Ollama"
 }

@@ -31,5 +31,8 @@
 "Close window": "Venster sluiten",
 "Minimize the window": "Het venster minimaliseren",
 "Fill the screen with the window, or give it back its size": "Het venster het scherm laten vullen, of het zijn grootte teruggeven",
-"Close the window; unsaved changes are asked about first": "Het venster sluiten; eerst wordt naar niet-opgeslagen wijzigingen gevraagd"
+"Close the window; unsaved changes are asked about first": "Het venster sluiten; eerst wordt naar niet-opgeslagen wijzigingen gevraagd",
+"Grok Build": "Grok Build",
+"OpenCode": "OpenCode",
+"Ollama": "Ollama"
 }

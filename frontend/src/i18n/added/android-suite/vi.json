@@ -31,5 +31,8 @@
 "Close window": "Đóng cửa sổ",
 "Minimize the window": "Thu nhỏ cửa sổ",
 "Fill the screen with the window, or give it back its size": "Cho cửa sổ lấp đầy màn hình, hoặc trả lại kích thước",
-"Close the window; unsaved changes are asked about first": "Đóng cửa sổ; trước tiên sẽ hỏi về các thay đổi chưa lưu"
+"Close the window; unsaved changes are asked about first": "Đóng cửa sổ; trước tiên sẽ hỏi về các thay đổi chưa lưu",
+"Grok Build": "Grok Build",
+"OpenCode": "OpenCode",
+"Ollama": "Ollama"
 }

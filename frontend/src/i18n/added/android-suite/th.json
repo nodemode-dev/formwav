@@ -31,5 +31,8 @@
 "Close window": "ปิดหน้าต่าง",
 "Minimize the window": "ย่อหน้าต่าง",
 "Fill the screen with the window, or give it back its size": "ขยายหน้าต่างให้เต็มจอ หรือคืนขนาดเดิม",
-"Close the window; unsaved changes are asked about first": "ปิดหน้าต่าง จะถามถึงการเปลี่ยนแปลงที่ยังไม่บันทึกก่อน"
+"Close the window; unsaved changes are asked about first": "ปิดหน้าต่าง จะถามถึงการเปลี่ยนแปลงที่ยังไม่บันทึกก่อน",
+"Grok Build": "Grok Build",
+"OpenCode": "OpenCode",
+"Ollama": "Ollama"
 }

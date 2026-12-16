@@ -31,5 +31,8 @@
 "Close window": "Ablak bezárása",
 "Minimize the window": "Az ablak kis méretre állítása",
 "Fill the screen with the window, or give it back its size": "Az ablak kitölti a képernyőt, vagy visszakapja a méretét",
-"Close the window; unsaved changes are asked about first": "Az ablak bezárása; előbb rákérdez a mentetlen módosításokra"
+"Close the window; unsaved changes are asked about first": "Az ablak bezárása; előbb rákérdez a mentetlen módosításokra",
+"Grok Build": "Grok Build",
+"OpenCode": "OpenCode",
+"Ollama": "Ollama"
 }

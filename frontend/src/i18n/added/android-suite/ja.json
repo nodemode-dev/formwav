@@ -31,5 +31,8 @@
 "Close window": "ウィンドウを閉じる",
 "Minimize the window": "ウィンドウを最小化",
 "Fill the screen with the window, or give it back its size": "ウィンドウを画面いっぱいにするか、元の大きさに戻します",
-"Close the window; unsaved changes are asked about first": "ウィンドウを閉じます。保存していない変更は先に確認します"
+"Close the window; unsaved changes are asked about first": "ウィンドウを閉じます。保存していない変更は先に確認します",
+"Grok Build": "Grok Build",
+"OpenCode": "OpenCode",
+"Ollama": "Ollama"
 }
