@@ -1311,9 +1311,76 @@ impl Player {
         old
     }
 
+    /// v2.48.0: the bus insert (on a chain or in a rack) the mix knows by `key`, on the bus with id `bus` when given
+    /// (two inserts of one plug-in at one state share a key).
+    #[cfg(feature = "native")]
+    fn insert_mut(&mut self, key: &str, bus: Option<u32>) -> Option<&mut Box<dyn crate::fx::Insert>> {
+        let buses = &self.buses;
+        self.bus_fx
+            .iter_mut()
+            .enumerate()
+            .filter(|(i, _)| bus.is_none_or(|b| buses.get(*i).is_some_and(|x| x.id == b)))
+            .flat_map(|(_, chain)| chain.iter_mut())
+            .flat_map(|s| -> Vec<&mut crate::fx::Hosted> {
+                match s {
+                    crate::fx::Stage::Hosted(h) => vec![h],
+                    crate::fx::Stage::Rack(r) => r.hosted_mut().collect(),
+                    _ => Vec::new(),
+                }
+            })
+            .filter_map(|h| h.0.as_mut())
+            .find(|i| i.key() == key)
+    }
+
+    /// v2.48.0: whether a bus insert plays under `key` (on bus `bus` when given).
+    #[cfg(feature = "native")]
+    pub fn has_insert(&mut self, key: &str, bus: Option<u32>) -> bool {
+        self.insert_mut(key, bus).is_some()
+    }
+
+    /// v2.48.0: the bus insert under `key` replaced by `insert` (a CLAP insert moved into a helper for its editor); the
+    /// one replaced is handed back, to be dropped outside the audio thread's lock, or `insert` itself when no insert
+    /// plays under `key`, so it is not dropped inside the lock either.
+    #[cfg(feature = "native")]
+    pub fn replace_insert(&mut self, key: &str, bus: Option<u32>, insert: Box<dyn crate::fx::Insert>) -> Result<Box<dyn crate::fx::Insert>, Box<dyn crate::fx::Insert>> {
+        match self.insert_mut(key, bus) {
+            Some(slot) => Ok(std::mem::replace(slot, insert)),
+            None => Err(insert),
+        }
+    }
+
+    /// v2.48.0, issue #59: the helper of the bus insert, note source instrument or live instrument `key` names, so its
+    /// plug-in's own editor opens on the instance that plays; `bus`, when given, the bus an insert is looked for on.
+    #[cfg(feature = "native")]
+    pub fn helper_for(&mut self, key: &str, bus: Option<u32>) -> Option<&mut crate::helper::Helper> {
+        if self.has_insert(key, bus) {
+            return self.insert_mut(key, bus).and_then(|i| i.helper());
+        }
+        for ns in self.note_sources.values_mut() {
+            if let Some(crate::instruments::Live::Plugin(p)) = ns.live.as_mut() {
+                if p.key() == key {
+                    return Some(p.helper_mut());
+                }
+            }
+        }
+        match self.live.as_mut() {
+            Some(crate::instruments::Live::Plugin(p)) if p.key() == key => Some(p.helper_mut()),
+            _ => None,
+        }
+    }
+
     /// v2.39.0: the live instrument taken out (a plug-in's helper then ends where the caller drops it).
     pub fn take_live(&mut self) -> Option<crate::instruments::Live> {
         self.live.take()
+    }
+
+    /// v2.48.0: the key of the live instrument's helper, when the live instrument is a plug-in.
+    #[cfg(feature = "native")]
+    pub fn live_plugin_key(&self) -> Option<&str> {
+        match self.live.as_ref() {
+            Some(crate::instruments::Live::Plugin(p)) if !p.is_dead() => Some(p.key()),
+            _ => None,
+        }
     }
 
     /// v2.39.0: whether the live instrument is a plug-in in its helper.

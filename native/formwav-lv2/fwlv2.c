@@ -821,8 +821,48 @@ static char *save_state(PortCtx *c, LilvInstance *inst) {
 /* v2.39.0: a plugin hosted live for the engine, block by block over standard input and output (the protocol is in
    native/HASHOUT_LOG.md, #live-helper): an effect's first two audio inputs take the block, an instrument's first atom
    input takes its MIDI events, and its first two audio outputs (one spread to both) answer. */
+/* v2.48.0, issue #59: the plugin's own editor opened on this live instance (Linux and the BSDs; defined with the X11
+   editor below), turned between blocks; the engine's control messages open and close it. */
+#define LIVE_CONTROL 0xFFFFFF00u
+/* QT_QPA_PLATFORM=offscreen set here for the DSP library (not given by the app), taken back before an editor loads */
+static int qt_offscreen_ours = 0;
+static int live_ui_is_open(void);
+static const char *live_ui_open(LilvWorld *world, const LilvPlugin *p, LilvInstance *inst, PortCtx *ctx, float *controls, const Kind *kinds, uint32_t n, uint8_t **atoms, int rate);
+static int live_ui_turn(void);
+static int live_ui_due(void);
+static void live_ui_close(void);
+static void live_ui_before(uint8_t **atoms);
+static void live_ui_after(void);
+static int input_waiting(int ms);
+
+#if defined(__linux__) || defined(__FreeBSD__)
+#include <errno.h>
+#include <unistd.h>
+/* read straight from the descriptor: stdio's buffer would hide a waiting block from input_waiting's poll; a read a
+   signal interrupts (an editor's toolkit installs handlers) is tried again */
+static int read_all(void *buf, size_t size) {
+    uint8_t *at = buf;
+    while (size) {
+        ssize_t got = read(0, at, size);
+        if (got < 0 && errno == EINTR) continue;
+        if (got <= 0) return 0;
+        at += got;
+        size -= (size_t)got;
+    }
+    return 1;
+}
+#else
 static int read_all(void *buf, size_t size) {
     return size == 0 || fread(buf, 1, size, stdin) == size;
+}
+#endif
+
+static void answer(int32_t code, const char *text, size_t len) {
+    uint32_t l = (uint32_t)len;
+    fwrite(&code, 4, 1, stdout);
+    fwrite(&l, 4, 1, stdout);
+    if (len) fwrite(text, 1, len, stdout);
+    fflush(stdout);
 }
 
 typedef struct {
@@ -844,6 +884,7 @@ static void live_run(LilvInstance *inst, uint8_t **atoms, const Kind *kinds, uin
         seq->body.unit = 0;
         seq->body.pad = 0;
     }
+    live_ui_before(atoms);
     if (midi_port >= 0) {
         LV2_Atom_Sequence *seq = (LV2_Atom_Sequence *)atoms[midi_port];
         for (uint32_t e = 0; e < count; ++e) {
@@ -861,6 +902,7 @@ static void live_run(LilvInstance *inst, uint8_t **atoms, const Kind *kinds, uin
     worker_for(inst);
     lilv_instance_run(inst, frames);
     worker_after_run();
+    live_ui_after();
 }
 
 static int live(int argc, char **argv) {
@@ -873,6 +915,16 @@ static int live(int argc, char **argv) {
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
 #endif
+    /* v2.48.0: a synth whose DSP library loads Qt gets Qt's offscreen platform, as for renders (the app no longer sets
+       it for itself and every helper); its own editor gets the display back (live_ui_open) */
+    if (!getenv("QT_QPA_PLATFORM")) {
+#ifdef _WIN32
+        _putenv_s("QT_QPA_PLATFORM", "offscreen");
+#else
+        setenv("QT_QPA_PLATFORM", "offscreen", 1);
+        qt_offscreen_ours = 1;
+#endif
+    }
     const int block = 4096;
     LilvWorld *world = lilv_world_new();
     lilv_world_load_all(world);
@@ -986,13 +1038,42 @@ static int live(int argc, char **argv) {
     float *queue_in[2] = {calloc(room, F), calloc(room, F)};
     float *queue_out[2] = {calloc(room, F), calloc(room, F)};
     for (;;) {
+        /* the editor turns while no message waits, and at least every 16 ms when blocks come back to back */
+        if (live_ui_is_open() && live_ui_due() && !live_ui_turn()) {
+            live_ui_close();
+            fprintf(stderr, "formwav-editor-closed\n");
+        }
+        while (live_ui_is_open() && !input_waiting(5))
+            if (!live_ui_turn()) {
+                live_ui_close();
+                fprintf(stderr, "formwav-editor-closed\n");
+            }
         if (!read_all(head, 8)) break;
         uint32_t frames, count;
         memcpy(&frames, head, 4);
         memcpy(&count, head + 4, 4);
         if (count > 1024) count = 1024;
         if (!read_all(raw, (size_t)count * 8)) break;
+        if (frames >= LIVE_CONTROL) {
+            uint32_t code = frames - LIVE_CONTROL;
+            if (code == 1 && live_ui_is_open()) answer(2, NULL, 0);
+            else if (code == 1) {
+                const char *why = live_ui_open(world, p, inst, &ctx, controls, kinds, n, atoms, rate);
+                if (why) answer(-1, why, strlen(why));
+                else answer(1, NULL, 0);
+            } else if (code == 2) {
+                live_ui_close();
+                answer(0, NULL, 0);
+            } else if (code == 3) answer(live_ui_is_open(), NULL, 0);
+            else if (code == 4) {
+                char *text = save_state(&ctx, inst);
+                answer(0, text, text ? strlen(text) : 0);
+                if (text) lilv_free(text);
+            } else answer(-1, "not a control message this helper knows", 39);
+            continue;
+        }
         if (frames == 0) { /* the state as it is now (its text), or none */
+            live_ui_close();
             char *text = save_state(&ctx, inst);
             uint32_t len = text ? (uint32_t)strlen(text) : 0;
             fwrite(&len, 4, 1, stdout);
@@ -1476,6 +1557,301 @@ static int edit(int argc, char **argv) {
     (void)argc;
     return fail("an LV2 plugin's own editor opens on Linux here, not for", argv[2]);
 }
+#endif
+
+#if defined(__linux__) || defined(__FreeBSD__)
+/* v2.48.0, issue #59: the editor of the live instance, made as edit() makes its own; every feature it is given is
+   kept here for the editor's life. The UI's events for an atom input wait in `pending` until the next run, as
+   live_run empties the inputs; after each run the changed control outputs and the atom outputs go to the UI, so its
+   meters show the signal the engine sends. */
+typedef struct {
+    Display *dpy;
+    Window win, child;
+    Atom del;
+    Frame frame;
+    int fixed, external;
+    void *lib;
+    char *binary, *bundle;
+    const LV2UI_Descriptor *desc;
+    LV2UI_Handle handle;
+    const LV2UI_Idle_Interface *idle;
+    const LV2UI_Resize *ui_resize;
+    ExternalWidget *ext;
+    UiCtx uictx;
+    uint8_t **pending, **atoms;
+    LV2_URID seq_type;
+    float *last;
+    char title[300];
+    float rate, update_rate;
+    LV2_Options_Option options[5];
+    LV2UI_Resize resize;
+    LV2UI_Port_Map port_map;
+    LV2UI_Port_Subscribe subscribe;
+    LV2UI_Touch touch;
+    LV2_Log_Log log;
+    LV2_Extension_Data_Feature data_access;
+    ExternalHost kx_host;
+    LV2_Feature f_options, f_parent, f_instance, f_data, f_resize, f_idle, f_port_map, f_subscribe, f_touch, f_log, f_kx_host, f_ext_host;
+    const LV2_Feature *features[16];
+} LiveUi;
+
+static LiveUi *live_ui = NULL;
+
+static int live_ui_is_open(void) {
+    return live_ui != NULL;
+}
+
+static int input_waiting(int ms) {
+    struct pollfd pin = {0, POLLIN, 0};
+    return poll(&pin, 1, ms) > 0;
+}
+
+static const char *live_ui_open(LilvWorld *world, const LilvPlugin *p, LilvInstance *inst, PortCtx *ctx, float *controls, const Kind *kinds, uint32_t n, uint8_t **atoms, int rate) {
+    LilvNode *x11 = lilv_new_uri(world, LV2_UI__X11UI);
+    LilvNode *kxui = lilv_new_uri(world, KX_EXTERNAL_UI_WIDGET);
+    LilvNode *extui = lilv_new_uri(world, LV2_EXTERNAL_UI_WIDGET);
+    const LilvUI *ui = NULL;
+    int external = 0;
+    LilvUIs *uis = lilv_plugin_get_uis(p);
+    LILV_FOREACH (uis, i, uis) {
+        const LilvUI *candidate = lilv_uis_get(uis, i);
+        if (lilv_ui_is_a(candidate, x11)) {
+            ui = candidate;
+            external = 0;
+            break;
+        }
+        if (!ui && (lilv_ui_is_a(candidate, kxui) || lilv_ui_is_a(candidate, extui))) {
+            ui = candidate;
+            external = 1;
+        }
+    }
+    lilv_node_free(x11);
+    lilv_node_free(kxui);
+    lilv_node_free(extui);
+    if (!ui) return "the plugin has no editor of its own that opens here";
+    Display *dpy = XOpenDisplay(NULL);
+    if (!dpy) return "no X display";
+    LiveUi *u = calloc(1, sizeof(LiveUi));
+    u->dpy = dpy;
+    u->external = external;
+    u->win = XCreateSimpleWindow(dpy, DefaultRootWindow(dpy), 40, 40, 400, 300, 0, 0, BlackPixel(dpy, DefaultScreen(dpy)));
+    LilvNode *name = lilv_plugin_get_name(p);
+    snprintf(u->title, sizeof u->title, "%s (formwav)", name ? lilv_node_as_string(name) : lilv_node_as_uri(lilv_plugin_get_uri(p)));
+    if (name) lilv_node_free(name);
+    XStoreName(dpy, u->win, u->title);
+    u->del = XInternAtom(dpy, "WM_DELETE_WINDOW", False);
+    XSetWMProtocols(dpy, u->win, &u->del, 1);
+    XSelectInput(dpy, u->win, StructureNotifyMask);
+    u->frame = (Frame){dpy, u->win, 400, 300, 0};
+    LilvNode *no_user_resize = lilv_new_uri(world, LV2_UI__noUserResize);
+    LilvNode *optional = lilv_new_uri(world, LV2_CORE__optionalFeature);
+    LilvNode *required = lilv_new_uri(world, LV2_CORE__requiredFeature);
+    u->fixed = lilv_world_ask(world, lilv_ui_get_uri(ui), optional, no_user_resize) || lilv_world_ask(world, lilv_ui_get_uri(ui), required, no_user_resize);
+    lilv_node_free(no_user_resize);
+    lilv_node_free(optional);
+    lilv_node_free(required);
+    u->binary = lilv_file_uri_parse(lilv_node_as_uri(lilv_ui_get_binary_uri(ui)), NULL);
+    u->bundle = lilv_file_uri_parse(lilv_node_as_uri(lilv_ui_get_bundle_uri(ui)), NULL);
+    if (qt_offscreen_ours) {
+        unsetenv("QT_QPA_PLATFORM");
+        qt_offscreen_ours = 0;
+    }
+    /* kept loaded after its editor closes: a UI library on GTK or Qt cannot be unloaded and loaded again in one process */
+    u->lib = dlopen(u->binary, RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE);
+    const char *why = NULL;
+    if (!u->lib) why = "the editor's library would not load";
+    LV2UI_DescriptorFunction get = u->lib ? (LV2UI_DescriptorFunction)dlsym(u->lib, "lv2ui_descriptor") : NULL;
+    for (uint32_t i = 0; get && (u->desc = get(i)); ++i)
+        if (!strcmp(u->desc->URI, lilv_node_as_uri(lilv_ui_get_uri(ui)))) break;
+    if (!why && !u->desc) why = "the editor's library has no such editor";
+    if (why) {
+        if (u->lib) dlclose(u->lib);
+        XDestroyWindow(dpy, u->win);
+        XCloseDisplay(dpy);
+        lilv_free(u->binary);
+        lilv_free(u->bundle);
+        free(u);
+        return why;
+    }
+    u->pending = calloc(n, sizeof(uint8_t *));
+    for (uint32_t i = 0; i < n; ++i)
+        if (kinds[i] == ATOM_IN && atoms[i]) {
+            u->pending[i] = calloc(1, ATOM_CAPACITY);
+            LV2_Atom_Sequence *seq = (LV2_Atom_Sequence *)u->pending[i];
+            seq->atom.type = map_uri(NULL, LV2_ATOM__Sequence);
+            seq->atom.size = sizeof(LV2_Atom_Sequence_Body);
+        }
+    u->uictx = (UiCtx){controls, kinds, n, u->pending, map_uri(NULL, LV2_ATOM__eventTransfer)};
+    u->atoms = atoms;
+    u->last = calloc(n, sizeof(float));
+    u->seq_type = map_uri(NULL, LV2_ATOM__Sequence);
+    u->rate = (float)rate;
+    u->update_rate = 60.0f;
+    LV2_URID atom_float = map_uri(NULL, LV2_ATOM__Float);
+    u->options[0] = options[0];
+    u->options[1] = options[1];
+    u->options[2] = (LV2_Options_Option){LV2_OPTIONS_INSTANCE, 0, map_uri(NULL, LV2_PARAMETERS__sampleRate), sizeof(float), atom_float, &u->rate};
+    u->options[3] = (LV2_Options_Option){LV2_OPTIONS_INSTANCE, 0, map_uri(NULL, LV2_UI__updateRate), sizeof(float), atom_float, &u->update_rate};
+    u->options[4] = (LV2_Options_Option){LV2_OPTIONS_INSTANCE, 0, 0, 0, 0, NULL};
+    u->resize = (LV2UI_Resize){&u->frame, frame_resize};
+    u->port_map = (LV2UI_Port_Map){ctx, ui_port_index};
+    u->subscribe = (LV2UI_Port_Subscribe){ctx, ui_subscribe, ui_subscribe};
+    u->touch = (LV2UI_Touch){ctx, ui_touch};
+    u->log = (LV2_Log_Log){NULL, ui_printf, ui_vprintf};
+    const LV2_Descriptor *plugin_desc = lilv_instance_get_descriptor(inst);
+    u->data_access = (LV2_Extension_Data_Feature){plugin_desc ? plugin_desc->extension_data : NULL};
+    u->kx_host = (ExternalHost){external_ui_closed, u->title};
+    u->f_options = (LV2_Feature){LV2_OPTIONS__options, u->options};
+    u->f_parent = (LV2_Feature){LV2_UI__parent, (void *)(uintptr_t)u->win};
+    u->f_instance = (LV2_Feature){LV2_INSTANCE_ACCESS_URI, lilv_instance_get_handle(inst)};
+    u->f_data = (LV2_Feature){LV2_DATA_ACCESS_URI, &u->data_access};
+    u->f_resize = (LV2_Feature){LV2_UI__resize, &u->resize};
+    u->f_idle = (LV2_Feature){LV2_UI__idleInterface, NULL};
+    u->f_port_map = (LV2_Feature){LV2_UI__portMap, &u->port_map};
+    u->f_subscribe = (LV2_Feature){LV2_UI__portSubscribe, &u->subscribe};
+    u->f_touch = (LV2_Feature){LV2_UI__touch, &u->touch};
+    u->f_log = (LV2_Feature){LV2_LOG__log, &u->log};
+    u->f_kx_host = (LV2_Feature){KX_EXTERNAL_UI_HOST, &u->kx_host};
+    u->f_ext_host = (LV2_Feature){LV2_EXTERNAL_UI_HOST, &u->kx_host};
+    const LV2_Feature *list[] = {&f_map, &f_unmap, &u->f_options, &u->f_instance, &u->f_data, &u->f_idle, &u->f_port_map, &u->f_subscribe, &u->f_touch, &u->f_log, external ? &u->f_kx_host : &u->f_parent, external ? &u->f_ext_host : &u->f_resize, NULL};
+    memcpy(u->features, list, sizeof list);
+    LV2UI_Widget widget = NULL;
+    external_closed = 0;
+    u->handle = u->desc->instantiate(u->desc, lilv_node_as_uri(lilv_plugin_get_uri(p)), u->bundle, ui_write, &u->uictx, &widget, u->features);
+    if (!u->handle) {
+        live_ui = u;
+        live_ui_close();
+        return "the editor would not open";
+    }
+    u->idle = u->desc->extension_data ? u->desc->extension_data(LV2_UI__idleInterface) : NULL;
+    const LV2UI_Show_Interface *show = u->desc->extension_data ? u->desc->extension_data(LV2_UI__showInterface) : NULL;
+    u->ui_resize = u->desc->extension_data ? u->desc->extension_data(LV2_UI__resize) : NULL;
+    u->ext = external ? (ExternalWidget *)widget : NULL;
+    if (!external) {
+        u->child = child_of(dpy, u->win, widget);
+        if (!u->frame.asked && u->child) {
+            XWindowAttributes at;
+            if (XGetWindowAttributes(dpy, u->child, &at) && at.width > 1 && at.height > 1) {
+                u->frame.width = at.width;
+                u->frame.height = at.height;
+                XResizeWindow(dpy, u->win, (unsigned)at.width, (unsigned)at.height);
+            }
+        }
+        size_hints(dpy, u->win, u->frame.width, u->frame.height, u->fixed);
+        XMapWindow(dpy, u->win);
+        XFlush(dpy);
+        if (show && show->show) show->show(u->handle);
+    } else if (u->ext && u->ext->show) {
+        u->ext->show(u->ext);
+    }
+    if (u->desc->port_event)
+        for (uint32_t i = 0; i < n; ++i)
+            if (kinds[i] == CONTROL_IN || kinds[i] == CONTROL_OUT) u->desc->port_event(u->handle, i, sizeof(float), 0, &controls[i]);
+    memcpy(u->last, controls, n * sizeof(float));
+    fprintf(stderr, "fwlv2 live: %s editor %dx%d\n", external ? "external" : "embedded", u->frame.width, u->frame.height);
+    live_ui = u;
+    return NULL;
+}
+
+static double live_ui_turned = 0;
+
+static int live_ui_due(void) {
+    return now_s() - live_ui_turned >= 0.016;
+}
+
+static int live_ui_turn(void) {
+    LiveUi *u = live_ui;
+    if (!u) return 0;
+    live_ui_turned = now_s();
+    int closed = 0;
+    while (XPending(u->dpy)) {
+        XEvent ev;
+        XNextEvent(u->dpy, &ev);
+        if ((ev.type == ClientMessage && (Atom)ev.xclient.data.l[0] == u->del) || (ev.type == DestroyNotify && ev.xdestroywindow.window == u->win)) closed = 1;
+        if (ev.type == ConfigureNotify && ev.xconfigure.window == u->win && !u->fixed && (ev.xconfigure.width != u->frame.width || ev.xconfigure.height != u->frame.height)) {
+            u->frame.width = ev.xconfigure.width;
+            u->frame.height = ev.xconfigure.height;
+            if (u->child) XResizeWindow(u->dpy, u->child, (unsigned)u->frame.width, (unsigned)u->frame.height);
+            if (u->ui_resize && u->ui_resize->ui_resize) u->ui_resize->ui_resize(u->handle, u->frame.width, u->frame.height);
+        }
+    }
+    if (u->ext && u->ext->run) u->ext->run(u->ext);
+    if (external_closed) closed = 1;
+    if (u->idle && u->idle->idle && u->idle->idle(u->handle)) closed = 1;
+    return !closed;
+}
+
+static void live_ui_close(void) {
+    LiveUi *u = live_ui;
+    if (!u) return;
+    live_ui = NULL;
+    if (u->handle) {
+        if (u->ext && u->ext->hide && !external_closed) u->ext->hide(u->ext);
+        u->desc->cleanup(u->handle);
+    }
+    if (u->lib) dlclose(u->lib);
+    XDestroyWindow(u->dpy, u->win);
+    XCloseDisplay(u->dpy);
+    for (uint32_t i = 0; i < u->uictx.n; ++i) free(u->pending[i]);
+    free(u->pending);
+    free(u->last);
+    lilv_free(u->binary);
+    lilv_free(u->bundle);
+    free(u);
+}
+
+static void live_ui_before(uint8_t **atoms) {
+    LiveUi *u = live_ui;
+    if (!u) return;
+    for (uint32_t i = 0; i < u->uictx.n; ++i) {
+        if (!u->pending[i] || !atoms[i]) continue;
+        LV2_Atom_Sequence *from = (LV2_Atom_Sequence *)u->pending[i], *to = (LV2_Atom_Sequence *)atoms[i];
+        uint32_t body = from->atom.size - (uint32_t)sizeof(LV2_Atom_Sequence_Body);
+        if (body && sizeof(LV2_Atom) + to->atom.size + body <= ATOM_CAPACITY) {
+            memcpy((uint8_t *)LV2_ATOM_BODY(&to->atom) + to->atom.size, (uint8_t *)LV2_ATOM_BODY(&from->atom) + sizeof(LV2_Atom_Sequence_Body), body);
+            to->atom.size += body;
+        }
+        from->atom.size = sizeof(LV2_Atom_Sequence_Body);
+    }
+}
+
+static void live_ui_after(void) {
+    LiveUi *u = live_ui;
+    if (!u || !u->desc->port_event) return;
+    for (uint32_t i = 0; i < u->uictx.n; ++i) {
+        const Kind k = u->uictx.kinds[i];
+        if (k == CONTROL_OUT && u->uictx.controls[i] != u->last[i]) u->desc->port_event(u->handle, i, sizeof(float), 0, &u->uictx.controls[i]);
+        /* only a sequence the plugin wrote: an output it left as the empty chunk it was given holds no events */
+        if (k == ATOM_OUT && u->atoms[i] && ((LV2_Atom_Sequence *)u->atoms[i])->atom.type == u->seq_type) {
+            LV2_Atom_Sequence *seq = (LV2_Atom_Sequence *)u->atoms[i];
+            LV2_ATOM_SEQUENCE_FOREACH (seq, ev) u->desc->port_event(u->handle, i, sizeof(LV2_Atom) + ev->body.size, u->uictx.event_transfer, &ev->body);
+        }
+        u->last[i] = u->uictx.controls[i];
+    }
+}
+#else
+static int live_ui_is_open(void) {
+    return 0;
+}
+static int input_waiting(int ms) {
+    (void)ms;
+    return 1;
+}
+static const char *live_ui_open(LilvWorld *world, const LilvPlugin *p, LilvInstance *inst, PortCtx *ctx, float *controls, const Kind *kinds, uint32_t n, uint8_t **atoms, int rate) {
+    (void)world, (void)p, (void)inst, (void)ctx, (void)controls, (void)kinds, (void)n, (void)atoms, (void)rate;
+    return "an LV2 plugin's own editor opens on Linux here";
+}
+static int live_ui_turn(void) {
+    return 0;
+}
+static int live_ui_due(void) {
+    return 0;
+}
+static void live_ui_close(void) {}
+static void live_ui_before(uint8_t **atoms) {
+    (void)atoms;
+}
+static void live_ui_after(void) {}
 #endif
 
 int main(int argc, char **argv) {

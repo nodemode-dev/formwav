@@ -131,6 +131,14 @@ mod imp {
 
         /// The window's events; false once the person has closed it.
         pub fn pump(&mut self) -> bool {
+            let open = self.events();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            open
+        }
+
+        /// v2.48.0: the window's events without the pause after them, for a live helper turning the editor between
+        /// audio blocks; false once the person has closed it.
+        pub fn events(&mut self) -> bool {
             while let Ok(Some(event)) = self.conn.poll_for_event() {
                 match event {
                     XEvent::ClientMessage(m) if m.data.as_data32()[0] == self.delete => return false,
@@ -142,7 +150,6 @@ mod imp {
                     _ => {}
                 }
             }
-            std::thread::sleep(std::time::Duration::from_millis(5));
             true
         }
     }
@@ -268,6 +275,15 @@ mod imp {
 
         /// The application's events and the run loop's sources (a plug-in's timers); false once the window is closed.
         pub fn pump(&mut self) -> bool {
+            self.run(0.005)
+        }
+
+        /// v2.48.0: the same without waiting on the run loop, for a live helper turning the editor between blocks.
+        pub fn events(&mut self) -> bool {
+            self.run(0.0)
+        }
+
+        fn run(&mut self, wait: f64) -> bool {
             unsafe {
                 let pool = objc_autoreleasePoolPush();
                 let until = send0(class("NSDate"), "distantPast");
@@ -280,8 +296,8 @@ mod imp {
                     send1(self.app, "sendEvent:", event);
                 }
                 send0(self.app, "updateWindows");
-                CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.005, 0);
-                let open = ask_bool(self.window, "isVisible");
+                CFRunLoopRunInMode(kCFRunLoopDefaultMode, wait, 0);
+                let open = ask_bool(self.window, "isVisible") || ask_bool(self.window, "isMiniaturized");
                 objc_autoreleasePoolPop(pool);
                 open
             }
@@ -423,6 +439,13 @@ mod imp {
 
         /// The thread's messages (the plug-in's own windows and timers among them); false once the window is closed.
         pub fn pump(&mut self) -> bool {
+            let open = self.events();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            open
+        }
+
+        /// v2.48.0: the same without the pause after them, for a live helper turning the editor between blocks.
+        pub fn events(&mut self) -> bool {
             unsafe {
                 let mut msg: Msg = std::mem::zeroed();
                 while PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, 1) != 0 {
@@ -430,7 +453,6 @@ mod imp {
                     DispatchMessageW(&msg);
                 }
             }
-            std::thread::sleep(std::time::Duration::from_millis(5));
             !CLOSED.load(Ordering::SeqCst) && unsafe { IsWindow(self.hwnd) } != 0
         }
     }

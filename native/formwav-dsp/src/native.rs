@@ -373,7 +373,7 @@ impl NativeOutput {
             Some(live) => live,
             None => {
                 let argv = crate::helper::helper_argv(argv_json, self.rate as f32)?;
-                crate::instruments::Live::Plugin(Box::new(crate::helper::HelperInstrument::new(crate::helper::Helper::spawn(&argv, key.to_string())?)))
+                crate::instruments::Live::Plugin(Box::new(crate::helper::HelperInstrument::new(crate::helper::Helper::spawn(&argv, key.to_string())?.live())))
             }
         };
         let old = self.with(|s| {
@@ -401,11 +401,59 @@ impl NativeOutput {
         }
     }
 
+    /// v2.48.0, issue #59: a control message (helper.rs: open, close or ask about the editor, or the state now) to the
+    /// helper of the insert or instrument `key` names, sent between blocks; None when nothing plays under that key in
+    /// a helper. `bus`, when given, the bus an insert is looked for on. The helper is looked up under the audio
+    /// thread's lock, and the message sent and answered outside it (that helper's blocks pass dry meanwhile).
+    pub fn helper_control(&self, key: &str, code: u32, bus: Option<u32>) -> Result<Option<(i32, Vec<u8>)>, String> {
+        let link = self.with(|s| s.player.helper_for(key, bus).map(|h| h.link()));
+        link.map(|l| l.control(code)).transpose()
+    }
+
+    /// v2.48.0: whether the editor opened on the helper of `key` has been closed, read without a message through the
+    /// block pipe (the helper says so on its error output), so asking it every tenth of a second never holds the audio
+    /// thread's lock for more than a lookup; None when nothing plays under that key in a helper.
+    pub fn editor_closed(&self, key: &str, bus: Option<u32>) -> Option<bool> {
+        self.with(|s| s.player.helper_for(key, bus).map(|h| h.editor_closed()))
+    }
+
+    /// v2.48.0: the helper playing under `key` known by `new_key` from now on (its plug-in's state was changed in its
+    /// editor), so the next mix, which asks for the new state, keeps it instead of starting the plug-in again.
+    pub fn rekey(&self, key: &str, new_key: &str, bus: Option<u32>) -> bool {
+        let done = self.with(|s| s.player.helper_for(key, bus).map(|h| h.set_key(new_key.to_string())).is_some());
+        if done {
+            let mut installed = self.installed.lock().unwrap_or_else(|p| p.into_inner());
+            if let Some(k) = installed.iter_mut().find(|k| k.as_str() == key) {
+                *k = new_key.to_string();
+            }
+        }
+        done
+    }
+
+    /// v2.48.0: the bus insert under `key`, hosted in this process (a CLAP plug-in), moved into a helper started from
+    /// `argv_json` (`{rate}` filled in) under the same key, so its editor can open on the instance that plays. The
+    /// helper is started outside the audio thread's lock; false when no insert plays under that key.
+    pub fn insert_to_helper(&self, key: &str, argv_json: &str, bus: Option<u32>) -> Result<bool, String> {
+        if !self.with(|s| s.player.has_insert(key, bus)) {
+            return Ok(false);
+        }
+        let argv = crate::helper::helper_argv(argv_json, self.rate as f32)?;
+        let made = crate::helper::HelperInsert(crate::helper::Helper::spawn(&argv, key.to_string())?.live());
+        let back = self.with(|s| s.player.replace_insert(key, bus, Box::new(made)));
+        let moved = back.is_ok();
+        drop(back);
+        Ok(moved)
+    }
+
     /// v2.39.0: the live instrument as a plug-in instrument started in its helper (`argv`, `{rate}` filled in); the
     /// helper is started and the one it replaces ended outside the audio thread's lock.
     pub fn live_plugin(&self, argv_json: &str, key: &str) -> Result<(), String> {
+        // v2.48.0: the helper already playing under this key (its state edited in its own editor) is kept
+        if self.with(|s| s.player.live_plugin_key() == Some(key)) {
+            return Ok(());
+        }
         let argv = crate::helper::helper_argv(argv_json, self.rate as f32)?;
-        let made = crate::helper::HelperInstrument::new(crate::helper::Helper::spawn(&argv, key.to_string())?);
+        let made = crate::helper::HelperInstrument::new(crate::helper::Helper::spawn(&argv, key.to_string())?.live());
         let old = self.with(|s| s.player.set_live_plugin(made));
         drop(old);
         Ok(())
@@ -443,7 +491,7 @@ impl NativeOutput {
                 continue;
             }
             let p = &mix.plugins[k];
-            match crate::helper::open_insert(&p.path, self.rate as f32, p.state.as_deref(), &p.values) {
+            match crate::helper::open_insert(&p.path, self.rate as f32, p.state.as_deref(), &p.values, true) {
                 Ok(made) => fresh.push(made),
                 Err(e) => errors.push(format!("{}: {e}", p.path)),
             }

@@ -134,6 +134,7 @@ pub fn edit_clap(path: &Path, state_in: Option<&[u8]>, seconds: f64) -> Result<E
         if !(gui.is_api_supported.ok_or("gui without is_api_supported")?)(plugin, api.as_ptr(), false) {
             return Err("the editor cannot embed in a window of this system's kind".into());
         }
+        let hold = crate::live_editor::hold_display();
         if !(gui.create.ok_or("gui without create")?)(plugin, api.as_ptr(), false) {
             return Err("the editor would not be created".into());
         }
@@ -141,6 +142,7 @@ pub fn edit_clap(path: &Path, state_in: Option<&[u8]>, seconds: f64) -> Result<E
         (gui.get_size.ok_or("gui without get_size")?)(plugin, &mut width, &mut height);
         let title = format!("{} (formwav)", CStr::from_ptr((*desc).name).to_string_lossy());
         let mut window = Window::open(&title, width, height)?;
+        drop(hold);
         #[cfg(target_os = "macos")]
         let specific = clap_window_handle { cocoa: window.handle() };
         #[cfg(windows)]
@@ -286,6 +288,7 @@ pub fn edit_vst3(path: &Path, state_in: Option<&[u8]>, seconds: f64, instrument:
         let handler = ComWrapper::new(Handler { edits: RefCell::new(Vec::new()) });
         let handler_ptr = handler.to_com_ptr::<IComponentHandler>().ok_or("component handler")?;
         controller.setComponentHandler(handler_ptr.as_ptr());
+        let hold = crate::live_editor::hold_display();
         let view = ComPtr::from_raw(controller.createView(c"editor".as_ptr())).ok_or("the plugin has no editor of its own")?;
         if view.isPlatformTypeSupported(platform) != kResultTrue {
             return Err("the editor cannot embed in a window of this system's kind".into());
@@ -297,6 +300,7 @@ pub fn edit_vst3(path: &Path, state_in: Option<&[u8]>, seconds: f64, instrument:
         view.getSize(&mut rect);
         let (width, height) = ((rect.right - rect.left).max(1) as u32, (rect.bottom - rect.top).max(1) as u32);
         let mut window = Window::open(&format!("{title} (formwav)"), width, height)?;
+        drop(hold);
         if view.attached(window.handle(), platform) != kResultOk {
             return Err("the editor would not attach to the window".into());
         }

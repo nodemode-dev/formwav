@@ -91,7 +91,7 @@ fn render<'py>(
                 let Some((path, state, values)) = plugins.get(a as usize) else { continue };
                 #[cfg(feature = "native")]
                 {
-                    let made = crate::helper::open_insert(path, rate, state.as_deref(), values).map_err(|e| PyValueError::new_err(format!("{path}: {e}")))?;
+                    let made = crate::helper::open_insert(path, rate, state.as_deref(), values, false).map_err(|e| PyValueError::new_err(format!("{path}: {e}")))?;
                     player.add_bus_insert(made);
                 }
                 #[cfg(not(feature = "native"))]
@@ -173,6 +173,14 @@ fn render<'py>(
 }
 
 type LevelTuple<'py> = (u32, u16, usize, Bound<'py, PyBytes>);
+
+/// v2.48.0: the key the native output knows a hosted insert by (its path, saved state and values), as `set_mix` makes it.
+#[cfg(feature = "native")]
+#[pyfunction]
+#[pyo3(signature = (path, state, values))]
+fn plugin_key(path: &str, state: Option<Vec<u8>>, values: Vec<(u32, f64)>) -> String {
+    crate::plugin::key(path, state.as_deref(), &values)
+}
 
 #[pyfunction]
 fn probe(data: &[u8]) -> PyResult<(u32, u16, u64, &'static str)> {
@@ -405,9 +413,10 @@ impl PyNativeOutput {
         Ok(self.out()?.rate)
     }
 
-    fn load_wav(&self, id: u32, data: &[u8]) -> PyResult<()> {
+    fn load_wav(&self, py: Python<'_>, id: u32, data: &[u8]) -> PyResult<()> {
         let buf = decode_wav(data).map_err(|e| PyValueError::new_err(e.to_string()))?;
-        self.out()?.load_source(id, buf.sample_rate, buf.channels);
+        let out = self.out()?;
+        py.detach(|| out.load_source(id, buf.sample_rate, buf.channels));
         Ok(())
     }
 
@@ -419,36 +428,43 @@ impl PyNativeOutput {
     }
 
     /// v2.39.0: live notes, bend (semitones) and the mod wheel (0 to 1) on the live instrument.
-    fn live_note(&self, pitch: u8, velocity: u8) -> PyResult<()> {
-        self.out()?.live_note(pitch, velocity);
+    /// v2.48.0: each call that takes the mixer's lock lets other Python threads run meanwhile.
+    fn live_note(&self, py: Python<'_>, pitch: u8, velocity: u8) -> PyResult<()> {
+        let out = self.out()?;
+        py.detach(|| out.live_note(pitch, velocity));
         Ok(())
     }
 
-    fn live_bend(&self, semitones: f32) -> PyResult<()> {
-        self.out()?.live_bend(semitones);
+    fn live_bend(&self, py: Python<'_>, semitones: f32) -> PyResult<()> {
+        let out = self.out()?;
+        py.detach(|| out.live_bend(semitones));
         Ok(())
     }
 
-    fn live_modulation(&self, depth: f32) -> PyResult<()> {
-        self.out()?.live_modulation(depth);
+    fn live_modulation(&self, py: Python<'_>, depth: f32) -> PyResult<()> {
+        let out = self.out()?;
+        py.detach(|| out.live_modulation(depth));
         Ok(())
     }
 
-    fn live_all_off(&self) -> PyResult<()> {
-        self.out()?.live_all_off();
+    fn live_all_off(&self, py: Python<'_>) -> PyResult<()> {
+        let out = self.out()?;
+        py.detach(|| out.live_all_off());
         Ok(())
     }
 
     /// v2.39.0: the live instrument as a built-in synth (1 subtractive, 2 drums, 3 FM, 4 wavetable) with its values.
-    fn live_instrument(&self, code: u32, values: Vec<f32>) -> PyResult<()> {
-        self.out()?.live_instrument(code, &values);
+    fn live_instrument(&self, py: Python<'_>, code: u32, values: Vec<f32>) -> PyResult<()> {
+        let out = self.out()?;
+        py.detach(|| out.live_instrument(code, &values));
         Ok(())
     }
 
     /// v2.41.0: source `id` as a note clip played as MIDI: `kind` 0 the built-in synth or 1 to 4 a built-in
     /// instrument with `values`, `notes` as (on, off, pitch, velocity) in source frames; False for an unknown kind.
-    fn note_source(&self, id: u32, frames: usize, kind: u32, values: Vec<f32>, notes: Vec<(u64, u64, u8, u8)>) -> PyResult<bool> {
-        Ok(self.out()?.note_source(id, frames, kind, &values, &notes))
+    fn note_source(&self, py: Python<'_>, id: u32, frames: usize, kind: u32, values: Vec<f32>, notes: Vec<(u64, u64, u8, u8)>) -> PyResult<bool> {
+        let out = self.out()?;
+        Ok(py.detach(|| out.note_source(id, frames, kind, &values, &notes)))
     }
 
     /// v2.42.0: source `id` as a note clip played by a plug-in instrument in its helper (`argv` a JSON list, `{rate}`
@@ -456,6 +472,38 @@ impl PyNativeOutput {
     fn note_source_plugin(&self, py: Python<'_>, id: u32, frames: usize, argv: &str, key: &str, notes: Vec<(u64, u64, u8, u8)>) -> PyResult<()> {
         let out = self.out()?;
         py.detach(|| out.note_source_plugin(id, frames, argv, key, &notes)).map_err(PyValueError::new_err)
+    }
+
+    /// v2.48.0, issue #59: a control message to the helper of the insert or instrument `key` (1 open its plug-in's
+    /// editor on the instance that plays, 2 close it, 3 whether it is open, 4 its state now): (code, bytes), or None
+    /// when nothing plays under that key in a helper. `bus`: the mix's bus id an insert is looked for on (two inserts
+    /// of one plug-in at one state share a key), any bus when None.
+    #[pyo3(signature = (key, code, bus=None))]
+    fn helper_control(&self, py: Python<'_>, key: &str, code: u32, bus: Option<u32>) -> PyResult<Option<(i32, Vec<u8>)>> {
+        let out = self.out()?;
+        py.detach(|| out.helper_control(key, code, bus)).map_err(PyValueError::new_err)
+    }
+
+    /// v2.48.0: whether the editor opened on the helper of `key` has been closed (no message through the block pipe);
+    /// None when nothing plays under that key in a helper.
+    #[pyo3(signature = (key, bus=None))]
+    fn editor_closed(&self, py: Python<'_>, key: &str, bus: Option<u32>) -> PyResult<Option<bool>> {
+        let out = self.out()?;
+        Ok(py.detach(|| out.editor_closed(key, bus)))
+    }
+
+    /// v2.48.0: the helper playing under `key` known by `new_key` from now on (its state changed in its editor).
+    #[pyo3(signature = (key, new_key, bus=None))]
+    fn rekey(&self, py: Python<'_>, key: &str, new_key: &str, bus: Option<u32>) -> PyResult<bool> {
+        let out = self.out()?;
+        Ok(py.detach(|| out.rekey(key, new_key, bus)))
+    }
+
+    /// v2.48.0: the in-process insert under `key` moved into a helper started from `argv` (a JSON list), same key.
+    #[pyo3(signature = (key, argv, bus=None))]
+    fn insert_to_helper(&self, py: Python<'_>, key: &str, argv: &str, bus: Option<u32>) -> PyResult<bool> {
+        let out = self.out()?;
+        py.detach(|| out.insert_to_helper(key, argv, bus)).map_err(PyValueError::new_err)
     }
 
     /// v2.41.0: note source `id` dropped.
@@ -477,28 +525,33 @@ impl PyNativeOutput {
         Ok(())
     }
 
-    fn seek(&self, position: u64) -> PyResult<()> {
-        self.out()?.seek(position);
+    fn seek(&self, py: Python<'_>, position: u64) -> PyResult<()> {
+        let out = self.out()?;
+        py.detach(|| out.seek(position));
         Ok(())
     }
 
-    fn set_loop(&self, start: u64, end: u64) -> PyResult<()> {
-        self.out()?.set_loop(start, end);
+    fn set_loop(&self, py: Python<'_>, start: u64, end: u64) -> PyResult<()> {
+        let out = self.out()?;
+        py.detach(|| out.set_loop(start, end));
         Ok(())
     }
 
-    fn play(&self) -> PyResult<()> {
-        self.out()?.play();
+    fn play(&self, py: Python<'_>) -> PyResult<()> {
+        let out = self.out()?;
+        py.detach(|| out.play());
         Ok(())
     }
 
-    fn stop(&self) -> PyResult<()> {
-        self.out()?.stop();
+    fn stop(&self, py: Python<'_>) -> PyResult<()> {
+        let out = self.out()?;
+        py.detach(|| out.stop());
         Ok(())
     }
 
-    fn report(&self) -> PyResult<String> {
-        Ok(self.out()?.report())
+    fn report(&self, py: Python<'_>) -> PyResult<String> {
+        let out = self.out()?;
+        Ok(py.detach(|| out.report()))
     }
 
     fn close(&mut self) {
@@ -716,6 +769,8 @@ fn formwav_dsp(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(process_chain, m)?)?;
     #[cfg(feature = "native")]
     m.add_class::<PyNativeOutput>()?;
+    #[cfg(feature = "native")]
+    m.add_function(wrap_pyfunction!(plugin_key, m)?)?;
     #[cfg(feature = "native")]
     m.add_class::<PyNativeInput>()?;
     #[cfg(feature = "native")]
