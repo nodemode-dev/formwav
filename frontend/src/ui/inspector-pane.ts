@@ -3225,9 +3225,12 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
           setText(notice, "The plug-in keeps what was set in its editor");
         })
         .catch((err) => {
-          // the reason names the user's file and the plug-in's own words, so it goes to the console untranslated
-          console.warn("formwav plug-in editor:", err instanceof Error ? err.message : String(err));
+          // the reason names the user's file and the plug-in's own words, so it goes to the console untranslated and
+          // to the notice's tooltip
+          const reason = err instanceof Error ? err.message : String(err);
+          console.warn("formwav plug-in editor:", reason);
           setText(notice, "The plug-in's editor could not open here");
+          if (notice) notice.title = reason;
         })
         .finally(() => {
           editingPlugins.delete(name);
