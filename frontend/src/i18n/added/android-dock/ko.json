@@ -1,0 +1,8 @@
+{
+"Ask in the line below: the in-app agent answers, with the provider chosen in Preferences, Keys and Models.": "아래 줄에 질문하세요. 환경설정의 키와 모델에서 고른 제공자로 앱 안 에이전트가 답합니다.",
+"Ollama is reached by its address: set it in Preferences, Keys and Models, with Ollama on another computer or in Termux": "Ollama는 주소로 연결합니다. 다른 컴퓨터나 Termux에서 실행되는 Ollama의 주소를 환경설정의 키와 모델에서 설정하세요",
+"Ollama answers in the in-app agent now": "이제 앱 안 에이전트에서 Ollama가 답합니다",
+"Started in Termux": "Termux에서 시작했습니다",
+"Termux could not start it: Preferences, Agents shows the two Termux steps": "Termux에서 시작하지 못했습니다. 환경설정의 에이전트에 Termux의 두 단계가 있습니다",
+"Ollama could not be made the agent's provider": "Ollama를 에이전트 제공자로 만들 수 없었습니다"
+}

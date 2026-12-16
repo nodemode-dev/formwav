@@ -88,7 +88,7 @@ def test_the_installers_carry_the_notices(path):
 
 
 @pytest.mark.parametrize(("script", "line"), [("build_macos_app", '--add-data "../THIRD-PARTY-NOTICES.txt:."'),
-                                              ("build_linux_app", '--add-data "../THIRD-PARTY-NOTICES.txt:."'),
+                                              ("backend/formwav-engine-linux.spec", '("../THIRD-PARTY-NOTICES.txt", ".")'),
                                               ("build_windows_app.ps1", '"--add-data", "..\\THIRD-PARTY-NOTICES.txt;."')])
 def test_the_frozen_engine_carries_the_notices(script, line):
     assert line in (ROOT / script).read_text()

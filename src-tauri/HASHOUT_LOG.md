@@ -2,6 +2,13 @@
 
 Context for the desktop shell lives here rather than in code comments.
 
+### src/engine_start.rs, src/main.rs · the desktop's titlebar on Linux (v2.46.0) {#desktop-titlebar}
+- refers-to: src/engine_start.rs :: desktop_titlebar; src/main.rs :: the main window's builder
+- kind: feature
+- logged: v2.46.0 · 2026-12-15 · contract C4
+
+On Linux the main window is made with decorations when the engine's settings.json holds desktopTitlebar true (Preferences, Workspace, Use the desktop's titlebar), and the page is told by window.__FORMWAV_DESKTOP_TITLEBAR, so it draws no caption buttons and no drag region and its row of menus sits under the desktop's bar. The shell reads the file when it makes the window, so a change shows at the next start: a live switch would need a new command for the page, and capabilities/default.json is not to grow. Windows and macOS are unchanged. cargo check passed here (with empty stand-ins for the sidecars in the ignored binaries folder, which tauri's build step requires).
+
 ### src/engine_start.rs, src/main.rs, tauri.windows.conf.json, ../build_windows_app.ps1 · the Windows engine is a program and its folder, and a start that runs out says whether the engine ever ran (v2.45.5) {#engine-folder}
 - refers-to: src/engine_start.rs :: log_length, lines_since, mark_log, logged_this_start, message, LOG_MARK, LOG_READ_MAX; src/main.rs :: engine_failed, setup (mark_log before the spawn); tauri.windows.conf.json :: bundle.resources binaries/formwav-engine-files; ../build_windows_app.ps1 :: the PyInstaller step, the selfcheck, the placing step
 - kind: fix

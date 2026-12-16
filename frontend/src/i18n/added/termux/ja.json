@@ -1,0 +1,7 @@
+{
+"Agents in Termux": "Termux のエージェント",
+"Command line agents installed in Termux on this device; each one starts in Termux": "このデバイスの Termux にインストールされたコマンドラインのエージェント。それぞれ Termux で起動します",
+"Looking in Termux...": "Termux を確認中...",
+"Two steps first": "先に 2 つの手順があります",
+"No agents found in Termux": "Termux にエージェントは見つかりません"
+}

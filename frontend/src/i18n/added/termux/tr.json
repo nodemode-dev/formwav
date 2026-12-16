@@ -1,0 +1,7 @@
+{
+"Agents in Termux": "Termux'taki ajanlar",
+"Command line agents installed in Termux on this device; each one starts in Termux": "Bu cihazda Termux'a kurulu komut satırı ajanları; her biri Termux'ta başlar",
+"Looking in Termux...": "Termux'ta aranıyor...",
+"Two steps first": "Önce iki adım",
+"No agents found in Termux": "Termux'ta ajan bulunamadı"
+}

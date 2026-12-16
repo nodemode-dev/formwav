@@ -5,6 +5,7 @@ import { WINDOW_KEY_HEADER, windowKey } from "./io/window-key";
 import { ChatPane, el } from "./ui/chat-pane";
 import { commands } from "./ui/commands";
 import { agentIcon } from "./ui/icons-agent";
+import { isAndroid, onTermux, probeTermux, startInTermux } from "./ui/platform";
 import { setText } from "./vendor/nodemode/dom-stable";
 
 export const DOCK_KEY = "formwav.dock";
@@ -142,9 +143,31 @@ interface TermInfo {
   kind?: string;
   alive?: boolean;
 }
-type Extra = "antigravity" | "grok";
-const PROGRAM_NAMES: [string, string][] = [["claude", "Claude Code"], ["codex", "Codex"], ["cursor", "Cursor"], ["antigravity", "Antigravity"], ["grok", "Grok"]];
-const KINDS: (PtyKind | Extra)[] = ["shell", "claude", "codex", "cursor", "antigravity", "grok"];
+type Extra = "antigravity" | "grok" | "opencode" | "ollama";
+const PROGRAM_NAMES: [string, string][] = [["claude", "Claude Code"], ["codex", "Codex"], ["opencode", "OpenCode"], ["grok", "Grok Build"], ["cursor", "Cursor"], ["antigravity", "Antigravity"], ["ollama", "Ollama"]];
+const KINDS: (PtyKind | Extra)[] = ["shell", "claude", "codex", "cursor", "antigravity", "grok", "opencode", "ollama"];
+const EXTRA_LABELS: Record<string, string> = { opencode: "OpenCode", ollama: "Ollama" };
+
+// Android: the agents the app's Termux bridge found, by the dock's kind, with their Termux ids and labels
+const TERMUX_KIND: Record<string, Extra | "claude" | "codex"> = { "claude-code": "claude", codex: "codex", opencode: "opencode", "grok-build": "grok" };
+const termuxFound = new Map<Extra | "claude" | "codex", string>();
+const termuxIds = new Map<string, string>();
+const termuxKinds = (): (Extra | "claude" | "codex")[] => [...termuxFound.keys()];
+
+/** A launch on Android starts no terminal: the agent starts in Termux, or Ollama becomes the in-app agent's provider;
+ *  the dock shows what happened as its note. */
+async function androidOpen(kind: string, host: HTMLElement): Promise<never> {
+  if (kind === "ollama") {
+    const got = (await (await fetch("/api/agent/providers")).json()) as { providers: { active: string; list: unknown[] } };
+    const res = await fetch("/api/agent/providers", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ providers: { ...got.providers, active: "ollama" } }) });
+    if (!res.ok) throw new EngineError("Ollama could not be made the agent's provider", res.status);
+    host.dispatchEvent(new CustomEvent("fw-ask-agent", { detail: "" }));
+    throw new EngineError("Ollama answers in the in-app agent now", 409);
+  }
+  const id = termuxIds.get(kind);
+  if (id && startInTermux(id)) throw new EngineError("Started in Termux", 409);
+  throw new EngineError("Termux could not start it: Preferences, Agents shows the two Termux steps", 409);
+}
 const termRecord = (info: TermInfo): DockTerminal<Extra> => ({ id: info.id, title: info.title, alive: info.alive !== false, kind: KINDS.find((k) => k === info.kind) ?? "shell" });
 
 export interface DockDeps {
@@ -185,9 +208,13 @@ export function formwavDock(deps: DockDeps): DockAdapter<Extra> {
     passKey: (e) => dockCombo(e) !== null,
     isDockChord: (e) => dockCombo(e) === "toggle",
     chordLabel: () => (isMac ? "Cmd+J" : "Ctrl+J"),
-    tabs: () => ({ builtin: ["chat", "shell", "claude", "codex", "cursor", "antigravity", "grok"] }),
+    // Android (contract C3): the chat is the in-app agent with its provider, Ollama by its address, and the agents
+    // Termux has, started there; no terminal tabs
+    tabs: () => ({ builtin: isAndroid() ? ["chat", "ollama", ...termuxKinds()] : ["chat", "shell", "claude", "codex", "opencode", "grok", "cursor", "antigravity", "ollama"] }),
     classes: { iconButton: "fw-ibtn fw-ibtn-icon", button: "fw-ibtn", primaryButton: "fw-dock-primary", input: "fw-dock-input", select: "fw-dock-select", note: "fw-dock-note" },
-    t: (_key, english) => english,
+    // xAI's terminal agent is Grok Build in the suite's dock (the module's own words say Grok)
+    // and a program the shared module does not know is named, not shown by its id, before its status arrives
+    t: (_key, english) => (EXTRA_LABELS[english] ?? english).replace(/\bGrok\b(?! Build)/g, "Grok Build"),
     onTheme: (handler) => document.addEventListener("nm:ui-settings-changed", handler),
     keyHeaders: () => ({ [WINDOW_KEY_HEADER]: windowKey() }),
     errors: {
@@ -205,6 +232,7 @@ export function formwavDock(deps: DockDeps): DockAdapter<Extra> {
     terminal: {
       list: async () => (await call<{ terminals: TermInfo[] }>("/api/terminal/list")).terminals.map(termRecord),
       open: async (kind, o) => {
+        if (isAndroid()) return androidOpen(kind, deps.host);
         if (kind === "shell") return termRecord(await call<TermInfo>("/api/terminal/open", { cols: o.cols, rows: o.rows }));
         if (kind !== "claude") return termRecord(await call<TermInfo>("/api/terminal/agent", { kind, cols: o.cols, rows: o.rows }));
         const looked = o.prompt && !deps.plain() ? deps.looking() : "";
@@ -222,15 +250,32 @@ export function formwavDock(deps: DockDeps): DockAdapter<Extra> {
     agentStatus: async () => {
       const said = await call<Record<string, { installed?: boolean; version?: string | null; install?: string; signedIn?: boolean | null; finding?: string; said?: string } | undefined>>("/api/agents/status");
       const out: DockAgentStatus<Extra> = {};
-      for (const kind of ["claude", "codex", "cursor", "antigravity", "grok"] as const) {
+      if (isAndroid()) {
+        // Termux's agents as Termux found them; Ollama when its server answers at the provider's address
+        for (const [kind, label] of termuxFound) out[kind] = { installed: true, version: null, install: "", signedIn: null, label };
+        const ollama = said.ollama;
+        out.ollama = { installed: ollama?.finding === "server", version: null, install: "", signedIn: null, label: "Ollama", ...(ollama?.finding === "server" ? {} : { note: "Ollama is reached by its address: set it in Preferences, Keys and Models, with Ollama on another computer or in Termux" }) };
+        return out;
+      }
+      for (const kind of ["claude", "codex", "cursor", "antigravity", "grok", "opencode", "ollama"] as const) {
         const p = said[kind];
-        if (p) out[kind] = { installed: p.installed === true, version: p.version ?? null, install: p.install ?? "", signedIn: p.signedIn ?? null, ...(p.finding && p.finding !== "runs" && p.said ? { note: p.said } : {}) };
+        if (p) out[kind] = { installed: p.installed === true, version: p.version ?? null, install: p.install ?? "", signedIn: p.signedIn ?? null, ...(EXTRA_LABELS[kind] ? { label: EXTRA_LABELS[kind] } : {}), ...(p.finding && p.finding !== "runs" && p.said ? { note: p.said } : {}) };
       }
       return out;
     },
     install: async (kind, o) => termRecord(await call<TermInfo>("/api/terminal/install", { kind, cols: o.cols, rows: o.rows })),
     chat: {
       pane: (box): DockOwnChat => {
+        if (isAndroid()) {
+          // Android: the chat is the in-app agent, answering with the provider chosen in Preferences
+          box.append(el<HTMLElement>(`<p class="fw-dock-note">Ask in the line below: the in-app agent answers, with the provider chosen in Preferences, Keys and Models.</p>`));
+          return {
+            send: (text) => {
+              deps.host.dispatchEvent(new CustomEvent("fw-ask-agent", { detail: text }));
+              return true;
+            },
+          };
+        }
         const chat = new ChatPane(deps.host);
         chat.onFail = deps.fail;
         chat.onHandoff = deps.handoff;
@@ -308,6 +353,20 @@ export function mountFamilyDock(host: HTMLElement, engine: Engine): Dock<Extra> 
     if (button.getAttribute("aria-pressed") !== on) button.setAttribute("aria-pressed", on);
   };
   dock.onChange = pressed;
+  if (isAndroid()) {
+    onTermux((s) => {
+      termuxFound.clear();
+      termuxIds.clear();
+      for (const a of s.agents ?? []) {
+        const kind = TERMUX_KIND[a.id];
+        if (!kind) continue;
+        termuxFound.set(kind, a.label);
+        termuxIds.set(kind, a.id);
+      }
+      dock.refresh();
+    });
+    probeTermux();
+  }
   dock.mount(anchor?.parentElement ?? pane ?? host, anchor);
   pressed();
 

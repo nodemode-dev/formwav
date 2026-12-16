@@ -25,6 +25,12 @@ Replace FORMWAV with the path to the formwav repository.
 
 Then call `formwav_status`: it answers with the engine's version when everything is connected.
 
+## Agents inside formwav (2.46.0)
+
+- **The dock:** Claude Code, Codex, OpenCode, Grok Build, Cursor, Antigravity and Ollama each get a tab when the program is on this computer, already connected with a token of its own; a missing one shows its install line. OpenCode reads its tab's server from `opencode.json` in formwav's agent folder. Ollama's tab chats with the model chosen for Ollama in Preferences, Keys and Models; it has no MCP.
+- **The in-app agent's provider:** Preferences, Keys and Models picks OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio or the person's own OpenAI-compatible address, with a model and key. A turn that fails with "choose a model" or "has no usable address" is fixed there, by the person.
+- **Android:** there is no dock and no terminal. The in-app agent works with any provider; Claude Code, Codex, OpenCode and Grok Build start in Termux when Termux has them, from Preferences, Agents, which otherwise shows the two Termux setup steps. Plug-ins in desktop formats do not exist there.
+
 ## When it does not work
 
 Work through `checklists/connection-troubleshooting.md` in order. The first two steps resolve most cases and neither is a skill problem.

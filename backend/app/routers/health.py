@@ -20,7 +20,10 @@ def health() -> dict[str, str]:
 
 
 def notices_path() -> Path:
-    """The third-party notices: frozen into the desktop engine (the build scripts add the file), else the checkout's."""
+    """The third-party notices: the Android app's (FORMWAV_NOTICES), frozen into the desktop engine (the build scripts
+    add the file), else the checkout's."""
+    if os.environ.get("FORMWAV_NOTICES"):
+        return Path(os.environ["FORMWAV_NOTICES"])
     if getattr(sys, "frozen", False):
         return Path(getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))) / NOTICES_NAME
     return Path(__file__).resolve().parents[3] / NOTICES_NAME

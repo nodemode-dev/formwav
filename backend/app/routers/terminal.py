@@ -242,7 +242,7 @@ async def claudecode_open(request: Request, body: ClaudeBody | None = None) -> d
 
 
 class AgentBody(OpenBody):
-    kind: Literal["codex", "cursor", "antigravity", "grok"]
+    kind: Literal["codex", "cursor", "antigravity", "grok", "opencode", "ollama"]
 
 
 @router.post("/terminal/agent")
@@ -252,6 +252,8 @@ async def terminal_agent(request: Request, body: AgentBody) -> dict:
         return terminals.open_agent(body.kind, f"http://{request.headers.get('host')}", body.cols, body.rows).describe()
     except FileNotFoundError as err:
         raise HTTPException(status_code=424, detail=str(err)) from None
+    except LookupError as err:
+        raise HTTPException(status_code=409, detail=str(err)) from None
     except agent_lookup.CommandLineRefused as err:
         raise HTTPException(status_code=422, detail=str(err)) from None
     except terminals.Unavailable as err:

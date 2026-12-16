@@ -1,0 +1,7 @@
+{
+"Agents in Termux": "Tác tử trong Termux",
+"Command line agents installed in Termux on this device; each one starts in Termux": "Các tác tử dòng lệnh đã cài trong Termux trên thiết bị này; mỗi tác tử khởi chạy trong Termux",
+"Looking in Termux...": "Đang tìm trong Termux...",
+"Two steps first": "Cần hai bước trước",
+"No agents found in Termux": "Không tìm thấy tác tử trong Termux"
+}

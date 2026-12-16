@@ -25,11 +25,19 @@ TOKEN_VAR = "FORMWAV_INAPP_TOKEN"
 URL_VAR = "FORMWAV_MCP_URL"
 MARK = "# written by formwav for its Codex tab; formwav rewrites this file each time the tab opens"
 CLAUDE_INSTALL = agent_lookup.install("claude")
+# the suite's agent dock (contract C3): xAI's terminal agent is shown as Grok Build, and OpenCode and Ollama join
+agent_lookup.register("grok", "Grok Build", ("grok",), **{k: v for k, v in agent_lookup.PROGRAMS["grok"].items() if k not in ("title", "names")})
+agent_lookup.register("opencode", "OpenCode", ("opencode",), setting="opencodeBin", install="curl -fsSL https://opencode.ai/install | bash",
+                      install_windows="npm install -g opencode-ai", home=(".opencode/bin",), windows=("roaming:npm",))
+agent_lookup.register("ollama", "Ollama", ("ollama",), setting="ollamaBin", install="curl -fsSL https://ollama.com/install.sh | sh",
+                      install_windows="irm https://ollama.com/install.ps1 | iex", windows=("local:Programs/Ollama",))
 PROGRAMS = {
     "codex": {"bin": "codex", "title": "Codex", "install": agent_lookup.install("codex")},
     "cursor": {"bin": "cursor-agent", "title": "Cursor", "install": agent_lookup.install("cursor")},
     "antigravity": {"bin": "agy", "title": "Antigravity", "install": agent_lookup.install("antigravity")},
-    "grok": {"bin": "grok", "title": "Grok", "install": agent_lookup.install("grok")},
+    "grok": {"bin": "grok", "title": "Grok Build", "install": agent_lookup.install("grok")},
+    "opencode": {"bin": "opencode", "title": "OpenCode", "install": agent_lookup.install("opencode")},
+    "ollama": {"bin": "ollama", "title": "Ollama", "install": agent_lookup.install("ollama")},
 }
 OWN_FOLDER = ("antigravity", "grok")
 TAB_ENTRY = claude_code.TAB_ENTRY
@@ -78,8 +86,37 @@ def status(fresh: bool = False) -> dict:
     for kind, program in PROGRAMS.items():
         found = claude_code.located(kind, fresh)
         out[kind] = agent_lookup.answer(found, program["install"], claude_code.OTHERWISE) | {"signedIn": None, "install": program["install"], "title": program["title"]}
+    if not out["ollama"].get("installed"):
+        address = ollama_address()
+        if address and _answers(address):
+            out["ollama"]["finding"] = "server"
+            out["ollama"]["said"] = f"No ollama program here, but an Ollama server answers at {address}: choose Ollama as the agent's provider in Preferences, Keys and Models to use it."
     _status.update(at=time.monotonic(), value=out)
     return out
+
+
+def _ollama_entry() -> dict:
+    from .. import providers
+
+    return providers.find(providers.stored(), "ollama") or {}
+
+
+def ollama_address() -> str:
+    return str(_ollama_entry().get("base_url") or "")
+
+
+def ollama_model() -> str:
+    return str(_ollama_entry().get("model") or "")
+
+
+def _answers(base: str) -> bool:
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(base.rstrip("/") + "/models", timeout=1.5) as r:
+            return r.status < 500
+    except OSError:
+        return False
 
 
 def _keep(path: Path, text: str, ours) -> bool:
@@ -97,6 +134,9 @@ def _keep(path: Path, text: str, ours) -> bool:
 
 
 def configure(kind: str, base: str, folder: Path) -> bool:
+    if kind == "opencode":
+        text = json.dumps({"$schema": "https://opencode.ai/config.json", "mcp": {"formwav_tab": {"type": "remote", "url": "{env:%s}" % URL_VAR, "headers": {"x-formwav-inapp": "{env:%s}" % TOKEN_VAR}, "enabled": True}}}, indent=2) + "\n"
+        return _keep(folder / "opencode.json", text, lambda found: found == text)
     if kind == "cursor":
         text = json.dumps({"mcpServers": {"formwav_tab": {"url": "${env:%s}" % URL_VAR, "headers": {"x-formwav-inapp": "${env:%s}" % TOKEN_VAR}}}}, indent=2) + "\n"
         return _keep(folder / ".cursor" / "mcp.json", text, lambda found: found == text)

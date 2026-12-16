@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import tempfile
 import time
 from functools import lru_cache
@@ -125,6 +126,8 @@ def _tool(name: str) -> str:
     import shutil
 
     exe = shutil.which(os.environ.get(f"FORMWAV_{name.upper()}", name))
+    if not exe and sys.platform == "android":
+        raise MediaError(f"{name} is not in this Android build of formwav yet, so only WAV files at the session's sample rate can be read here")
     if not exe:
         raise MediaError(f"{name} is needed to read this file; install it (macOS: brew install ffmpeg) or import a WAV at the session's sample rate")
     return exe

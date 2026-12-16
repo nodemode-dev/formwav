@@ -85,6 +85,19 @@ const progressText = (p: Progress): string => {
   const total = Math.round(p.total / 1e6);
   return p.secondsLeft ? `${done} of ${total} MB, about ${Math.max(1, Math.round(p.secondsLeft / 60))} min left` : `${done} of ${total} MB`;
 };
+interface ProviderEntry {
+  id: string;
+  kind: "preset" | "custom";
+  name: string;
+  base_url: string;
+  model: string;
+  key_ref: string;
+}
+interface Providers {
+  providers: { active: string; list: ProviderEntry[] };
+  keys: { id: string; set: boolean; source: string; last4: string; refused: boolean }[];
+  presets: { id: string; name: string; base_url: string; local: boolean }[];
+}
 interface Keys {
   store: string;
   backend: string;
@@ -140,7 +153,12 @@ export function modelsMarkup(): { models: string; keys: string } {
     KEY_ROWS.map(([k, label, link]) => keyRow(k, label, link)).join("") +
     `<p class="fw-prefs-note" aria-live="polite"><span data-k="where">Keys are kept in your system's password store; only the last four characters are shown here.</span> <span data-k="said"></span></p>` +
     head("Agent") +
-    `<div class="fw-prefs-row" data-agent-model><div class="fw-prefs-row-text"><span class="fw-prefs-row-label">Agent model</span><span class="fw-prefs-row-hint">The model the in-app agent uses; empty goes back to the default</span></div><div class="fw-prefs-row-ctl"><input type="text" class="fw-prefs-key" data-k="agent-model" spellcheck="false" autocomplete="off" aria-label="Agent model" translate="no">${button("model-save", "Save")}</div></div>`;
+    `<div class="fw-prefs-row"><div class="fw-prefs-row-text"><span class="fw-prefs-row-label">Agent provider</span><span class="fw-prefs-row-hint">Where the in-app agent's model runs: a ready-made provider, or one of your own that speaks the OpenAI API</span></div><div class="fw-prefs-row-ctl"><select data-k="provider" aria-label="Agent provider" translate="no"></select></div></div>` +
+    `<div class="fw-prefs-row"><div class="fw-prefs-row-text"><span class="fw-prefs-row-label">Address</span><span class="fw-prefs-row-hint">The provider's address; a provider in the cloud keeps its own, one on your computer or network can be changed</span></div><div class="fw-prefs-row-ctl"><input type="text" class="fw-prefs-key" data-k="provider-url" spellcheck="false" autocomplete="off" aria-label="Provider address" translate="no"></div></div>` +
+    `<div class="fw-prefs-row" data-agent-model><div class="fw-prefs-row-text"><span class="fw-prefs-row-label">Agent model</span><span class="fw-prefs-row-hint">The model the in-app agent uses; List models offers the ones the provider has</span></div><div class="fw-prefs-row-ctl"><input type="text" class="fw-prefs-key" data-k="agent-model" list="fw-provider-models" spellcheck="false" autocomplete="off" aria-label="Agent model" translate="no"><datalist id="fw-provider-models" data-k="model-list"></datalist>${button("models-list", "List models")}${button("model-save", "Save")}</div></div>` +
+    `<div class="fw-prefs-row" data-provider-key><div class="fw-prefs-row-text"><span class="fw-prefs-row-label">Provider key</span><span class="fw-prefs-row-hint"><span data-k="pstate">No key</span><span data-k="plast4" translate="no"></span></span></div><form class="fw-prefs-row-ctl fw-key-paste" data-k="pform"><input type="password" class="fw-prefs-key" data-k="pinput" autocomplete="off" spellcheck="false" placeholder="Paste your key" aria-label="Provider key"><button type="submit" class="fw-prefs-btn" data-models-act="pkey-save">Save key</button>${button("pkey-forget", "Clear")}</form></div>` +
+    `<div class="fw-prefs-row"><div class="fw-prefs-row-text"><span class="fw-prefs-row-label">Your own provider</span><span class="fw-prefs-row-hint">Add one by name, then give its address, model and key above</span></div><div class="fw-prefs-row-ctl"><input type="text" class="fw-prefs-key" data-k="custom-name" spellcheck="false" autocomplete="off" placeholder="Name" aria-label="Name of your own provider">${button("custom-add", "Add")}${button("custom-remove", "Remove")}</div></div>` +
+    `<p class="fw-prefs-note" data-k="provider-said" aria-live="polite"></p>`;
   return { models, keys };
 }
 
@@ -240,16 +258,78 @@ export function mountModelsKeys(dialog: HTMLElement): { start: () => void; stop:
       $(dialog, '[data-k="where"]'),
       found.store === "system" ? "Keys are kept in your system's password store; only the last four characters are shown here." : "No system password store was found: keys are kept in a file on this computer only you can read.",
     );
+    defaultModel = found.defaultAgentModel;
+  };
+
+  // the agent's provider (the suite's provider setting): the presets and the person's own, the active one's address,
+  // model and key; each control is patched in place
+  let defaultModel = "";
+  let prov: Providers | null = null;
+  const entry = () => prov?.providers.list.find((p) => p.id === prov?.providers.active) ?? null;
+  const providerSaid = (text: string) => setText($(dialog, '[data-k="provider-said"]'), text);
+  const drawProviders = () => {
+    const p = entry();
+    if (!prov || !p) return;
+    const select = $<HTMLSelectElement>(dialog, '[data-k="provider"]');
+    const want = prov.providers.list.map((x) => `${x.id}\u0000${x.name}`).join("\u0001");
+    if (select && select.dataset.list !== want) {
+      select.replaceChildren(...prov.providers.list.map((x) => new Option(x.name || x.id, x.id)));
+      select.dataset.list = want;
+    }
+    if (select && select.value !== p.id) select.value = p.id;
+    const local = p.kind === "custom" || !!prov.presets.find((x) => x.id === p.id)?.local;
+    const url = $<HTMLInputElement>(dialog, '[data-k="provider-url"]');
+    if (url) {
+      if (url.disabled !== !local) url.disabled = !local;
+      if (document.activeElement !== url && url.value !== p.base_url) url.value = p.base_url;
+    }
     const model = $<HTMLInputElement>(dialog, '[data-k="agent-model"]');
     if (model) {
-      model.placeholder = found.defaultAgentModel;
-      if (document.activeElement !== model && model.value !== found.agentModel) model.value = found.agentModel;
+      const hint = p.id === "anthropic" ? defaultModel : "";
+      if (model.placeholder !== hint) model.placeholder = hint;
+      if (document.activeElement !== model && model.value !== p.model) model.value = p.model;
+    }
+    const k = prov.keys.find((x) => x.id === p.id);
+    const anthropic = p.id === "anthropic";
+    setText($(dialog, '[data-k="pstate"]'), anthropic ? "Anthropic uses its key in API keys above" : k?.set ? (k.last4 ? "Key kept, ends" : "Key kept") : local ? "No key (one on your own computer may need none)" : "No key");
+    setText($(dialog, '[data-k="plast4"]'), !anthropic && k?.set && k.last4 ? ` ${k.last4}` : "");
+    const form = $<HTMLElement>(dialog, '[data-k="pform"]');
+    if (form && form.hidden !== anthropic) form.hidden = anthropic;
+    const forget = $<HTMLButtonElement>(dialog, '[data-models-act="pkey-forget"]');
+    if (forget && forget.disabled !== (!k?.set || k.source === "environment")) forget.disabled = !k?.set || k.source === "environment";
+    const remove = $<HTMLButtonElement>(dialog, '[data-models-act="custom-remove"]');
+    if (remove && remove.disabled !== (p.kind !== "custom")) remove.disabled = p.kind !== "custom";
+  };
+  const refreshProviders = async (): Promise<void> => {
+    prov = await api<Providers>("/api/agent/providers");
+    drawProviders();
+  };
+  const saveProviders = async (next: Providers["providers"], done: string): Promise<void> => {
+    try {
+      prov = await api<Providers>("/api/agent/providers", jsonInit("PUT", { providers: next }));
+      drawProviders();
+      providerSaid(done);
+    } catch (err) {
+      providerSaid((err as Error).message);
     }
   };
+  const edited = (change: (p: ProviderEntry) => void): Providers["providers"] | null => {
+    if (!prov) return null;
+    const list = prov.providers.list.map((p) => ({ ...p }));
+    const p = list.find((x) => x.id === prov?.providers.active);
+    if (p) change(p);
+    return { active: prov.providers.active, list };
+  };
+  dialog.addEventListener("change", (e) => {
+    const select = (e.target as HTMLElement).closest<HTMLSelectElement>('[data-k="provider"]');
+    if (!select || !prov || select.value === prov.providers.active) return;
+    void saveProviders({ ...prov.providers, active: select.value }, "");
+  });
 
   const refresh = (): void => {
     void refreshModels().catch(() => say("The engine could not be reached."));
     void refreshKeys().catch(() => undefined);
+    void refreshProviders().catch(() => undefined);
   };
 
   // the keys' own status line, under the rows, as FormVis says what Save key and Clear did
@@ -257,6 +337,28 @@ export function mountModelsKeys(dialog: HTMLElement): { start: () => void; stop:
     setText($(dialog, '[data-k="said"]'), text);
     void refreshKeys().catch(() => undefined);
   };
+  // the provider key's Save key is its form's submit too
+  const saveProviderKey = (value: string, done: string) => {
+    const p = entry();
+    if (!p) return;
+    void api<Providers>("/api/agent/providers/key", jsonInit("PUT", { id: p.id, key: value })).then(
+      (got) => {
+        prov = got;
+        const input = $<HTMLInputElement>(dialog, '[data-k="pinput"]');
+        if (input) input.value = "";
+        drawProviders();
+        providerSaid(done);
+      },
+      (err: Error) => providerSaid(err.message),
+    );
+  };
+  dialog.addEventListener("submit", (e) => {
+    if (!(e.target as HTMLElement).closest('[data-k="pform"]')) return;
+    e.preventDefault();
+    const value = $<HTMLInputElement>(dialog, '[data-k="pinput"]')?.value.trim() ?? "";
+    if (!value) providerSaid("Paste a key first.");
+    else saveProviderKey(value, "Key saved.");
+  });
   // Save key is the form's submit, so Return in the field saves too
   dialog.addEventListener("submit", (e) => {
     const form = (e.target as HTMLElement).closest<HTMLFormElement>('[data-k="form"]');
@@ -313,8 +415,47 @@ export function mountModelsKeys(dialog: HTMLElement): { start: () => void; stop:
     } else if (keyRow && act === "key-forget") {
       void api(`/api/keys/${keyRow.dataset.key}`, { method: "DELETE" }).then(() => keySaid("Key cleared."), (err: Error) => keySaid(err.message));
     } else if (act === "model-save") {
-      const model = $<HTMLInputElement>(dialog, '[data-k="agent-model"]');
-      void api("/api/settings/agent-model", jsonInit("PUT", { model: model?.value ?? "" })).then(() => done(), (err: Error) => done(err.message));
+      const model = $<HTMLInputElement>(dialog, '[data-k="agent-model"]')?.value.trim() ?? "";
+      const url = $<HTMLInputElement>(dialog, '[data-k="provider-url"]')?.value.trim() ?? "";
+      const next = edited((p) => {
+        p.model = model;
+        p.base_url = url || p.base_url;
+      });
+      if (next) void saveProviders(next, "Saved.");
+    } else if (act === "models-list") {
+      const p = entry();
+      if (!p) return;
+      providerSaid("Asking the provider for its models...");
+      void api<{ models: { id: string }[] }>(`/api/agent/providers/models?id=${encodeURIComponent(p.id)}`).then(
+        (got) => {
+          const list = $(dialog, '[data-k="model-list"]');
+          list?.replaceChildren(...got.models.map((m) => new Option(m.id, m.id)));
+          providerSaid(got.models.length === 1 ? "1 model listed" : `${got.models.length} models listed`);
+        },
+        (err: Error) => providerSaid(err.message),
+      );
+    } else if (act === "pkey-forget") {
+      saveProviderKey("", "Key cleared.");
+    } else if (act === "custom-add") {
+      const field = $<HTMLInputElement>(dialog, '[data-k="custom-name"]');
+      const name = field?.value.trim() ?? "";
+      if (!prov || !name) {
+        providerSaid("Type a name first.");
+        return;
+      }
+      let n = 1;
+      while (prov.providers.list.some((p) => p.id === `custom-${n}`)) n++;
+      const id = `custom-${n}`;
+      void saveProviders({ active: id, list: [...prov.providers.list, { id, kind: "custom", name, base_url: "", model: "", key_ref: `provider:${id}` }] }, "Added. Give its address, model and key.").then(() => {
+        if (field) field.value = "";
+      });
+    } else if (act === "custom-remove") {
+      const p = entry();
+      if (!prov || !p || p.kind !== "custom") return;
+      const rest = prov.providers.list.filter((x) => x.id !== p.id);
+      void api("/api/agent/providers/key", jsonInit("PUT", { id: p.id, key: "" }))
+        .catch(() => undefined)
+        .then(() => saveProviders({ active: "", list: rest }, "Removed."));
     }
   });
 

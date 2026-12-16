@@ -1,0 +1,7 @@
+{
+"Agents in Termux": "Termux 中的智能体",
+"Command line agents installed in Termux on this device; each one starts in Termux": "此设备 Termux 中安装的命令行智能体；每个都在 Termux 中启动",
+"Looking in Termux...": "正在查看 Termux...",
+"Two steps first": "需要先完成两步",
+"No agents found in Termux": "Termux 中未找到智能体"
+}

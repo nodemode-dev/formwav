@@ -1,0 +1,7 @@
+{
+"Agents in Termux": "Агенты в Termux",
+"Command line agents installed in Termux on this device; each one starts in Termux": "Агенты командной строки, установленные в Termux на этом устройстве; каждый запускается в Termux",
+"Looking in Termux...": "Поиск в Termux...",
+"Two steps first": "Сначала два шага",
+"No agents found in Termux": "В Termux агенты не найдены"
+}

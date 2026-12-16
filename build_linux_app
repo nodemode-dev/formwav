@@ -58,18 +58,14 @@ pip install -r requirements_desktop.txt
 # (--skip-auditwheel): it is installed here for PyInstaller and nowhere else
 rm -rf wheels && maturin build --release --skip-auditwheel -m ../native/formwav-dsp/Cargo.toml --features python,native -o wheels
 pip install --force-reinstall wheels/*.whl
-pyinstaller --clean --noconfirm --onefile --name formwav-engine \
-  --collect-all uvicorn --collect-all formwav_dsp --collect-all app --collect-all keyring \
-  --hidden-import app.main \
-  --add-data "../frontend/dist:frontend_dist" \
-  --add-data "../native/formwav-nyquist/runtime:nyquist_runtime" \
-  --add-data "../THIRD-PARTY-NOTICES.txt:." \
-  --add-data "app/headless.mjs:app" \
-  --add-data "app/services/ezaudio_files.json:app/services" \
-  --add-data "app/services/soulx_files.json:app/services" \
-  --add-data "app/services/cmudict:app/services/cmudict" \
-  --add-data "app/services/singers:app/services/singers" \
-  desktop_entry.py
+# the macOS and Windows builds' options as a spec, which also leaves out the build machine's libstdc++ and libgcc_s:
+# unpacked first in /tmp/_MEI..., an older copy was found before the system's and plug-ins built against a newer one
+# failed with "GLIBCXX_3.4.31 not found"
+pyinstaller --clean --noconfirm formwav-engine-linux.spec
+if pyi-archive_viewer --list --brief dist/formwav-engine | grep -Eq '(^|/)lib(stdc\+\+|gcc_s)\.so'; then
+  echo "The frozen engine still carries libstdc++ or libgcc_s: stopping." >&2
+  exit 1
+fi
 ./dist/formwav-engine --selfcheck
 deactivate
 cd ..

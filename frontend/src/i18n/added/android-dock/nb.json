@@ -1,0 +1,8 @@
+{
+"Ask in the line below: the in-app agent answers, with the provider chosen in Preferences, Keys and Models.": "Spør i linjen nedenfor: den innebygde agenten svarer med leverandøren valgt i Innstillinger, Nøkler og modeller.",
+"Ollama is reached by its address: set it in Preferences, Keys and Models, with Ollama on another computer or in Termux": "Ollama nås via adressen sin: angi den i Innstillinger, Nøkler og modeller, med Ollama på en annen datamaskin eller i Termux",
+"Ollama answers in the in-app agent now": "Ollama svarer nå i den innebygde agenten",
+"Started in Termux": "Startet i Termux",
+"Termux could not start it: Preferences, Agents shows the two Termux steps": "Termux kunne ikke starte den: Innstillinger, Agenter viser de to trinnene for Termux",
+"Ollama could not be made the agent's provider": "Ollama kunne ikke bli agentens leverandør"
+}

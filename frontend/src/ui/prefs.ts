@@ -5,7 +5,8 @@ import type { Engine } from "../engine";
 import { armedTrack } from "./arm";
 import { dockFloating, HEIGHT_KEY } from "./dock";
 import { DEFAULT_PRESETS, PRESETS_KEY } from "./editing";
-import { desktopEntry, setDesktopEntry, type DesktopEntryStatus } from "./desktop";
+import { desktopEntry, isLinuxDesktop, setDesktopEntry, type DesktopEntryStatus } from "./desktop";
+import { ANDROID_PLUGINS, isAndroid, onTermux, probeTermux, startInTermux } from "./platform";
 import { language, LANGUAGES, onLanguage, setLanguage } from "./i18n";
 import { readScale, setScale, UI_SCALE_EVENT, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from "./ui-scale";
 import { inputDevices, onInputsChanged, refreshInputs, setTrackInput, trackInput } from "./inputs";
@@ -132,6 +133,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       row("Editor", "The editor panel under the tracks", check("pane-editor", "Show the editor")) +
       group("Window") +
       row("Window configuration", "Arrange the panels as a preset or as one you saved; the same list as View > Layout", selectOf("layout", "Window configuration", [["", "Layout"]])) +
+      `<div data-prefs-titlebar hidden>${row("Titlebar", "The desktop's own titlebar above formwav's row of menus, instead of formwav's titlebar; takes effect when formwav starts again", check("desktop-titlebar", "Use the desktop's titlebar"))}</div>` +
       row("Dock height", "How tall the editor panel opens under the tracks", slide("dock-height", 140, 600, 10, "px", "Dock height in pixels")) +
       group("Zoom") +
       row("Zoom presets", "Five zoom levels the number keys recall; Shift with a key stores the zoom in view", `<span class="fw-prefs-zooms">${ZOOM_PRESET_KEYS.map((k, i) => `<input type="number" data-pref="${k}" min="0.25" max="8000" step="any" aria-label="Zoom preset ${i + 1}">`).join("")}</span>`),
@@ -161,8 +163,10 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       row("Google Drive and Dropbox", "Open a session from, or save it to, your cloud storage", proxy('[data-action="cloud"]', "Cloud…")),
     plugins:
       group("Plug-ins") +
+      (isAndroid() ? `<p class="fw-prefs-note">${ANDROID_PLUGINS}</p>` : "") +
       row("Plug-in folders", "Plug-ins are found in the system's plug-in folders, in the folders added here and in those FORMWAV_PLUGIN_PATH names", `<span class="fw-prefs-state" data-prefs-plugins></span>${btn("plugins-scan", "Scan again")}`) +
       `<div class="fw-prefs-folders"><ul class="fw-prefs-folder-list" data-prefs-folders aria-label="Plug-in folders added here"><li class="fw-prefs-folder-empty" data-key="empty">No folders added yet</li></ul><div class="fw-prefs-folder-add"><input type="text" data-prefs-folder-input spellcheck="false" autocomplete="off" placeholder="Full path of a plug-in folder" aria-label="Full path of a plug-in folder">${btn("folder-add", "Add folder")}</div><p class="fw-prefs-folder-note" data-prefs-folder-note aria-live="polite"></p></div>` +
+      `<div data-prefs-execstack hidden>${row("Executable stack", "Newer Linux systems refuse plug-ins that need an executable stack; such a plug-in loads in a separate helper process that allows one, and formwav itself keeps the protection", check("execstack", "Load plug-ins that need an executable stack in a helper"))}</div>` +
       group("Extensions") +
       row("Reload extensions", "Read the installed and development extensions again", proxy('[data-ext-act="reload"]', "Reload")) +
       row("Manage in FormPortal", "Install, update and remove extensions in FormPortal", proxy('[data-ext-act="manage"]', "Open FormPortal")),
@@ -171,6 +175,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     agents:
       group("Agents") +
       row("Agents", "Connect an AI agent to formwav's MCP server", btn("agents", "Agents…")) +
+      (isAndroid() ? row("Agents in Termux", "Command line agents installed in Termux on this device; each one starts in Termux", `<span class="fw-prefs-state" data-prefs-termux>Looking in Termux...</span>`) + `<div class="fw-prefs-folders" data-prefs-termux-list></div>` : "") +
       group("Devices") +
       row("Devices on this network", "Pair a phone or tablet as a microphone; off until you turn it on", btn("devices", "Devices…")) +
       row("MIDI", "Clock to and from other devices, and controllers learned to move faders and synth values", btn("midi", "MIDI…")),
@@ -447,6 +452,19 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     if (status?.appimage && tick && tick.checked !== status.enabled) tick.checked = status.enabled;
   };
   void desktopEntry().then(showDesktopEntry);
+  // Linux: the desktop's own titlebar instead of formwav's (the shell reads it when it opens the window)
+  const titlebarBox = dialog.querySelector<HTMLElement>("[data-prefs-titlebar]");
+  if (titlebarBox && isLinuxDesktop()) titlebarBox.hidden = false;
+  const loadTitlebar = async () => {
+    if (!isLinuxDesktop()) return;
+    try {
+      const got = (await (await fetch("/api/settings/titlebar")).json()) as { desktop?: boolean };
+      const tick = pref("desktop-titlebar");
+      if (tick && tick.checked !== !!got.desktop) tick.checked = !!got.desktop;
+    } catch {
+      /* the engine is not answering: the box stays as it was */
+    }
+  };
   // the plug-in folders added here, each with Remove, and those FORMWAV_PLUGIN_PATH named, shown without one
   let addedFolders: string[] = [];
   const folderList = dialog.querySelector<HTMLUListElement>("[data-prefs-folders]");
@@ -544,6 +562,62 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     e.preventDefault();
     void addFolder();
   });
+  // Linux: plug-ins that need an executable stack load in a helper process (on unless turned off here)
+  const showExecstack = (got: { available?: boolean; enabled?: boolean }) => {
+    const box = dialog.querySelector<HTMLElement>("[data-prefs-execstack]");
+    if (box && box.hidden !== !got.available) box.hidden = !got.available;
+    const tick = pref("execstack");
+    if (tick && typeof got.enabled === "boolean" && tick.checked !== got.enabled) tick.checked = got.enabled;
+  };
+  const loadExecstack = async () => {
+    try {
+      showExecstack((await (await fetch("/api/plugins/execstack")).json()) as { available?: boolean; enabled?: boolean });
+    } catch {
+      /* the engine is not answering: the row stays as it was */
+    }
+  };
+  const saveExecstack = async (on: boolean) => {
+    const tick = pref("execstack");
+    if (tick) tick.disabled = true;
+    try {
+      const res = await fetch("/api/plugins/execstack", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: on }) });
+      const got = (await res.json()) as { available?: boolean; enabled?: boolean; found?: number };
+      showExecstack(got);
+      const state = dialog.querySelector<HTMLElement>("[data-prefs-plugins]");
+      const count = got.found === 1 ? "1 plug-in found" : `${got.found ?? 0} plug-ins found`;
+      if (res.ok && state && state.textContent !== count) state.textContent = count;
+    } catch {
+      void loadExecstack();
+    } finally {
+      if (tick) tick.disabled = false;
+    }
+  };
+  // Android: the agents Termux has, through the app's Termux bridge; without Termux or its two settings, the steps
+  // each row is kept by its key and only what changed is written, so a probe that finds the same agents moves nothing
+  onTermux((s) => {
+    const list = dialog.querySelector<HTMLElement>("[data-prefs-termux-list]");
+    const agents = s.agents ?? [];
+    const steps = s.steps ?? [];
+    const state = dialog.querySelector<HTMLElement>("[data-prefs-termux]");
+    const said = steps.length ? s.note || "Two steps first" : agents.length ? "" : "No agents found in Termux";
+    if (state && state.textContent !== said) state.textContent = said;
+    if (!list) return;
+    type Row = { key: string; text: string; agent?: string };
+    const rows: Row[] = [...agents.map((a) => ({ key: `agent:${a.id}`, text: a.label, agent: a.id })), ...steps.map((text) => ({ key: `step:${text}`, text }))];
+    patchList(list, rows, {
+      key: (r) => r.key,
+      create: (r) => {
+        const el = r.agent ? Object.assign(document.createElement("button"), { type: "button", className: "fw-prefs-btn", translate: false }) : Object.assign(document.createElement("p"), { className: "fw-prefs-folder-note" });
+        if (r.agent) el.dataset.termux = r.agent;
+        el.textContent = r.text;
+        return el;
+      },
+      update: (el, r) => {
+        if (el.textContent !== r.text) el.textContent = r.text;
+      },
+    });
+  });
+  const loadTermux = () => probeTermux();
   // the kept autosave and the plug-ins found, read from the engine each time the dialog opens
   const refreshStates = async (rescan = false) => {
     const say = (sel: string, text: string) => {
@@ -559,6 +633,9 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       say("[data-prefs-autosave]", "");
     }
     void loadFolders();
+    void loadExecstack();
+    void loadTitlebar();
+    loadTermux();
     const scan = dialog.querySelector<HTMLButtonElement>('[data-prefs-act="plugins-scan"]');
     try {
       if (scan) scan.disabled = true;
@@ -596,6 +673,8 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     const k = el.dataset.pref;
     if (k === "home") setHomeAtLaunch(el.checked);
     else if (k === "desktop-entry") void setDesktopEntry(el.checked);
+    else if (k === "execstack") void saveExecstack(el.checked);
+    else if (k === "desktop-titlebar") void fetch("/api/settings/titlebar", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ desktop: el.checked }) }).then(loadTitlebar, loadTitlebar);
     else if (k === "ui-scale" && el.value !== "custom") void setScale(Number(el.value) / 100);
     else if (k === "ui-scale-custom" && el.value !== "") void setScale(Number(el.value) / 100);
     else if (k === "theme") setTheme(el.value);
@@ -661,6 +740,11 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     if (pick) {
       setTheme(pick);
       sync();
+      return;
+    }
+    const termux = t.closest<HTMLElement>("[data-termux]")?.dataset.termux;
+    if (termux) {
+      startInTermux(termux);
       return;
     }
     const proxied = t.closest<HTMLElement>("[data-prefs-click]")?.dataset.prefsClick;

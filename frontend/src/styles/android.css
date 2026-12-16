@@ -1,0 +1,15 @@
+/* The Android app's layouts (src/ui/platform.ts): the classes are set only there, before the first paint. A wide window
+   with a mouse (form-desktop) keeps the desktop layout as it is. */
+
+/* tablet: the desktop layout, with controls a finger can hit */
+.form-tablet :is(.fw-ibtn, .fw-menu-btn, .fw-tbtn, .fw-prefs-btn, .fw-icon-btn),
+.form-tablet .fw-menu-pop [role^="menuitem"] { min-block-size: var(--touch-target); }
+
+/* phone: one column, the timeline alone; the browser and the inspector stay out, and the row of menus scrolls */
+.form-phone :is(.fw-pane-media, .fw-pane-inspector, .fw-pane-divider[data-side="media"], .fw-pane-divider[data-side="inspector"]) { display: none; }
+.form-phone .fw-topbar { overflow-x: auto; }
+.form-phone :is(.fw-ibtn, .fw-menu-btn, .fw-tbtn, .fw-prefs-btn),
+.form-phone .fw-menu-pop [role^="menuitem"] { min-block-size: var(--touch-target); }
+
+/* desktop plug-in formats do not exist on Android: Preferences says so in place of the plug-in folders */
+.is-android :is(.fw-prefs-folders, .fw-prefs-row:has([data-prefs-plugins])) { display: none; }

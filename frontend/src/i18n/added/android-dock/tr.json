@@ -1,0 +1,8 @@
+{
+"Ask in the line below: the in-app agent answers, with the provider chosen in Preferences, Keys and Models.": "Aşağıdaki satıra sorun: uygulama içi ajan, Tercihler, Anahtarlar ve Modeller'de seçilen sağlayıcıyla yanıtlar.",
+"Ollama is reached by its address: set it in Preferences, Keys and Models, with Ollama on another computer or in Termux": "Ollama'ya adresiyle ulaşılır: Ollama başka bir bilgisayarda ya da Termux'tayken adresi Tercihler, Anahtarlar ve Modeller'de girin",
+"Ollama answers in the in-app agent now": "Artık uygulama içi ajanda Ollama yanıtlıyor",
+"Started in Termux": "Termux'ta başlatıldı",
+"Termux could not start it: Preferences, Agents shows the two Termux steps": "Termux başlatamadı: Tercihler, Ajanlar Termux'un iki adımını gösterir",
+"Ollama could not be made the agent's provider": "Ollama ajanın sağlayıcısı yapılamadı"
+}

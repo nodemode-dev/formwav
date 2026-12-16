@@ -1,0 +1,37 @@
+# Changelog
+
+## 2.46.0
+
+Plug-ins on Linux (a Discord report), and the Form suite's Android, provider, agent dock and menu work.
+
+### Added
+
+- **FormWav for Android** on Android 14 or newer (64-bit Arm): tablets, Samsung DeX, Chromebooks and phones. The same window and the same engine; a wide window with a mouse gets the desktop layout, a tablet touch-sized controls, a phone one column. Recording uses the device's microphone, and exports open Android's save sheet. Claude Code, Codex, OpenCode and Grok Build start in Termux when Termux has them; Preferences, Agents lists those it finds, or the two steps to set Termux up. Built with `setup/build_android`.
+- **The agent's provider** in Preferences, Keys and Models: OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio or your own OpenAI-compatible address, each with its model (List models asks the provider) and key. Anthropic stays the default with the key and model you already set.
+- **OpenCode and Ollama** in the agent dock. OpenCode opens connected to formwav; Ollama opens a chat with the model chosen for it, and when the program is not here the dock says where an Ollama server answers.
+- **Window menu** before Help: Minimize, Maximize or restore, Close window.
+- **Use the desktop's titlebar** on Linux, in Preferences, Workspace: the desktop's own bar, with formwav's menus in a row under it, from the next start.
+- **Executable-stack helper** on Linux: a plug-in that needs an executable stack, which glibc 2.41 and later refuse, loads in a separate helper process that allows one, while formwav itself keeps the protection. On by default; Preferences, Plugins and Extensions turns it off.
+- LV2 plug-ins that ask for a fixed or power-of-two block length (Vex among them) are offered it and run in whole blocks.
+
+### Changed
+
+- Grok is now called Grok Build in the dock and in Settings, Agents.
+
+### Fixed
+
+- Vital, Gridline Suite and Gridline Suite Mini failed on Linux with "GLIBCXX_3.4.31 not found" (or 3.4.32): the Linux app carried an older libstdc++ that was found before the system's. It no longer carries libstdc++ or libgcc_s, and the plug-in helpers get the system's library path.
+- LV2 plug-ins with CV ports (the envelope follower and B.Shapr in their CV versions, ZLFO) were refused with "port N is of a kind formwav does not host". CV ports are now hosted at audio rate, and their inputs are set like controls.
+- CLAP plug-ins that are a folder on Linux (Cardinal, ProM) were refused with "has no binary". The library inside the folder is found.
+- Surge's VST3 failed with "cannot enable executable stack" on glibc 2.41 and later. It loads in the executable-stack helper; when the helper is off or fails, the plug-in list says why.
+- formwav reads FormPortal's own setting for where apps are kept, through the same paths every Form app uses.
+
+## 2.45.5
+
+### Fixed
+
+- Windows: FormWav could stop at "Starting FormWav" and, after 90 seconds, say its engine never said which address it serves on, with nothing from the engine (reported on X). The engine was one file that unpacked itself into the Temp folder at every start, which security software can hold. It is now a program and its folder, installed beside the app, so nothing is unpacked when FormWav starts.
+
+### Improved
+
+- When a start runs out of time and the engine printed nothing, the message now says whether the engine ever started: if its log has lines from this start, they are shown; if it has none, the message says the engine never started running and that security software can cause this.

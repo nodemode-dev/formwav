@@ -14,13 +14,13 @@
 </p>
 
 <p align="center">
-  <img alt="version 2.45.5" src="https://img.shields.io/badge/version-2.45.5-eef0f4?style=flat-square">
+  <img alt="version 2.46.0" src="https://img.shields.io/badge/version-2.46.0-eef0f4?style=flat-square">
   <img alt="TypeScript and Vite" src="https://img.shields.io/badge/TypeScript-Vite-3178c6?style=flat-square&logo=typescript&logoColor=white">
   <img alt="Python and FastAPI" src="https://img.shields.io/badge/Python-FastAPI-009688?style=flat-square">
   <img alt="Rust audio core" src="https://img.shields.io/badge/Rust-audio%20core-b7410e?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-native-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: Live - v2.45.5" src="https://img.shields.io/badge/status-Live%20--%20v2.45.5-2ea043?style=flat-square">
+  <img alt="Status: Live - v2.46.0" src="https://img.shields.io/badge/status-Live%20--%20v2.46.0-2ea043?style=flat-square">
 </p>
 
 <p align="center">
@@ -127,9 +127,28 @@ One registry of 141 commands, the menu bar's items and the session tools. The wi
 
 formwav's window must be open, because the commands run in it. The first time an agent from outside formwav reaches the open session (formwav's own command line counts as one), the window asks: Allow (until formwav stops), Always allow (kept) or Block (outside agents are refused until formwav stops). Only the window can change that choice.
 
-In the window, the Terminal button opens a terminal dock with shell tabs, a Chat tab and tabs for Claude Code, Codex, Cursor, Antigravity and Grok: each runs your own installed program, already connected to formwav's tools with a token of its own, so the window does not ask about it; setting Outside agents to Blocked in Settings > Agents stops these tabs too. A program that is not on the computer gets an Install button in the dock's More agents (and Install commands in the palette): one click runs its maker's own install command in a new tab, with the command shown, and the program opens there when it is done.
+In the window, the Terminal button opens a terminal dock with shell tabs, a Chat tab and tabs for Claude Code, Codex, OpenCode, Grok Build, Cursor, Antigravity and Ollama (Ollama chats with the model chosen for it in Preferences): each runs your own installed program, already connected to formwav's tools with a token of its own, so the window does not ask about it; setting Outside agents to Blocked in Settings > Agents stops these tabs too. A program that is not on the computer gets an Install button in the dock's More agents (and Install commands in the palette): one click runs its maker's own install command in a new tab, with the command shown, and the program opens there when it is done.
 
 `.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo, and Settings > Agents adds formwav to Claude Code, Codex, Cursor, Antigravity or Claude Desktop for your user account in one click. The engine also serves MCP at `http://127.0.0.1:8060/mcp`, and `backend/formwav_mcp/serve` runs a standalone stdio server. See [`AGENTS.md`](AGENTS.md).
+
+### The in-app agent's provider
+
+The in-app agent's model runs where Preferences, Keys and Models says: OpenCode, OpenCode Go, Anthropic (the default, with the key and model you already set), OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or a provider of your own that speaks the OpenAI API, each with its address, model (List models asks the provider) and key. Keys stay in the system's password store, or a file only you can read, and go only to that provider's address, over https or to this computer.
+
+## Menus and the window
+
+On Linux and Windows the window draws its own titlebar: the menus (File, Edit, View, the app's menus, Window, Help), the session, and minimise, maximise and close. On Linux, Preferences, Workspace, Use the desktop's titlebar puts the desktop's own bar back, with formwav's menus in a row under it (from the next start). On macOS the menus are only in the menu bar at the top of the screen.
+
+## Plug-ins on Linux
+
+- A plug-in built against a newer libstdc++ than the build machine's loads: the Linux app no longer carries its own libstdc++ and libgcc_s.
+- LV2 plug-ins with CV ports load, their CV inputs set like controls, and those that ask for a fixed block length run in fixed blocks.
+- A CLAP plug-in that is a folder holding its `.so` (as on Linux) is found.
+- A plug-in that needs an executable stack, which glibc 2.41 and later refuse, loads in a separate helper process started to allow one; formwav itself keeps the protection. Preferences, Plugins and Extensions turns the helper off; when it is off or fails, the plug-in list says why.
+
+## Android
+
+FormWav runs on Android 14 or newer (64-bit Arm): tablets, Samsung DeX, Chromebooks and phones, with the same window and engine. A wide window with a mouse gets the desktop layout, a tablet touch-sized controls, a phone one column. Desktop plug-in formats do not exist on Android, and the plug-in lists say so. The in-app agent works with any provider above; command line agents start in Termux when Termux has them. Built with `setup/build_android`; see [`android/README.md`](android/README.md).
 
 ## Extensions
 

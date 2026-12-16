@@ -74,3 +74,24 @@ def agent_model_save(body: dict = Body(...)) -> dict:
         return {"agentModel": secrets.set_agent_model(str(body.get("model", "")))}
     except ValueError as err:
         raise HTTPException(422, str(err)) from err
+
+
+@router.get("/settings/titlebar")
+def titlebar() -> dict:
+    """Linux: whether the window uses the desktop's own titlebar (the shell reads desktopTitlebar when it opens the window)."""
+    return {"desktop": secrets._settings().get("desktopTitlebar") is True}
+
+
+@router.put("/settings/titlebar")
+def titlebar_save(body: dict = Body(...)) -> dict:
+    if not isinstance(body.get("desktop"), bool):
+        raise HTTPException(422, "desktop is true or false")
+    found = secrets._settings()
+    if body["desktop"]:
+        found["desktopTitlebar"] = True
+    else:
+        found.pop("desktopTitlebar", None)
+    with secrets._lock:
+        secrets.data_dir().mkdir(parents=True, exist_ok=True)
+        secrets._write(secrets.data_dir() / "settings.json", found)
+    return {"desktop": body["desktop"]}

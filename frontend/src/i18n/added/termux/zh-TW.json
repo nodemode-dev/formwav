@@ -1,0 +1,7 @@
+{
+"Agents in Termux": "Termux 中的代理程式",
+"Command line agents installed in Termux on this device; each one starts in Termux": "此裝置 Termux 中安裝的命令列代理程式；每個都在 Termux 中啟動",
+"Looking in Termux...": "正在查看 Termux...",
+"Two steps first": "需要先完成兩個步驟",
+"No agents found in Termux": "Termux 中找不到代理程式"
+}

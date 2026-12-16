@@ -1,0 +1,8 @@
+{
+"Ask in the line below: the in-app agent answers, with the provider chosen in Preferences, Keys and Models.": "在下面一行提问：应用内智能体会用“偏好设置，密钥与模型”中选择的提供方回答。",
+"Ollama is reached by its address: set it in Preferences, Keys and Models, with Ollama on another computer or in Termux": "Ollama 通过地址访问：在“偏好设置，密钥与模型”中填写在另一台电脑或 Termux 中运行的 Ollama 的地址",
+"Ollama answers in the in-app agent now": "现在由 Ollama 在应用内智能体中回答",
+"Started in Termux": "已在 Termux 中启动",
+"Termux could not start it: Preferences, Agents shows the two Termux steps": "Termux 无法启动它：“偏好设置，智能体”中列出了 Termux 的两个步骤",
+"Ollama could not be made the agent's provider": "无法将 Ollama 设为智能体的提供方"
+}

@@ -86,13 +86,24 @@ fn json(text: &str) -> String {
     out
 }
 
-/// A CLAP file, or the binary inside a CLAP bundle (macOS).
+/// A CLAP file, or the binary inside a CLAP bundle: in `Contents/MacOS` on macOS, and on Linux the `.so` the folder
+/// holds itself (its own name first, else the first by name).
 pub fn clap_binary(path: &Path) -> Result<PathBuf, String> {
     if path.is_file() {
         return Ok(path.to_path_buf());
     }
     let inner = path.join("Contents").join("MacOS");
-    std::fs::read_dir(&inner).ok().and_then(|mut d| d.find_map(|e| e.ok().map(|e| e.path()))).ok_or_else(|| format!("{} has no binary", path.display()))
+    if let Some(found) = std::fs::read_dir(&inner).ok().and_then(|mut d| d.find_map(|e| e.ok().map(|e| e.path()))) {
+        return Ok(found);
+    }
+    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let named = path.join(format!("{stem}.so"));
+    if named.is_file() {
+        return Ok(named);
+    }
+    let mut libraries: Vec<PathBuf> = std::fs::read_dir(path).map(|d| d.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "so")).collect()).unwrap_or_default();
+    libraries.sort();
+    libraries.into_iter().next().ok_or_else(|| format!("{} has no binary (no Contents/MacOS, and no .so in the folder)", path.display()))
 }
 
 pub(crate) unsafe fn clap_open(path: &Path) -> Result<(libloading::Library, *const clap_plugin_entry), String> {
@@ -290,7 +301,14 @@ pub fn scan(dirs: &[PathBuf]) -> Vec<String> {
     let mut out = Vec::new();
     for (format, path) in found {
         match &me {
-            Some(exe) if std::env::var_os("FWHOST_SCAN_INLINE").is_none() => out.extend(scan_isolated(exe, format, &path)),
+            Some(exe) if std::env::var_os("FWHOST_SCAN_INLINE").is_none() => {
+                let got = scan_isolated(exe, format, &path, false);
+                if cfg!(target_os = "linux") && got.iter().any(|e| e.contains(EXECSTACK_REFUSED)) {
+                    out.extend(execstack_retry(exe, format, &path));
+                } else {
+                    out.extend(got);
+                }
+            }
             _ => out.extend(scan_one(format, &path)),
         }
     }
@@ -298,12 +316,65 @@ pub fn scan(dirs: &[PathBuf]) -> Vec<String> {
     out
 }
 
+/// How the system's dynamic loader words its refusal of a library that asks for an executable stack (glibc 2.41 and
+/// later refuse it once a program runs), and the tunable that lets a process started with it give one.
+pub const EXECSTACK_REFUSED: &str = "cannot enable executable stack";
+pub const EXECSTACK_TUNABLE: &str = "glibc.rtld.execstack=2";
+
+/// GLIBC_TUNABLES for a helper that allows an executable stack: the environment's own tunables, then this one.
+pub fn execstack_tunables() -> String {
+    match std::env::var("GLIBC_TUNABLES") {
+        Ok(own) if !own.is_empty() => format!("{own}:{EXECSTACK_TUNABLE}"),
+        _ => EXECSTACK_TUNABLE.to_string(),
+    }
+}
+
+/// A plug-in the system refused for its executable stack, read again by a reader started with one allowed, unless the
+/// helper is turned off (FORMWAV_EXECSTACK_HELPER=0). Its entries are marked `"execstack": true`, so the engine starts
+/// every later helper for it the same way; formwav's own processes keep the protection. When the helper is off, or it
+/// fails too, the entry says why in plain words.
+fn execstack_retry(exe: &Path, format: &str, path: &Path) -> Vec<String> {
+    let p = json(&path.to_string_lossy());
+    let said = |why: &str, detail: &str| vec![format!("{{\"format\": \"{format}\", \"path\": \"{p}\", \"execstack\": true, \"error\": \"{}{detail}\"}}", json(why))];
+    let needs = "it needs an executable stack, which this system's C library (glibc 2.41 or later) no longer gives a plug-in once a program runs";
+    if std::env::var("FORMWAV_EXECSTACK_HELPER").is_ok_and(|v| v == "0") {
+        return said(&format!("{needs}; turn on Preferences, Plugins and Extensions, Load plug-ins that need an executable stack in a helper, to load it in a separate helper process"), "");
+    }
+    let again = scan_isolated(exe, format, path, true);
+    if let Some(failed) = again.iter().find_map(|e| escaped_field(e, "error")) {
+        return said(&format!("{needs}, and the helper process started to allow one could not load it either: "), &failed);
+    }
+    again.into_iter().map(|e| e.replacen('{', "{\"execstack\": true, ", 1)).collect()
+}
+
+/// A string field of one of the scan's JSON entries, as it is written there (still escaped, so it can be placed in
+/// another JSON string as it is): read up to its closing quote, a quote after a backslash being part of the text.
+fn escaped_field(entry: &str, name: &str) -> Option<String> {
+    let key = format!("\"{name}\": \"");
+    let start = entry.find(&key)? + key.len();
+    let mut escaped = false;
+    for (at, c) in entry[start..].char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '"' => return Some(entry[start..start + at].to_string()),
+            _ => {}
+        }
+    }
+    None
+}
+
 /// One file read by a child `fwhost scan-one`, at most SCAN_ONE_SECONDS; a crash or a hang becomes the file's reason.
-fn scan_isolated(exe: &Path, format: &str, path: &Path) -> Vec<String> {
+/// `execstack`: the child is started with an executable stack allowed (execstack_retry).
+fn scan_isolated(exe: &Path, format: &str, path: &Path, execstack: bool) -> Vec<String> {
     const SCAN_ONE_SECONDS: u64 = 30;
     let p = json(&path.to_string_lossy());
     let failed = |why: &str| vec![format!("{{\"format\": \"{format}\", \"path\": \"{p}\", \"error\": \"{}\"}}", json(why))];
-    let child = std::process::Command::new(exe).args(["scan-one", format]).arg(path).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn();
+    let mut command = std::process::Command::new(exe);
+    if execstack {
+        command.env("GLIBC_TUNABLES", execstack_tunables());
+    }
+    let child = command.args(["scan-one", format]).arg(path).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn();
     let Ok(mut child) = child else { return failed("the plugin host could not start a reader") };
     let mut stdout = child.stdout.take();
     let reader = std::thread::spawn(move || {

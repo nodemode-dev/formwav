@@ -1,0 +1,7 @@
+{
+"Agents in Termux": "Termux의 에이전트",
+"Command line agents installed in Termux on this device; each one starts in Termux": "이 기기의 Termux에 설치된 명령줄 에이전트. 각각 Termux에서 시작합니다",
+"Looking in Termux...": "Termux 확인 중...",
+"Two steps first": "먼저 두 단계가 필요합니다",
+"No agents found in Termux": "Termux에서 에이전트를 찾지 못했습니다"
+}
