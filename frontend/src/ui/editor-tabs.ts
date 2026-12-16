@@ -66,7 +66,10 @@ export function processorKind(id: string): Kind | undefined {
 }
 
 const RACK_MIX: Param = ["mix", "Mix", 0, 1, ""];
-const kindOf = (f: TrackFx): Kind | undefined => (f.kind === "processor" ? processorKind(f.id) : f.kind === "plugin" ? { label: f.label || f.name, sub: "Plug-in", params: [], init: {} } : f.kind === "rack" ? { label: f.name, sub: f.chains.length === 1 ? "Rack · 1 chain" : `Rack · ${f.chains.length} chains`, params: [RACK_MIX], init: { mix: 1 } } : KINDS[f.kind]);
+/** v2.47.0: a plug-in's own parameters as knobs, by its engine name, for one with no editor of its own or whose
+ *  editor could not open (issue #59); filled from the engine's list when such a card is first drawn. */
+const pluginParams = new Map<string, { params: Param[]; init: Record<string, number> }>();
+const kindOf = (f: TrackFx): Kind | undefined => (f.kind === "processor" ? processorKind(f.id) : f.kind === "plugin" ? { label: f.label || f.name, sub: "Plug-in", params: pluginParams.get(f.name)?.params ?? [], init: pluginParams.get(f.name)?.init ?? {} } : f.kind === "rack" ? { label: f.name, sub: f.chains.length === 1 ? "Rack · 1 chain" : `Rack · ${f.chains.length} chains`, params: [RACK_MIX], init: { mix: 1 } } : KINDS[f.kind]);
 /** v2.42.0: a rack chain's own knobs, its level and its place left to right. */
 const CHAIN_PARAMS: Param[] = [["gainDb", "Level", -60, 12, "dB"], ["pan", "Pan", -1, 1, ""]];
 const CHAIN_KIND: Kind = { label: "Chain", sub: "Rack chain", params: CHAIN_PARAMS, init: { gainDb: 0, pan: 0 } };
@@ -74,7 +77,9 @@ const CHAIN_KIND: Kind = { label: "Chain", sub: "Rack chain", params: CHAIN_PARA
 export function newRack(): TrackFx {
   return { kind: "rack", name: "Rack", mix: 1, chains: [{ name: "Chain 1", gainDb: 0, pan: 0, fx: [] }, { name: "Chain 2", gainDb: -6, pan: 0, fx: [{ kind: "reverb", room: 0.6, damping: 0.5, mix: 1, width: 1 }] }] };
 }
-const valuesOf = (f: TrackFx): Record<string, number> => (f.kind === "processor" ? f.values : (f as unknown as Record<string, number>));
+const valuesOf = (f: TrackFx): Record<string, number> => (f.kind === "processor" ? f.values : f.kind === "plugin" ? f.values ?? {} : (f as unknown as Record<string, number>));
+/** A knob's new value on a device: a processor's and a plug-in's go in their values, the others' in their own field. */
+const withValue = (f: TrackFx, key: string, value: number): TrackFx => (f.kind === "processor" ? { ...f, values: { ...f.values, [key]: value } } : f.kind === "plugin" ? { ...f, values: { ...f.values, [key]: value } } : ({ ...f, [key]: value } as TrackFx));
 
 // the device panel's MIDI effects: each one's knobs (the arpeggio's mode stepped through its names), as the catalogue ranges them
 const ARP_MODES = ["up", "down", "updown", "downup", "order", "random"] as const;
@@ -262,7 +267,25 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
   const editButton = (g: string, i: number, open: boolean) => `<button type="button" class="fw-ibtn fw-dev-edit" data-g="${g}" data-i="${i}" title="Open its own window; what you set there is kept when you close it">${open ? "Done" : "Edit"}</button>`;
   // plug-in windows open now, by the plug-in's id, so their buttons read Done
   const editing = new Set<string>();
+  // v2.47.0: plug-ins whose own window did not open, which show their parameters as knobs from then on
+  const noEditor = new Set<string>();
+  const fetching = new Set<string>();
+  const wantsKnobs = (name: string) => plugins.has(name) && (!plugins.get(name)?.editor || noEditor.has(name));
+  const loadParams = (name: string) => {
+    if (pluginParams.has(name) || fetching.has(name)) return;
+    fetching.add(name);
+    void fetch(`/api/plugins/params?name=${encodeURIComponent(name)}`)
+      .then((r) => (r.ok ? r.json() : { params: [] }))
+      .then((got: { params?: { id: string; label: string; min: number; max: number; default: number; unit?: string }[] }) => {
+        const rows = (got.params ?? []).filter((p) => /^p\d+$/.test(p.id) && Number.isFinite(p.min) && Number.isFinite(p.max) && p.max > p.min);
+        pluginParams.set(name, { params: rows.map((p) => [p.id, p.label, p.min, p.max, p.unit ?? ""] as Param), init: Object.fromEntries(rows.map((p) => [p.id, Number.isFinite(p.default) ? p.default : p.min])) });
+        render();
+      })
+      .catch(() => undefined)
+      .finally(() => fetching.delete(name));
+  };
   const card = (f: TrackFx, i: number) => {
+    if (f.kind === "plugin" && wantsKnobs(f.name)) loadParams(f.name);
     const k = kindOf(f);
     if (!k) return "";
     const v = valuesOf(f);
@@ -381,7 +404,7 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
     if (track && trackPick.value !== track.id && document.activeElement !== trackPick) trackPick.value = track.id;
     fillAdd(notes);
     const inst = notes && track ? instCard(track) : null;
-    const next = `${track?.id ?? ""}|${inst?.value ?? ""}:${track?.instrument?.kind ?? ""}|${midi.map((f) => f.kind).join(",")}|${fx.map((f) => (f.kind === "processor" ? f.id : f.kind === "plugin" ? f.name : f.kind === "rack" ? `rack[${f.name}:${f.chains.map((c) => `${c.name}=${c.fx.map((x) => (x.kind === "processor" ? x.id : x.kind === "plugin" ? x.name : x.kind)).join("+")}`).join("/")}]` : f.kind)).join(",")}|${[...editing].join(",")}`;
+    const next = `${track?.id ?? ""}|${inst?.value ?? ""}:${track?.instrument?.kind ?? ""}|${midi.map((f) => f.kind).join(",")}|${fx.map((f) => (f.kind === "processor" ? f.id : f.kind === "plugin" ? f.name : f.kind === "rack" ? `rack[${f.name}:${f.chains.map((c) => `${c.name}=${c.fx.map((x) => (x.kind === "processor" ? x.id : x.kind === "plugin" ? x.name : x.kind)).join("+")}`).join("/")}]` : f.kind)).join(",")}|${[...editing].join(",")}|${[...pluginParams.keys()].join(",")}`;
     if (next !== shape) {
       shape = next;
       row.innerHTML = track ? (inst?.html ?? "") + midi.map(midiCard).join("") + fx.map(card).join("") : "";
@@ -521,14 +544,14 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
     if (g === "rc" || g === "rx") {
       const c = Number(knob.dataset.c);
       const at = Number(knob.dataset.j);
-      return setChain(i, c, (ch) => (g === "rc" ? { ...ch, [key]: value } : { ...ch, fx: ch.fx.map((x, j) => (j !== at ? x : x.kind === "processor" ? { ...x, values: { ...x.values, [key]: value } } : ({ ...x, [key]: value } as TrackFx))) }));
+      return setChain(i, c, (ch) => (g === "rc" ? { ...ch, [key]: value } : { ...ch, fx: ch.fx.map((x, j) => (j !== at ? x : withValue(x, key, value))) }));
     }
     if (g === "inst") {
       const inst = target()?.instrument;
       if (inst && isInstrumentKind(inst.kind)) setInstrument({ kind: inst.kind, values: { ...(inst as { values?: Record<string, number> }).values, [key]: value } });
       return;
     }
-    setFx((list) => list.map((f, j) => (j !== i ? f : f.kind === "processor" ? { ...f, values: { ...f.values, [key]: value } } : ({ ...f, [key]: value } as TrackFx))));
+    setFx((list) => list.map((f, j) => (j !== i ? f : withValue(f, key, value))));
   };
   // a plug-in's own window, opened by the engine; Done (or closing the window) keeps what was set as its state
   const openEditor = (id: string, state: string | undefined, keep: (state: string) => void) => {
@@ -538,6 +561,7 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
     }
     editing.add(id);
     render();
+    if (notice) notice.title = "";
     setText(notice, "The plug-in is open in its own window: press Done or close the window to keep what you set");
     void fetch("/api/plugins/edit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: id, ...(state ? { state } : {}) }) })
       .then(async (r) => {
@@ -547,8 +571,12 @@ export function mountEditorTabs(host: HTMLElement, engine: Engine, player: Playe
         setText(notice, "The plug-in keeps what was set in its window");
       })
       .catch((err) => {
-        console.warn("formwav plug-in editor:", err instanceof Error ? err.message : String(err));
-        setText(notice, "The plug-in's editor could not open here");
+        const reason = err instanceof Error ? err.message : String(err);
+        console.warn("formwav plug-in editor:", reason);
+        if (plugins.has(id)) noEditor.add(id);
+        setText(notice, plugins.has(id) ? "The plug-in's editor could not open here, so its parameters are shown as knobs" : "The plug-in's editor could not open here");
+        // the reason names the user's file and the plug-in's own words: shown as the notice's tooltip, untranslated
+        if (notice) notice.title = reason;
       })
       .finally(() => {
         editing.delete(id);

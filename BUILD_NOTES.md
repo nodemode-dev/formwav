@@ -17,6 +17,16 @@ formcompiler runs `./build_macos_app`, `build_windows_app.ps1` and `BUNDLES=deb,
 - `android/app/src/main/java/ai/nodemode/formwav/Termux.kt` is the suite's shared file; copy a new version over it with only the package line changed.
 - numpy is Chaquopy's 1.26.2 for Python 3.13 (the desktop has 2.5.2).
 
+## Checks run for 2.47.0 (2026-12-16)
+
+- `cargo build --release` in `native/formwav-host`: no warnings; `cargo test`: passed.
+- Debian's `dpf-plugins-vst3` under Xvfb: `fwhost edit` on 3BandEQ, PingPongPan and MVerb printed DISTRHO's `res == V3_TRUE` and `message != nullptr` assertions before the IMessage change and neither after.
+- `fwlv2 edit` on x42 and DISTRHO LV2 plug-ins: opened before and after, so the LV2 editor failures in issue #59 were not reproduced here.
+- `fwhost params` on PingPongPan (VST3) and MVerb (CLAP): listed.
+- `npx tsc --noEmit` in `frontend`: passed.
+- Not run here: the Devices knobs in a running window, a changed knob heard on native output, macOS and Windows plug-in hosting.
+- Open: issue #59 items 1 and 2 (an instrument's or effect's input and output while its editor is open, and an editor change heard during playback) need the editor to live in the playing instance; the design is in `native/HASHOUT_LOG.md`.
+
 ## Checks run for 2.46.0 (2026-12-15)
 
 - `npm run build` in `frontend`: built.
