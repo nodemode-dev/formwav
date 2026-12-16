@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.47.0
+
+Plug-in fixes from issue #59.
+
+### Added
+
+- Devices: a plug-in with no window of its own (Airwindows, for example) shows its parameters as knobs on its card. Turning one changes the sound on the playing track.
+- Devices: when a plug-in's window cannot open, its card shows its parameters as knobs instead, and the reason it did not open is shown when you hover over the message.
+
+### Fixed
+
+- VST3 plug-ins whose window talks to their sound engine through messages, such as DISTRHO's, now open a working window. Before, the window could not reach the plug-in's processing.
+
+### Known issues
+
+- A plug-in's own window still runs beside the copy of the plug-in that plays the track, so its meters do not show the track's sound and what you change there is heard after you press Done or close the window. Use the knobs in Devices to hear changes while the track plays.
+
 ## 2.46.0
 
 Plug-ins on Linux (a Discord report), and the Form suite's Android, provider, agent dock and menu work.
