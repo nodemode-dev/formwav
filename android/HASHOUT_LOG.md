@@ -2,6 +2,13 @@
 
 Newest first. Times are US Eastern.
 
+## 2026-12-16 17:39 EST · 2.48.1, FFmpeg for Android from 7.1.5-3
+
+- formwav 2.48.0's android extra stopped at step 4 of `setup/build_android` with "formai-binaries has no aarch64-linux-android release of ffmpeg yet": `backend/app/ffmpeg_record.py` named 7.1.5-2, which has no Android build. formai-binaries published 7.1.5-3, which adds `ffmpeg-lgpl-7.1.5-3-aarch64-linux-android.tar.gz` beside the same desktop builds.
+- The record now names 7.1.5-3 and pins the Android archive's two programs and seven `.so` libraries by SHA-256. The desktop entries are unchanged: 7.1.5-3's desktop files are byte for byte those of 7.1.5-2. The record is the same file as FormVis's, FormCraft's and the other media apps' at 7.1.5-3 (compared with `diff`, no difference).
+- `THIRD-PARTY-NOTICES.txt` names the release and its address as `scripts/notices.py` writes them from the record. `android/README.md` lists FFmpeg as a part of the app instead of as missing.
+- The engine side was already there (the 2.46.0 entry below): `formwav_android.py` points `FORMWAV_FFMPEG` and `FORMWAV_FFPROBE` at `libffmpeg.so` and `libffprobe.so` in the native library folder.
+
 ## 2026-12-15 · 2.46.0, the first Android build (contract C5)
 
 - FormPDF's frame copied, names changed: Chaquopy runs the engine in the app's process, a WebView shows the window, the window key goes only to the engine's own origin. Versions as the contract sets them: AGP 8.13.2, Kotlin 2.2.21, Chaquopy 17.2.0, Gradle 8.14.3, Python 3.13, NDK 28.2.13676358, Java 17, `minSdk` 34, `targetSdk` and `compileSdk` 35, `arm64-v8a` only.
