@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.48.2
+
+A fix for the browser demos' WAV export, from issue #64.
+
+### Fixed
+
+- A 24-bit WAV exported from the Mix demo (`demo/index.html`) with an odd number of channels and an odd number of frames, such as mono with 44,101 frames, now ends with the zero pad byte the WAV format asks for, and its RIFF size counts that byte. The file was one byte short, which strict readers reject. The Repair and Produce demos (`demos/`) share the same writer and are fixed too.
+- The app itself was not affected: its own WAV, AIFF, RF64 and broadcast WAV writers were checked and already write correct sizes.
+
 ## 2.48.1
 
 A fix for the Android app's build.
