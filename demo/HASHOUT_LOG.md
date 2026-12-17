@@ -3,9 +3,19 @@
 Rationale and removed-code notes for the browser demo. Source files here stay comment-free; what they would have said lives here.
 
 Current build version: v2.48.1
-Last updated: 2026-11-10 · v2.26.2 the config's paths are file system paths (a checkout path with a space, or on Windows, builds); 2026-11-07 · v2.24.1 no demo change (the version only); 2026-11-07 · v2.24.0 no demo change (the version only); 2026-11-07 · v2.23.3 the link row to the Repair and Produce demos (demos/); 2026-11-07 · v2.23.2 no demo change (the version only); v2.23.1 the media pass: real public-domain session audio, Reduce noise, stale Clip stats fixed; v2.23.0 first version of the demo
+Last updated: 2026-12-17 · v2.48.2 an odd-length WAV export ends with its pad byte (issue #64); 2026-11-10 · v2.26.2 the config's paths are file system paths (a checkout path with a space, or on Windows, builds); 2026-11-07 · v2.24.1 no demo change (the version only); 2026-11-07 · v2.24.0 no demo change (the version only); 2026-11-07 · v2.23.3 the link row to the Repair and Produce demos (demos/); 2026-11-07 · v2.23.2 no demo change (the version only); v2.23.1 the media pass: real public-domain session audio, Reduce noise, stale Clip stats fixed; v2.23.0 first version of the demo
 
 ---
+
+## v2.48.2 an odd-length WAV export ends with its pad byte
+
+- refers-to: src/wav.ts :: encodeWav (pad); built into assets/demo.js, ../demos/produce/assets/produce.js and ../demos/repair/assets/repair.js, which import this file
+- kind: fix
+- logged: v2.48.2 · 2026-12-17
+- Issue #64: a mono 24-bit export of 44,101 frames has 132,303 bytes of samples, an odd count. RIFF chunks start on even offsets, so an odd chunk is followed by one zero byte that its own size does not count and the RIFF size does. encodeWav wrote neither the byte nor the count: 132,347 bytes with a RIFF size of 132,339. Now `pad` is `dataLen & 1`, the buffer is 44 + dataLen + pad long (an ArrayBuffer starts zeroed, so the byte is 0), the RIFF size is 36 + dataLen + pad, and the data size stays dataLen.
+- Only 24-bit with an odd channel count and an odd frame count is odd; 16-bit and 32-bit float always give an even count.
+- Checked: the source bundled with esbuild into a scratch folder and run in Node for 44,101 mono frames at 24-bit gives 132,348 bytes, RIFF size 132,340, data size 132,303, last byte 0 (the old file gives 132,347 and 132,339); 44,100 mono 24-bit, 44,101 stereo 24-bit, mono 16-bit and mono 32-bit float are unchanged in size. Python's wave module and ffprobe read every one (wave does not read float, ffprobe does), and a chunk walk ends exactly at the end of each file.
+- Rebuilt the three demos from `frontend/` with `npx vite build --config ...`; each bundle changed only in encodeWav. The stylesheets the builds wrote were put back: they differ only by app styles changed since the last demo build, which this fix does not take on.
 
 ## v2.26.2 the config's paths are file system paths
 
