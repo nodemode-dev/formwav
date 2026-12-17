@@ -20,6 +20,7 @@ FormWav is the multitrack audio studio of the Form family: it records, edits, re
 
 ## Where to go
 
+- Using FormWav: the [[User-Manual]] · [[Manual-Sessions-and-Files]] · [[Manual-Editing]] · [[Manual-Mixing-and-Effects]] · [[Manual-Repair]] · [[Manual-Recording-and-Notes]] · [[Manual-Agents-and-AI]] · [[Manual-Settings]] · [[Manual-Shortcuts]] · [[Manual-Android]]
 - New machine or new contributor: [[Getting-Started]]
 - How the whole system fits together: [[Architecture]]
 - Subsystems: [[Session-Engine]] · [[Audio-Core]] · [[Engine-Service]] · [[Plugin-Hosting]] · [[Interface]] · [[Desktop-Shell]] · [[Extensions]] · [[Devices-and-Sharing]]
