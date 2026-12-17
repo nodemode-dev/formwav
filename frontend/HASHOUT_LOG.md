@@ -2,7 +2,7 @@
 
 Living log of all comment content, explainers, rationale, TODOs and removed code for the frontend. formwav's own source files stay comment-free per dev-rules `sub-skills/hashout-log/SUB-SKILL.md`; everything they would have said lives here. Files under `src/vendor/` are third-party copies kept verbatim, upstream comments included, so they can be resynced. Read this first, then edit code surgically.
 
-Current build version: v2.48.0
+Current build version: v2.48.1
 Last updated: 2026-12-16 · v2.48.0, issue #59 items 1 and 2. ui/editor-tabs.ts openEditor and the Inspector's Edit button (ui/inspector-pane.ts) send the insert's values and its mix bus (audio/player.ts mixBusFor, from the playing plan's busIds) with the edit request, so the engine finds the instance that plays, on the track asked from, and opens the plug-in's editor on it (#live-editor)
 Last updated: 2026-12-16 · v2.47.0, issue #59. ui/editor-tabs.ts: a plug-in with no editor of its own (Airwindows and the like), or whose editor could not open, shows its parameters as knobs in the Devices panel, heard on the playing track; the reason an editor did not open is the notice's tooltip there and in ui/inspector-pane.ts; i18n/added/plugin-knobs (25 files, 1 string each) (#plugin-knobs)
 Last updated: 2026-12-15 · v2.46.0, the Android suite sprint. ui/prefs-models.ts: Keys and Models' Agent group is the provider setting (C2): the provider select, its address (editable for Ollama, LM Studio and your own), the model with List models (a datalist from GET /models), the provider's key (Anthropic's stays in API keys above) and your own provider by name; each control patched in place. ui/prefs.ts: the executable-stack row (Linux), the desktop titlebar row (Linux desktop), on Android the plug-in note instead of the folders and the Termux agents row (the app's bridge answers window.__formwavTermux). ui/desktop.ts: the Window menu before Help (minimize, maximize or restore, close), on macOS in the system menu bar through native-menu's list; with window.__FORMWAV_DESKTOP_TITLEBAR the caption buttons and drag regions are left out. dock-adapter.ts: OpenCode and Ollama as further kinds with their labels, and the module's words read Grok Build through the adapter's t, since the dock folder is FormVis's and checked by hash; on Android the dock offers no tabs. ui/platform.ts and styles/android.css: window.__FORM_PLATFORM__ sets is-android and form-desktop, form-tablet or form-phone on the root before the first paint; tablet raises controls to --touch-target (a new token, 40px), phone hides the browser and inspector panes. The menu row stays on every Android layout: it is the only way to every command until an overflow menu exists. i18n/added/android-suite and termux: every new string in all 25 languages.
@@ -106,6 +106,7 @@ frontend/
 
 ## Table of contents
 
+- [Vite 8.3.8 clears GHSA-p4f5-76q4-ffq7 (v2.48.1)](#package-vite-8-3-8)
 - [The edit request carries the insert's values and its mix bus (v2.48.0)](#live-editor)
 - [Reset all preferences also resets the interface size (v2.43.0)](#reset-scale)
 - [The Home side panel's header in FormDeck's measures, and the version in About (v2.43.0)](#home-brand-about)
@@ -228,6 +229,17 @@ frontend/
 - [src/ui/arm.ts and recording into a track (v0.25.0)](#src-ui-arm)
 - [src/ui/mixer.ts and the mute and solo commands (v0.33.0)](#src-ui-mixer)
 - [src/vendor/nodemode/](#src-vendor-nodemode)
+
+---
+
+## package.json · Vite 8.3.8 clears GHSA-p4f5-76q4-ffq7 (v2.48.1) {#package-vite-8-3-8}
+
+- refers-to: frontend/package.json (the exact `vite` pin), frontend/package-lock.json (vite and its own dependencies)
+- kind: dependency
+- logged: v2.48.1 · 2026-12-16
+- Changed: `"vite": "8.3.5"` to `"vite": "8.3.8"`, exact as before. GHSA-p4f5-76q4-ffq7 (critical): Vite 8.3.0 to 8.3.6 lets a dev server exposed to the network run code sent to it, so `npm audit --audit-level=low` in CI failed, and the 2.48.1 pull request's interface jobs with it. formwav's dev server is never exposed (`server.host` is false) and Vite does not ship in the app, so no user was at risk; the move keeps the family rule of zero `npm audit` findings (#package-vite-audit). 8.3.8 is the newest 8.3 release (the fix landed in 8.3.7); not 8.4.x, so the window stays on the minor it was built and checked with.
+- The lock file is the output of `npm install --save-exact vite@8.3.8`; only Vite's own dependencies moved with it.
+- This is the same change as the separate Vite pull request prepared for formwav after 2.48.0; it rides in 2.48.1 so that one pull request passes its checks, and that separate one is not needed.
 
 ---
 

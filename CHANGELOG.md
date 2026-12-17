@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.48.1
+
+A fix for the Android app's build.
+
+### Fixed
+
+- The Android app now builds with FFmpeg inside it, from FFmpeg 7.1.5-3, the first release with an Android build. 2.48.0's Android build stopped because the release it named had none. The desktop apps download the same FFmpeg as before.
+
 ## 2.48.0
 
 Plug-in windows from issue #59. This release fixes its items 1 and 2; with items 3 and 4, fixed in 2.47.0, it closes the issue.

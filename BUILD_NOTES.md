@@ -13,9 +13,15 @@ formcompiler runs `./build_macos_app`, `build_windows_app.ps1` and `BUNDLES=deb,
 
 `setup/build_android <version>` builds `release-dist/formwav-<version>-android-arm64.apk` (contract C5): the window with its WebAssembly core, pydantic-core and formwav-dsp wheels for `aarch64-linux-android` (`setup/android_wheels.py`), the engine staged for Chaquopy, FFmpeg from formai-binaries placed in `jniLibs` after its SHA-256 check, the notices (`setup/notices_android.py`) and the Gradle build. Signing: `FORMAI_ANDROID_*`, else the debug key.
 
-- formai-binaries has no `aarch64-linux-android` FFmpeg release yet and `backend/app/ffmpeg_record.py` has no record for it, so the build stops there unless `FORMAI_ANDROID_ALLOW_MISSING_BINARIES=1`. Add the release's file hashes to the record when it is published.
+- FFmpeg comes from formai-binaries' 7.1.5-3, the first release with an `aarch64-linux-android` build; `backend/app/ffmpeg_record.py` pins its two programs and seven libraries (2.48.1). The build still stops without it unless `FORMAI_ANDROID_ALLOW_MISSING_BINARIES=1`.
 - `android/app/src/main/java/ai/nodemode/formwav/Termux.kt` is the suite's shared file; copy a new version over it with only the package line changed.
 - numpy is Chaquopy's 1.26.2 for Python 3.13 (the desktop has 2.5.2).
+
+## Checks run for 2.48.1 (2026-12-16)
+
+- `backend/app/ffmpeg_record.py` is the same file as FormVis's and FormCraft's at 7.1.5-3 (`diff`, no difference); it loads with all five platforms, nine files for Android.
+- `python3 scripts/notices.py --check`: the notices cover everything that ships.
+- Not run: `setup/build_android` and the APK; the release run is the test.
 
 ## Checks run for 2.48.0 (2026-12-16)
 
