@@ -17,6 +17,15 @@ formcompiler runs `./build_macos_app`, `build_windows_app.ps1` and `BUNDLES=deb,
 - `android/app/src/main/java/ai/nodemode/formwav/Termux.kt` is the suite's shared file; copy a new version over it with only the package line changed.
 - numpy is Chaquopy's 1.26.2 for Python 3.13 (the desktop has 2.5.2).
 
+## Checks run for 2.48.3 (2026-12-17)
+
+- Issue #67 in headless Chrome against the built Mix demo from `file://`, a 1 s mono 16-bit WAV opened while the status said "Loading the session media", 10 reloads each: before the fix 0 of 10 kept it, after 10 of 10 (listed sixth). The Produce demo the same way: 0 of 10 before, 10 of 10 after.
+- With the media packs held back over a loopback server: in the Mix demo, two files opened early (both kept, in order), a drop (kept), removing one of two (the other kept), undo during the load (one kept), and undo and redo after the session lands. In the Produce demo, 3 of 3 kept, and undo and redo after it lands. In the Repair demo, before the fix 3 of 3 runs ended on the 1917 recording, after 3 of 3 stayed on the opened file.
+- With the CPU throttled 4x, the early track's row is the same node before and after the session lands. No rows were removed, and no layout shift was recorded.
+- The three demos were rebuilt with `npx vite build --config ...` from `frontend/`. The stylesheets the builds wrote were put back. The demos' TypeScript, checked with tsc through a scratch config, shows only the three errors it shows on 2.48.2, all in files this release does not touch.
+- Also run: `npm audit --audit-level=low` (0 vulnerabilities) and `npm run build` in `frontend/`; the two version-site tests in `backend/tests/test_engine.py`; compileall and the CI's ruff selection; `python3 scripts/notices.py --check`.
+- Not run: the full `backend/tests` suite, the window tests and `cargo test` (no Rust or engine change); macOS and Windows; Firefox and Safari.
+
 ## Checks run for 2.48.2 (2026-12-17)
 
 - `demo/src/wav.ts` bundled with esbuild into a scratch folder and run in Node: mono 24-bit 44,101 frames gives 132,348 bytes, RIFF size 132,340, data size 132,303, the last byte 0 (before the fix 132,347 and 132,339). Mono 24-bit 44,100 frames (132,344), stereo 24-bit 44,101 (264,650), mono 16-bit 44,101 (88,246) and mono 32-bit float 44,101 (176,448) are as before. ffprobe reads all five; Python's wave module reads the four integer files; a RIFF chunk walk ends at the end of each file.

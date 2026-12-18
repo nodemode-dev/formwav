@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.48.3
+
+A fix for the browser demos, from issue #67.
+
+### Fixed
+
+- A file opened in the Mix demo (`demo/index.html`) while the status still says "Loading the session media" now stays when the Round the Moon session comes in. Before, the session replaced the whole track list when it finished loading, so the early track was gone. The session's five tracks now come first and the tracks you opened follow, in the order you opened them. The status names the track that stayed. The same goes for files you drop on the page, sounds added from the Sounds tab and generated tracks. A track you removed while the session was loading does not come back.
+- When a track was kept, loading the session is one more step in History: Undo goes back to your own tracks and Redo brings the session back. With nothing opened early, the session opens as before.
+- In the Mix demo, a track brought back by Undo after you removed it returns to its place in the list. Before, it came back at the bottom with its old number.
+- The Produce demo (`demos/produce/`) dropped a file opened while its session loaded in the same way. That file now stays on its own track below the session's tracks. The Repair demo (`demos/repair/`) switched back to its 1917 recording when that recording finished loading, even if you had opened your own file in the meantime. Your file now stays open.
+
 ## 2.48.2
 
 A fix for the browser demos' WAV export, from issue #64.
