@@ -2,10 +2,17 @@
 
 Rationale and removed-code notes for the repair demo. Source files here stay comment-free; what they would have said lives here.
 
-Current build version: v2.48.1
-Last updated: 2026-11-10 · v2.26.2 the config's paths are file system paths; 2026-11-07 · v2.23.3 first version of the demo
+Current build version: v2.48.2
+Last updated: 2026-12-17 · v2.48.2 an odd-length WAV export ends with its pad byte (issue #64); 2026-11-10 · v2.26.2 the config's paths are file system paths; 2026-11-07 · v2.23.3 first version of the demo
 
 ---
+
+## v2.48.2 an odd-length WAV export ends with its pad byte
+
+- refers-to: ../../demo/src/wav.ts :: encodeWav, built into assets/repair.js
+- kind: fix
+- logged: v2.48.2 · 2026-12-17
+- This demo exports the bench as mono through the Mix demo's encodeWav, so a 24-bit export of an odd number of frames had the same fault as issue #64 (no pad byte, RIFF size one short). The reason and the checks are in ../../demo/HASHOUT_LOG.md, v2.48.2. Rebuilt with `npx vite build --config ../demos/repair/vite.config.mjs` from `frontend/`; repair.js changed only in encodeWav, and the stylesheet the build wrote was put back.
 
 ## v2.26.2 the config's paths are file system paths
 

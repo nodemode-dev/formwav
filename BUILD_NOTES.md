@@ -17,6 +17,13 @@ formcompiler runs `./build_macos_app`, `build_windows_app.ps1` and `BUNDLES=deb,
 - `android/app/src/main/java/ai/nodemode/formwav/Termux.kt` is the suite's shared file; copy a new version over it with only the package line changed.
 - numpy is Chaquopy's 1.26.2 for Python 3.13 (the desktop has 2.5.2).
 
+## Checks run for 2.48.2 (2026-12-17)
+
+- `demo/src/wav.ts` bundled with esbuild into a scratch folder and run in Node: mono 24-bit 44,101 frames gives 132,348 bytes, RIFF size 132,340, data size 132,303, the last byte 0 (before the fix 132,347 and 132,339). Mono 24-bit 44,100 frames (132,344), stereo 24-bit 44,101 (264,650), mono 16-bit 44,101 (88,246) and mono 32-bit float 44,101 (176,448) are as before. ffprobe reads all five; Python's wave module reads the four integer files; a RIFF chunk walk ends at the end of each file.
+- The three demos rebuilt with `npx vite build --config ...` from `frontend/`: each bundle changed only in encodeWav.
+- `npm ci`, `npm audit --audit-level=low` (0 vulnerabilities), `npm run build` in `frontend/`; `cargo test --locked` in `native/formwav-dsp` (77 passed); compileall and the CI's ruff selection; `python3 scripts/notices.py --check`; the version-site test.
+- Not run: the full `backend/tests` suite and the window tests (this machine has no ALSA headers to build the core for Python, so the core test reports it missing); macOS and Windows.
+
 ## Checks run for 2.48.1 (2026-12-16)
 
 - `backend/app/ffmpeg_record.py` is the same file as FormVis's and FormCraft's at 7.1.5-3 (`diff`, no difference); it loads with all five platforms, nine files for Android.

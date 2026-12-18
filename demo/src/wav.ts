@@ -6,11 +6,12 @@ export function encodeWav(chans: Chans, rate: number, bits: WavBits): Blob {
   const ch = chans.length, n = chans[0].length;
   const bytes = bits / 8;
   const dataLen = n * ch * bytes;
-  const buf = new ArrayBuffer(44 + dataLen);
+  const pad = dataLen & 1;
+  const buf = new ArrayBuffer(44 + dataLen + pad);
   const v = new DataView(buf);
   const str = (o: number, s: string) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
   str(0, "RIFF");
-  v.setUint32(4, 36 + dataLen, true);
+  v.setUint32(4, 36 + dataLen + pad, true);
   str(8, "WAVE");
   str(12, "fmt ");
   v.setUint32(16, 16, true);
