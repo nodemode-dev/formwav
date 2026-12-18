@@ -1,6 +1,7 @@
 import type { Engine } from "../engine";
 import type { SessionDoc } from "../engine/document";
 import { setText } from "../vendor/nodemode/dom-stable";
+import { KEPT_SESSION, mayReplace } from "./replace-guard";
 
 /**
  * PLAN_v14 W4: work that a crash, a closed window or a lost power cut cannot take. Every 30 s, while the session has
@@ -73,8 +74,13 @@ export function mountAutosave(host: HTMLElement, engine: Engine): void {
         setText(notice, "Discarded the unsaved work");
         return;
       }
+      const before = engine.get("document");
       const full = (await (await fetch("/api/autosave?full=1")).json()) as { name?: string; document?: SessionDoc };
       if (!full.document) return;
+      if (!mayReplace(engine, before)) {
+        setText(notice, KEPT_SESSION);
+        return;
+      }
       engine.loadDocument(full.document);
       last = engine.get("document");
       if (nameField && full.name && nameField.value !== full.name) {

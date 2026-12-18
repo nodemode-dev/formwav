@@ -5,6 +5,7 @@ import { templateOf } from "../engine/template";
 import { emptyDocument } from "../engine/document";
 import { delayedIndicator, patchList, setText } from "../vendor/nodemode/dom-stable";
 import { currentView } from "./lanes";
+import { KEPT_SESSION, mayReplace } from "./replace-guard";
 
 function reason(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -163,6 +164,7 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
   const open = (name: string) => {
     close();
     if (unsaved() && !window.confirm(`Open "${name}"? Unsaved changes to the current session will be lost.`)) return;
+    const before = engine.get("document");
     void withNotice(`Opening ${name}`, async () => {
       let opened;
       try {
@@ -170,6 +172,7 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
       } catch (err) {
         return `Could not open ${name}: ${reason(err)}`;
       }
+      if (!mayReplace(engine, before)) return KEPT_SESSION;
       player.stop();
       if (opened.document.template) {
         // S13: a template starts a new session; saving it never writes over the template
@@ -199,13 +202,15 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
   // PLAN_v13 S12: File > Open the demo session, a new unsaved session the engine makes in code
   host.querySelector('[data-action="demo"]')?.addEventListener("click", () => {
     if (unsaved() && !window.confirm("Open the demo session? Unsaved changes to the current session will be lost.")) return;
+    const before = engine.get("document");
     void withNotice("Making the demo session", async () => {
       let made;
       try {
-        made = await openDemo(engine.get("document").tracks.length ? engine.get("document").sampleRate : 48000);
+        made = await openDemo(before.tracks.length ? before.sampleRate : 48000);
       } catch (err) {
         return `Could not make the demo session: ${reason(err)}`;
       }
+      if (!mayReplace(engine, before)) return KEPT_SESSION;
       player.stop();
       engine.loadDocument(made.document);
       lastSaved = engine.get("document");
@@ -221,6 +226,7 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
   host.addEventListener("fw-load-session", (e) => {
     const job = (e as CustomEvent<{ name: string; build: () => Promise<SessionDoc>; then?: () => void; pending: string; done: string; failed: string }>).detail;
     if (unsaved() && !window.confirm("Start a new session? Unsaved changes to the current session will be lost.")) return;
+    const before = engine.get("document");
     void withNotice(job.pending, async () => {
       let doc: SessionDoc;
       try {
@@ -228,6 +234,7 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
       } catch (err) {
         return `${job.failed}: ${reason(err)}`;
       }
+      if (!mayReplace(engine, before)) return KEPT_SESSION;
       player.stop();
       engine.loadDocument(doc);
       job.then?.();
@@ -420,10 +427,12 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
   const handed = new URLSearchParams(location.search).get("open");
   if (handed) {
     history.replaceState(null, "", location.pathname);
+    const before = engine.get("document");
     void withNotice(`Opening ${handed.split(/[\\/]/).pop()}`, async () => {
       const res = await fetch("/api/projects/open-file", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: handed }) });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) return `Could not open ${handed}: ${typeof out.detail === "string" ? out.detail : res.status}`;
+      if (!mayReplace(engine, before)) return KEPT_SESSION;
       player.stop();
       engine.loadDocument(out.document);
       lastSaved = engine.get("document");

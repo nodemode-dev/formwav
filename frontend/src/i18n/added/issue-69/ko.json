@@ -1,0 +1,4 @@
+{
+  "Kept the current session; the new one was not opened": "현재 세션을 유지했습니다. 새 세션은 열리지 않았습니다",
+  "The session changed while the new one was loading. Replace it anyway? The changes will be lost.": "새 세션을 불러오는 동안 세션이 바뀌었습니다. 그래도 바꿀까요? 변경 사항은 사라집니다."
+}

@@ -1,0 +1,4 @@
+{
+  "Kept the current session; the new one was not opened": "已保留目前的工作階段；新的工作階段未開啟",
+  "The session changed while the new one was loading. Replace it anyway? The changes will be lost.": "新的工作階段載入期間，目前的工作階段已變更。仍要取代嗎？這些變更將會遺失。"
+}

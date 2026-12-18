@@ -1,0 +1,4 @@
+{
+  "Kept the current session; the new one was not opened": "คงเซสชันปัจจุบันไว้ ไม่ได้เปิดเซสชันใหม่",
+  "The session changed while the new one was loading. Replace it anyway? The changes will be lost.": "เซสชันเปลี่ยนไประหว่างที่กำลังโหลดเซสชันใหม่ ยังต้องการแทนที่หรือไม่? การเปลี่ยนแปลงจะหายไป"
+}

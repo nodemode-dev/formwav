@@ -1,0 +1,4 @@
+{
+  "Kept the current session; the new one was not opened": "現在のセッションをそのままにしました。新しいセッションは開いていません",
+  "The session changed while the new one was loading. Replace it anyway? The changes will be lost.": "新しいセッションの読み込み中にセッションが変更されました。それでも置き換えますか？変更は失われます。"
+}

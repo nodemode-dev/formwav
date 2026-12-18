@@ -1,0 +1,4 @@
+{
+  "Kept the current session; the new one was not opened": "已保留当前会话；新会话未打开",
+  "The session changed while the new one was loading. Replace it anyway? The changes will be lost.": "新会话加载期间，当前会话已更改。仍要替换吗？这些更改将会丢失。"
+}

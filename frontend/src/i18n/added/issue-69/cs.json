@@ -1,0 +1,4 @@
+{
+  "Kept the current session; the new one was not opened": "Současná relace zůstala; nová nebyla otevřena",
+  "The session changed while the new one was loading. Replace it anyway? The changes will be lost.": "Relace se změnila, zatímco se načítala nová. Přesto ji nahradit? Změny budou ztraceny."
+}

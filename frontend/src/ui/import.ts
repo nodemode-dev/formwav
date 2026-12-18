@@ -1,6 +1,7 @@
 import type { Player } from "../audio/player";
 import type { Command, Engine, MediaRef, SessionDoc } from "../engine";
 import { importFile } from "../io/media-client";
+import { KEPT_SESSION, mayReplace } from "./replace-guard";
 import { delayedIndicator, setText } from "../vendor/nodemode/dom-stable";
 
 type SongMap = { tempos?: { tick: number | null; bpm: number }[]; meters?: { tick?: number | null; numerator: number; denominator: number }[]; keys?: { tick?: number | null; fifths: number; minor: boolean }[] };
@@ -93,9 +94,13 @@ export function mountImport(host: HTMLElement, engine: Engine, player: Player): 
           });
           const out = (await res.json().catch(() => ({}))) as { detail?: unknown; document?: SessionDoc; events?: number; matched?: number; unmatched?: { event: string; reel: string }[] };
           if (!res.ok || !out.document) throw new Error(typeof out.detail === "string" ? out.detail : `the engine answered ${res.status}`);
-          player.stop();
-          engine.loadDocument(out.document);
-          final = `Conformed ${file.name}: ${out.matched} of ${out.events} events placed from the recorder files${out.unmatched?.length ? `; not found: ${out.unmatched.map((u) => `${u.event} (${u.reel})`).join(", ")}` : ""}`;
+          if (!mayReplace(engine, doc)) {
+            final = KEPT_SESSION;
+          } else {
+            player.stop();
+            engine.loadDocument(out.document);
+            final = `Conformed ${file.name}: ${out.matched} of ${out.events} events placed from the recorder files${out.unmatched?.length ? `; not found: ${out.unmatched.map((u) => `${u.event} (${u.reel})`).join(", ")}` : ""}`;
+          }
         }
       } else if (lower.endsWith(".aaf")) {
         // PT-30: an AAF's timeline opens as the session, its embedded audio imported; linked audio is named, not reached
@@ -105,9 +110,13 @@ export function mountImport(host: HTMLElement, engine: Engine, player: Player): 
           const res = await fetch("/api/projects/import-aaf", { method: "POST", body: file });
           const out = (await res.json().catch(() => ({}))) as { detail?: unknown; name?: string; document?: SessionDoc; tracks?: number; clips?: number; missing?: string[] };
           if (!res.ok || !out.document) throw new Error(typeof out.detail === "string" ? out.detail : `the engine answered ${res.status}`);
-          player.stop();
-          engine.loadDocument(out.document);
-          final = `Opened the AAF ${out.name}: ${out.tracks} track${out.tracks === 1 ? "" : "s"}, ${out.clips} clip${out.clips === 1 ? "" : "s"}${out.missing?.length ? `; linked audio not found: ${out.missing.join(", ")}` : ""}`;
+          if (!mayReplace(engine, doc)) {
+            final = KEPT_SESSION;
+          } else {
+            player.stop();
+            engine.loadDocument(out.document);
+            final = `Opened the AAF ${out.name}: ${out.tracks} track${out.tracks === 1 ? "" : "s"}, ${out.clips} clip${out.clips === 1 ? "" : "s"}${out.missing?.length ? `; linked audio not found: ${out.missing.join(", ")}` : ""}`;
+          }
         }
       } else if (lower.endsWith(".omf") || (lower.endsWith(".zip") && /\.omf/i.test(await file.slice(Math.max(0, file.size - 65536)).text()))) {
         // R11: an OMF 2 file's timeline opens as the session, its embedded audio imported; an .omf whose audio sits in
@@ -118,9 +127,13 @@ export function mountImport(host: HTMLElement, engine: Engine, player: Player): 
           const res = await fetch("/api/projects/import-omf", { method: "POST", body: file });
           const out = (await res.json().catch(() => ({}))) as { detail?: unknown; name?: string; document?: SessionDoc; tracks?: number; clips?: number; missing?: string[] };
           if (!res.ok || !out.document) throw new Error(typeof out.detail === "string" ? out.detail : `the engine answered ${res.status}`);
-          player.stop();
-          engine.loadDocument(out.document);
-          final = `Opened the OMF ${out.name}: ${out.tracks} track${out.tracks === 1 ? "" : "s"}, ${out.clips} clip${out.clips === 1 ? "" : "s"}${out.missing?.length ? `; audio not found: ${out.missing.join(", ")}` : ""}`;
+          if (!mayReplace(engine, doc)) {
+            final = KEPT_SESSION;
+          } else {
+            player.stop();
+            engine.loadDocument(out.document);
+            final = `Opened the OMF ${out.name}: ${out.tracks} track${out.tracks === 1 ? "" : "s"}, ${out.clips} clip${out.clips === 1 ? "" : "s"}${out.missing?.length ? `; audio not found: ${out.missing.join(", ")}` : ""}`;
+          }
         }
       } else if (lower.endsWith(".zip") || lower.endsWith(".aup3")) {
         // a zipped .aup with its _data folder, or an .aup3 (AU-33), read from a copy so the original is never changed
@@ -130,9 +143,13 @@ export function mountImport(host: HTMLElement, engine: Engine, player: Player): 
           const res = await fetch("/api/projects/import-aup", { method: "POST", body: file, headers: { "X-Filename": headerName } });
           const out = (await res.json().catch(() => ({}))) as { detail?: unknown; name?: string; document?: SessionDoc; tracks?: number; clips?: number; labels?: number };
           if (!res.ok || !out.document) throw new Error(typeof out.detail === "string" ? out.detail : `the engine answered ${res.status}`);
-          player.stop();
-          engine.loadDocument(out.document);
-          final = `Opened the .aup project ${out.name}: ${out.tracks} track${out.tracks === 1 ? "" : "s"}, ${out.clips} clip${out.clips === 1 ? "" : "s"}, ${out.labels} label${out.labels === 1 ? "" : "s"}; envelopes and effects were not carried over`;
+          if (!mayReplace(engine, doc)) {
+            final = KEPT_SESSION;
+          } else {
+            player.stop();
+            engine.loadDocument(out.document);
+            final = `Opened the .aup project ${out.name}: ${out.tracks} track${out.tracks === 1 ? "" : "s"}, ${out.clips} clip${out.clips === 1 ? "" : "s"}, ${out.labels} label${out.labels === 1 ? "" : "s"}; envelopes and effects were not carried over`;
+          }
         }
       } else if (lower.endsWith(".mid") || lower.endsWith(".midi")) {
         // the engine reads the file and the built-in instrument renders its notes; the rendering plays like any audio
