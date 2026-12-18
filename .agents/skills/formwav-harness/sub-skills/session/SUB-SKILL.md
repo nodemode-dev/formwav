@@ -26,7 +26,7 @@ formwav is running with its window open (the desktop app, or `./formwav` and the
 
 Command ids are the menu and the item's words in kebab case (`track.new-track`, `track.duplicate`, `track.move-up`), plus `session.` and the tool's name in kebab case for each session tool (`session.generate-music`). Never guess an id: list, then describe.
 
-Starting points (all `risky`: they replace the open session, so confirm with the person first, and the window asks before dropping unsaved changes):
+Starting points (all `risky`: they replace the open session, so confirm with the person first. The window asks before dropping unsaved changes, and asks again when the session changed while the new one was loading, a file imported meanwhile for one; Cancel there keeps the session and its Undo, from 2.48.4):
 
 | Command | What it does |
 | --- | --- |
