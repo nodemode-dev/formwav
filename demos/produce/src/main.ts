@@ -23,7 +23,7 @@ import { Arrange, fmtBars, fmtClock } from "./arrange";
 import { autoDefs, render } from "./audio";
 import { decodeBytes, DEFS, type Group, items, loadAll, register } from "./lib";
 import { KIND_GROUPS, KINDS } from "./kinds";
-import { type Clip, dbToGain, type Pt, RATE, SPB, Store } from "./model";
+import { type Clip, COLORS, dbToGain, type Doc, type Pt, RATE, SPB, Store } from "./model";
 import { Effects, Markers, Mixer, placeClip, Sequencer, setText } from "./panels";
 import { Player } from "./player";
 import { buildSession } from "./session";
@@ -437,6 +437,33 @@ function loop(): void {
   requestAnimationFrame(loop);
 }
 
+function adopt(doc: Doc, from: Doc): Map<number, number> {
+  const ids = new Map<number, number>();
+  const take = (old: number): number => {
+    const id = doc.nid++;
+    ids.set(old, id);
+    return id;
+  };
+  for (const t of from.tracks) {
+    t.id = take(t.id);
+    t.color = COLORS[doc.tracks.length % COLORS.length];
+    for (const c of t.clips) c.id = take(c.id);
+    for (const f of t.fx) f.id = take(f.id);
+    t.auto = Object.fromEntries(Object.entries(t.auto).map(([k, v]) => {
+      const [a, p] = k.split(":");
+      return [p !== undefined && ids.has(Number(a)) ? `${ids.get(Number(a))}:${p}` : k, v];
+    }));
+    doc.tracks.push(t);
+  }
+  for (const m of from.markers) {
+    m.id = take(m.id);
+    doc.markers.push(m);
+  }
+  doc.markers.sort((a, b) => a.beat - b.beat);
+  if (from.region) doc.region = from.region;
+  return ids;
+}
+
 const total = DEFS.length;
 setText($("dm-empty"), `Loading the session media: 0 of ${total}`);
 ($("dm-empty") as HTMLElement).hidden = false;
@@ -453,8 +480,19 @@ void loadAll((done, n) => {
   store.say(`Loading the session media: ${done} of ${n}`);
 }).then(() => {
   const doc = buildSession();
-  store.reset(doc);
-  store.selTrack = doc.tracks[3].id;
+  const mine = store.doc;
+  const ids = adopt(doc, mine);
+  const kept = mine.tracks.length;
+  if (kept || mine.markers.length || mine.region) {
+    store.doc = doc;
+    const t = store.selTrack != null ? ids.get(store.selTrack) : undefined;
+    const c = store.selClip != null ? ids.get(store.selClip) : undefined;
+    store.selTrack = t ?? doc.tracks[3].id;
+    store.selClip = t != null ? c ?? null : null;
+  } else {
+    store.reset(doc);
+    store.selTrack = doc.tracks[3].id;
+  }
   syncSounds();
   store.commit("Open Cold Open");
   effects.render();
@@ -465,7 +503,8 @@ void loadAll((done, n) => {
   arrange.setAutoKey(Object.keys(doc.tracks[3].auto)[0] ?? "vol");
   ctx();
   document.body.classList.add("pr-loaded");
-  store.say("Cold Open: press Space to play. Try the Sequencer tab, add an effect, or draw automation");
+  const note = !kept ? "" : kept === 1 ? `. ${doc.tracks[doc.tracks.length - 1].name} stays below its tracks` : `. Your ${kept} tracks stay below its tracks`;
+  store.say(`Cold Open: press Space to play${note}. Try the Sequencer tab, add an effect, or draw automation`);
 }).catch((err: Error) => {
   document.body.classList.add("pr-loaded");
   setText($("dm-empty"), `The session media did not load: ${err.message}`);

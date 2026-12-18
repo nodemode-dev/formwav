@@ -7,6 +7,15 @@ Last updated: 2026-12-17 · v2.48.2 an odd-length WAV export ends with its pad b
 
 ---
 
+## v2.48.3 a file opened while the recording loads stays open
+
+- refers-to: src/main.ts :: openSource (returns whether it opened), addFile (loadToken, setLoading), the opening openSource call; built into assets/repair.js
+- kind: fix
+- logged: v2.48.3 · 2026-12-17
+- The same race as the Mix demo's issue #67, in this demo's shape: the bench opens the 1917 one-step at start. A file opened before that recording decoded was added and shown, then the one-step finished, `bench.select("onestep")` switched the bench back to it and "Open the recording" was committed. The file stayed in the source list but was no longer the one open. Only the source change bumped `loadToken`; opening a file did not.
+- Now addFile bumps `loadToken` and hides the loading veil, so the stale openSource returns without selecting, and the start commits "Open the recording" only when it did open it. A failed load that is no longer current says nothing.
+- From `file://` the one-step decoded before a 1 s WAV in every run, so the race did not show there; with the one-step's pack held back over a loopback server, before: 3 of 3 runs ended on the one-step; after: 3 of 3 stayed on the person's file, veil hidden.
+
 ## v2.48.2 an odd-length WAV export ends with its pad byte
 
 - refers-to: ../../demo/src/wav.ts :: encodeWav, built into assets/repair.js
