@@ -7,6 +7,17 @@ Last updated: 2026-12-17 · v2.48.2 an odd-length WAV export ends with its pad b
 
 ---
 
+## v2.48.3 a track opened while the session loads stays
+
+- refers-to: src/state.ts :: Store.issued, Store.openSession; src/main.ts :: loadSession, loadSynthetic, keptNote; src/timeline.ts :: Timeline.sync, makeRow; built into assets/demo.js
+- kind: fix
+- logged: v2.48.3 · 2026-12-17
+- Issue #67: a WAV opened while the status said "Loading the session media" was gone once Round the Moon came in. loadSession awaited the five packs and then called `store.reset()`, which emptied the track list and the history, and pushed the session's tracks into the empty list. Anything added during the wait (Open file, a drop, the Sounds tab, Generate) was thrown away; the synthetic fallback did the same.
+- Now loadSession notes `store.issued` (the next track id) when it starts, and `openSession` keeps every track whose id is at least that, after the session's tracks, in the order they were opened, where a later import would land. With no such track it resets as before, so a plain start and "Reload the session" are unchanged. With one, the history is kept and the session is one more step: undo takes the person back to their own tracks, redo brings the session in again. Their selected track and selection stay selected; otherwise Narration is selected as before. The status says which track stays below the session's.
+- Tracks that existed before a "Reload the session" click are still dropped (that is what Reload asks for); one opened during the reload stays. Removing or undoing during the load acts on the current list, so the session lands on what is there then: a removed track does not come back.
+- The timeline made a row once per track and appended it, and never moved it, so a track's row sat where it was made. A track restored by undo (remove the second track, undo) came back at the bottom, numbered 02. sync now puts each row after the one before it when it is not there already (insertBefore moves only rows out of place; nodes and their canvases are kept), and makeRow no longer appends, since sync places the row.
+- Checked in headless Chrome against the built page from `file://`, importing a 1 s mono 16-bit WAV while the status said "Loading the session media": before, 0 of 10 reloads kept it; after, 10 of 10, listed sixth. With the media packs held back over a loopback server: two files early (both kept, in order), a drop early (kept), remove one of two early (the other kept, the removed one not back), undo early (one kept), undo and redo after the session lands. Throttled 4x, the person's row is the same node before and after the session lands.
+
 ## v2.48.2 an odd-length WAV export ends with its pad byte
 
 - refers-to: src/wav.ts :: encodeWav (pad); built into assets/demo.js, ../demos/produce/assets/produce.js and ../demos/repair/assets/repair.js, which import this file

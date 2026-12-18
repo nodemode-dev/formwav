@@ -21,7 +21,7 @@ import { CLIP_BY_ID, decodeClip, SESSION_CLIPS } from "./media";
 import { mixdown } from "./mix";
 import { Panels } from "./panels";
 import { Player } from "./player";
-import { Store } from "./state";
+import { Store, type Track } from "./state";
 import { generate, type GenKind, sampleDialogue, sampleDrums, sampleMusic } from "./synth";
 import { fmtClock, fmtTime, Timeline } from "./timeline";
 import { decodeFile, encodeWav, type WavBits } from "./wav";
@@ -41,21 +41,24 @@ const player = new Player(store);
 const timeline = new Timeline($("dm-timeline"), store, player);
 const panels = new Panels(store, player, (t) => panels.setTab(t));
 
-function loadSynthetic(): void {
+function keptNote(kept: Track[]): string {
+  if (!kept.length) return "";
+  return kept.length === 1 ? `. ${kept[0].name} stays below them` : `. Your ${kept.length} tracks stay below them`;
+}
+
+function loadSynthetic(since: number): void {
   const rate = store.rate;
-  store.reset();
   const specs: Array<[string, () => Chans]> = [
     ["Dialogue", () => sampleDialogue(rate)],
     ["Music", () => sampleMusic(rate)],
     ["Drums", () => sampleDrums(rate)],
   ];
-  for (const [name, make] of specs) store.tracks.push(store.newTrack(name, make()));
-  store.selected = store.tracks[0].id;
+  const tracks = specs.map(([name, make]) => store.newTrack(name, make()));
   player.position = 0;
   setText($("dm-session-name"), "Sample session");
-  store.commit("Open sample session");
+  const kept = store.openSession(tracks, since, tracks[0], "Open sample session");
   timeline.fit();
-  store.say("Synthetic sample session loaded: three tracks, generated in this page");
+  store.say(`Synthetic sample session loaded: three tracks, generated in this page${keptNote(kept)}`);
 }
 
 let loadToken = 0;
@@ -63,6 +66,7 @@ let loadToken = 0;
 async function loadSession(): Promise<void> {
   const rate = store.rate;
   const token = ++loadToken;
+  const since = store.issued;
   const total = SESSION_CLIPS.length;
   let done = 0;
   store.say(`Loading the session media: 0 of ${total}`);
@@ -74,24 +78,22 @@ async function loadSession(): Promise<void> {
       store.say(`Loading the session media: ${done} of ${total}`);
     }));
     if (token !== loadToken) return;
-    store.reset();
-    SESSION_CLIPS.forEach((c, i) => {
+    const tracks = SESSION_CLIPS.map((c, i) => {
       const t = store.newTrack(c.name, loaded[i]);
       t.gain = c.gain;
       t.mute = c.mute;
       t.spec = c.spec;
-      store.tracks.push(t);
+      return t;
     });
-    store.selected = store.tracks[1].id;
     player.position = 0;
     setText($("dm-session-name"), "Round the Moon, a field report");
-    store.commit("Open the Round the Moon session");
+    const kept = store.openSession(tracks, since, tracks[1], "Open the Round the Moon session");
     timeline.fit();
-    store.say("Round the Moon: launch radio, narration, piano and Saturn plasma waves. Select a track and try a tool");
+    store.say(`Round the Moon: launch radio, narration, piano and Saturn plasma waves${keptNote(kept)}. Select a track and try a tool`);
   } catch (err) {
     if (token !== loadToken) return;
     store.say(`The session media did not load (${(err as Error).message}); using the synthetic samples`);
-    loadSynthetic();
+    loadSynthetic(since);
   }
 }
 

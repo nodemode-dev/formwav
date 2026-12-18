@@ -168,7 +168,6 @@ export class Timeline {
       if (b && b.dataset.act !== "gain") this.onTrackAction(t.id, b.dataset.act!);
     });
     row.gain.addEventListener("input", () => this.onTrackAction(t.id, "gain", Number(row.gain.value)));
-    this.tracksEl.append(el);
     return row;
   }
 
@@ -176,9 +175,13 @@ export class Timeline {
     const ids = new Set(this.store.tracks.map((t) => t.id));
     for (const [id, r] of this.rows) if (!ids.has(id)) { r.el.remove(); this.rows.delete(id); }
     let i = 0;
+    let prev: Element | null = null;
     for (const t of this.store.tracks) {
       let r = this.rows.get(t.id);
       if (!r) { r = this.makeRow(t); this.rows.set(t.id, r); }
+      const at: Element | null = prev ? prev.nextElementSibling : this.tracksEl.firstElementChild;
+      if (at !== r.el) this.tracksEl.insertBefore(r.el, at);
+      prev = r.el;
       i++;
       const css = `var(${t.color})`;
       if (r.el.style.getPropertyValue("--dm-track") !== css) r.el.style.setProperty("--dm-track", css);
