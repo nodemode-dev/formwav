@@ -2,10 +2,19 @@
 
 Rationale and removed-code notes for the produce demo. Source files here stay comment-free; what they would have said lives here.
 
-Current build version: v2.48.2
-Last updated: 2026-12-17 · v2.48.2 an odd-length WAV export ends with its pad byte (issue #64); 2026-11-10 · v2.26.2 the config's paths are file system paths; 2026-11-07 · v2.23.3 first version of the demo
+Current build version: v2.48.3
+Last updated: 2026-12-17 · v2.48.3 a file opened while the session loads stays (issue #67); 2026-12-17 · v2.48.2 an odd-length WAV export ends with its pad byte (issue #64); 2026-11-10 · v2.26.2 the config's paths are file system paths; 2026-11-07 · v2.23.3 first version of the demo
 
 ---
+
+## v2.48.3 a file opened while the session loads stays
+
+- refers-to: src/main.ts :: adopt, the loadAll then (store.reset was here); built into assets/produce.js
+- kind: fix
+- logged: v2.48.3 · 2026-12-17
+- The same fault as the Mix demo's issue #67: Open or a drop during "Loading the session media" placed the file on its own track, then `store.reset(buildSession())` replaced the whole document and the history, and the track was gone (its sound stayed in the Sounds list).
+- Now the built Cold Open document adopts what the page holds when it lands: its tracks go after the session's seven, with new ids from the session's counter (tracks, clips, effects and markers share one id space, so each is renumbered and an effect's automation key `id:param` follows its effect), colours by position, markers merged and sorted by beat, and a region the person drew kept. With nothing to adopt it resets as before. With something, the history is kept and "Open Cold Open" is one more step; the selected track and clip follow their new ids.
+- Checked in headless Chrome: from `file://`, 0 of 10 reloads kept an early import before and 10 of 10 after, listed eighth; with the packs held back over a loopback server, 3 of 3 kept, then undo leaves only the person's track and redo brings Cold Open back.
 
 ## v2.48.2 an odd-length WAV export ends with its pad byte
 

@@ -67,7 +67,7 @@ function describe(): void {
   if (sourceSel.value !== s.id) sourceSel.value = s.id;
 }
 
-async function openSource(id: string): Promise<void> {
+async function openSource(id: string): Promise<boolean> {
   const src = bench.sources.find((s) => s.id === id)!;
   const token = ++loadToken;
   player.stop();
@@ -78,17 +78,19 @@ async function openSource(id: string): Promise<void> {
       const def = SOURCES.find((d) => d.id === id)!;
       src.x = await decodeSource(def, bench.rate);
     } catch (err) {
+      if (token !== loadToken) return false;
       views.setLoading(false);
       bench.say(`Could not load the recording (${(err as Error).message})`);
-      return;
+      return false;
     }
-    if (token !== loadToken) return;
+    if (token !== loadToken) return false;
   }
   player.position = 0;
   views.clearSel();
   views.clearBox();
   views.setLoading(false);
   bench.select(id);
+  return true;
 }
 
 sourceSel.addEventListener("change", () => void openSource(sourceSel.value));
@@ -236,10 +238,12 @@ async function addFile(f: File): Promise<void> {
     const name = f.name.replace(/\.[^.]+$/, "") || "Your audio";
     bench.addSource({ id, name, sub: `Your file, first ${Math.min(120, Math.round(x.length / bench.rate))} s, mixed to mono. Nothing leaves this page`, tags: ["Your audio"], x, custom: true }, cloneChain(PRESETS.custom));
     sourceSel.append(new Option(name, id));
+    loadToken++;
     player.stop();
     player.position = 0;
     views.clearSel();
     views.clearBox();
+    views.setLoading(false);
     bench.select(id);
     bench.commit(`Open ${f.name}`);
   } catch (err) {
@@ -355,4 +359,4 @@ requestAnimationFrame(() => {
   document.body.classList.add("app-ready");
   loop();
 });
-void openSource("onestep").then(() => bench.commit("Open the recording"));
+void openSource("onestep").then((opened) => { if (opened) bench.commit("Open the recording"); });

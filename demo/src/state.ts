@@ -57,6 +57,23 @@ export class Store {
     return { id, name, color: COLORS[(id - 1) % COLORS.length], chans, mute: false, solo: false, gain: 0, spec: false };
   }
 
+  get issued(): number {
+    return this.nextId;
+  }
+
+  openSession(tracks: Track[], since: number, pick: Track, label: string): Track[] {
+    const kept = this.tracks.filter((t) => t.id >= since);
+    const mine = kept.some((t) => t.id === this.selected);
+    if (!kept.length) this.reset();
+    this.tracks = [...tracks, ...kept];
+    if (!mine) {
+      this.selected = pick.id;
+      this.sel = null;
+    }
+    this.commit(label);
+    return kept;
+  }
+
   reset(): void {
     this.tracks = [];
     this.selected = null;
