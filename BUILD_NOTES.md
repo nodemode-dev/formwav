@@ -17,6 +17,12 @@ formcompiler runs `./build_macos_app`, `build_windows_app.ps1` and `BUNDLES=deb,
 - `android/app/src/main/java/ai/nodemode/formwav/Termux.kt` is the suite's shared file; copy a new version over it with only the package line changed.
 - numpy is Chaquopy's 1.26.2 for Python 3.13 (the desktop has 2.5.2).
 
+## Checks run for 2.48.4 (2026-12-18)
+
+- Issue #69 against a real engine (the 2.48.3 engine, formwav-dsp built here with ALSA headers) and the built window in headless Chromium 161: File > Open the demo session with POST /api/projects/demo held by page.route, a 1 s mono 48 kHz WAV imported through `.fw-file`, then the request released. Before the fix: 1 lane and Undo enabled, then the demo's 6 lanes, Undo disabled, Ctrl+Z nothing. After: the question once; Cancel keeps 1 lane with Undo enabled and Ctrl+Z takes the import back; OK opens the demo. Nothing imported: the demo opens with no question. The same at 4x CPU throttling and 150 ms latency. The notice read in German from the new table.
+- `tsc --noEmit` and `vite build` clean. backend tests (not e2e) 663 passed, 66 skipped; `tests/e2e/test_interface.py` 40 passed, with the WebAssembly core built into `frontend/public/core` as `frontend/oc_install` does (without it every interface test fails on its 404).
+- Not run: the desktop and Android builds, Firefox and WebKit, Windows and macOS.
+
 ## Checks run for 2.48.3 (2026-12-17)
 
 - Issue #67 in headless Chrome against the built Mix demo from `file://`, a 1 s mono 16-bit WAV opened while the status said "Loading the session media", 10 reloads each: before the fix 0 of 10 kept it, after 10 of 10 (listed sixth). The Produce demo the same way: 0 of 10 before, 10 of 10 after.
