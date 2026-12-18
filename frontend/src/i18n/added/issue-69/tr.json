@@ -1,0 +1,4 @@
+{
+  "Kept the current session; the new one was not opened": "Geçerli oturum korundu; yenisi açılmadı",
+  "The session changed while the new one was loading. Replace it anyway? The changes will be lost.": "Yenisi yüklenirken oturum değişti. Yine de değiştirilsin mi? Değişiklikler kaybolacak."
+}

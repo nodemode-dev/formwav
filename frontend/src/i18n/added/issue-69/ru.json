@@ -1,0 +1,4 @@
+{
+  "Kept the current session; the new one was not opened": "Текущая сессия сохранена; новая не открыта",
+  "The session changed while the new one was loading. Replace it anyway? The changes will be lost.": "Сессия изменилась, пока загружалась новая. Всё равно заменить? Изменения будут потеряны."
+}

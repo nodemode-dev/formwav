@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.48.4
+
+A fix for opening a session while you keep working, from issue #69.
+
+### Fixed
+
+- A file imported while File > Open the demo session is still making the demo no longer disappears when the demo arrives. Before, the demo replaced the session without asking again, and Undo could not bring the track back. Now formwav asks whether to replace the session that changed: Cancel keeps your track and its Undo history, OK opens the demo. With nothing done in the meantime, the demo opens as before.
+- The same goes for every other way of opening a session that waits for formwav to load it: File > Open, Home's Demos and Templates, a session opened from the cloud or with the desktop app, recovering unsaved work, and importing an AAF, OMF, Audacity project or EDL.
+
 ## 2.48.3
 
 A fix for the browser demos, from issue #67.

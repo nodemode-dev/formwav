@@ -1,0 +1,4 @@
+{
+  "Kept the current session; the new one was not opened": "Nykyinen sessio säilytettiin; uutta ei avattu",
+  "The session changed while the new one was loading. Replace it anyway? The changes will be lost.": "Sessio muuttui, kun uutta ladattiin. Korvataanko se silti? Muutokset menetetään."
+}
