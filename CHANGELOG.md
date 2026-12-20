@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.48.5
+
+A fix for starting FormWav on some Windows PCs.
+
+### Fixed
+
+- Windows: FormWav starts on a PC where Windows' system information service (WMI) is slow or does not answer. Before, it waited 90 seconds and then said "FormWav could not start: it waited 90 seconds for its engine to say which address it serves on", at every start: the engine asked that service for the processor type and waited for an answer that never came. It now reads the processor type from Windows directly.
+- The same fix keeps noise removal and the other features that load the speech and noise models from waiting on that service.
+
+### Improved
+
+- If the engine is still starting after 30 seconds, it writes in its log where it is, and the message FormWav shows when a start fails includes that line.
+
 ## 2.48.4
 
 A fix for opening a session while you keep working, from issue #69.

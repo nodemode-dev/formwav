@@ -2,7 +2,8 @@
 
 Living log of all comment content, explainers, rationale, TODOs and removed code for the Rust side. Source files stay comment-free per dev-rules `sub-skills/hashout-log/SUB-SKILL.md`; everything they would have said lives here. Read this first, then edit code surgically.
 
-Current build version: v2.48.4
+Current build version: v2.48.5
+Last updated: 2026-12-20 · v2.48.5, no native change: the version only (the Windows start fix is in the engine, ../backend/HASHOUT_LOG.md#no-wmi).
 Last updated: 2026-12-18 · v2.48.4, no native change: the version only (issue #69 is a frontend fix, ../frontend/HASHOUT_LOG.md).
 Last updated: 2026-12-17 · v2.48.3, no native change: the version only (issue #67 is a demo fix, ../demo/HASHOUT_LOG.md).
 Last updated: 2026-12-17 · v2.48.2, no native change. Issue #64 (a demo WAV without its pad byte, ../demo/HASHOUT_LOG.md): formwav-host/src/wav.rs write, the only WAV writer in the Rust crates, writes 32-bit float, so its data size is never odd; formwav-nyquist's fwnyq writes through libsndfile, which pads.
