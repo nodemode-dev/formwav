@@ -30,6 +30,7 @@ LOG_HANDLER = "formwav-file"
 LOG_BYTES = 1_048_576
 LOG_KEEP = 3
 LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
+START_REPORT = 30
 
 
 def resource_dir() -> str:
@@ -134,6 +135,9 @@ def main() -> int:
     from app.core import no_window
 
     no_window.install()
+    from app.core import machine
+
+    machine.no_wmi()
     if "--selfcheck" in sys.argv:
         return selfcheck()
     if "--mcp-stdio" in sys.argv:
@@ -187,6 +191,25 @@ def give_up(lock: Path) -> None:
             lock.unlink()
     except OSError:
         pass
+
+
+def watch_start(seconds: float):
+    import threading
+    import traceback
+
+    done = threading.Event()
+    main = threading.get_ident()
+
+    def report() -> None:
+        if done.wait(seconds):
+            return
+        frame = sys._current_frames().get(main)
+        steps = traceback.extract_stack(frame)[-5:] if frame is not None else []
+        where = " <- ".join(f"{Path(step.filename).name}:{step.lineno} {step.name}" for step in reversed(steps)) or "an unknown place"
+        logging.getLogger("formwav").warning("still starting after %d seconds, at %s", seconds, where)
+
+    threading.Thread(target=report, name="formwav-start-watch", daemon=True).start()
+    return done
 
 
 def watch_shell(lock: Path) -> None:
@@ -261,6 +284,7 @@ def run_engine(data: Path, lock: Path) -> int:
     load_env(data / ".env")
     os.environ.setdefault("FORMWAV_MODELS_ROOT", str(data / "models"))
     os.environ.setdefault("FORMWAV_DIST", os.path.join(resource_dir(), "frontend_dist"))
+    starting = watch_start(START_REPORT)
     import uvicorn
 
     from app.main import app as fastapi_app
@@ -286,6 +310,7 @@ def run_engine(data: Path, lock: Path) -> int:
 
     if window_key.stdout_mode():
         print(window_key.LINE + window_key.KEY, flush=True)
+    starting.set()
     uvicorn.run(fastapi_app, host="127.0.0.1", port=port, log_level="info", log_config=log_config())
     return 0
 

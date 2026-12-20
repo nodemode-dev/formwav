@@ -3,7 +3,6 @@ own command-line build, deep-filter v0.5.6, so formwav's output is the reference
 
 import hashlib
 import os
-import platform
 import shutil
 import subprocess
 import tempfile
@@ -11,6 +10,8 @@ import urllib.request
 from pathlib import Path
 
 import numpy as np
+
+from ..core import machine
 
 VERSION = "0.5.6"
 RATE = 48000
@@ -34,7 +35,7 @@ def binary() -> Path:
         return Path(given)
     if _checked is not None and _checked.is_file():
         return _checked
-    key = (platform.system(), platform.machine())
+    key = (machine.system_name(), machine.machine())
     if key not in _ASSETS:
         raise RuntimeError(f"no DeepFilterNet build for {key[0]} on {key[1]}")
     asset, sha = _ASSETS[key]

@@ -4,7 +4,6 @@ import contextlib
 import hashlib
 import logging
 import os
-import platform
 import shutil
 import sys
 import tarfile
@@ -12,6 +11,7 @@ import tempfile
 import threading
 from pathlib import Path
 
+from .core import machine
 from .ffmpeg_record import FILES, RELEASE
 
 SOURCES = (
@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 
 
 def host_triple() -> str:
-    arch = "aarch64" if platform.machine().lower() in ("arm64", "aarch64") else "x86_64"
+    arch = "aarch64" if machine.machine().lower() in ("arm64", "aarch64") else "x86_64"
     if sys.platform == "android":
         return f"{arch}-linux-android"
     if sys.platform == "darwin":
