@@ -2,7 +2,8 @@
 
 Living log of all comment content, explainers, rationale, TODOs and removed code for the backend. Source files stay comment-free per dev-rules `sub-skills/hashout-log/SUB-SKILL.md`; everything they would have said lives here, indexed. Read this first, then edit code surgically.
 
-Current build version: v2.48.4
+Current build version: v2.48.5
+Last updated: 2026-12-20 · v2.48.5 releases the entry headed "after v2.48.4" (heading left as written): the engine never asks WMI, so a Windows PC whose WMI does not answer no longer holds the engine's start, and a start still going after 30 seconds logs where it stands (#no-wmi).
 Last updated: 2026-12-18 · v2.48.4, no backend change: the version only. Issue #69 (a track imported while File > Open the demo session waits on POST /api/projects/demo was dropped) is a frontend fix (../frontend/HASHOUT_LOG.md); the route is unchanged.
 Last updated: 2026-12-17 · v2.48.3, no backend change: the version only. Issue #67 (a track opened while the Mix demo's session loads was dropped) is fixed in the demos (../demo/HASHOUT_LOG.md).
 Last updated: 2026-12-17 · v2.48.2, no backend change. Issue #64 (the Mix demo's 24-bit mono WAV without its pad byte, ../demo/HASHOUT_LOG.md) led to a check of every WAV writer here for the same fault: app/services/render.py wav_float32_stereo (RIFF and RF64), demo.py _wav, surround.py wav_float, aup_project.py _wav_bytes and routers/native_audio.py and the take encoder in routers/room.py write 32-bit float, so the data size is a multiple of 4 and never odd; adm.py _chunk already pads every odd chunk (24-bit data, axml); routers/render.py _with_cues pads each labl, and its cue and ltxt chunks are even; the Python wave writers (local_dub.py, local_speech.py, providers.py, soundfont.py) are 16-bit, so even; the 16 and 24-bit exports, AIFF, RF64 and bext go through ffmpeg (services/export.py), and soundfile writes through libsndfile, both of which pad.

@@ -17,6 +17,13 @@ formcompiler runs `./build_macos_app`, `build_windows_app.ps1` and `BUNDLES=deb,
 - `android/app/src/main/java/ai/nodemode/formwav/Termux.kt` is the suite's shared file; copy a new version over it with only the package line changed.
 - numpy is Chaquopy's 1.26.2 for Python 3.13 (the desktop has 2.5.2).
 
+## Checks run for 2.48.5 (2026-12-20)
+
+- The Windows start (backend/HASHOUT_LOG.md#no-wmi), from source on Linux: a normal start of `desktop_entry.py` as the shell starts it answers /api/health with 200 and logs no warning after 33 seconds. With `platform.machine` made to never return (a WMI query with no answer), the 2.48.4 engine logs only "engine started" and prints nothing, the tester's dialog exactly; 2.48.5 logs "still starting after 30 seconds, at ... machine.py:19 machine <- ffmpeg_fetch.py:27 host_triple" at 30 seconds. With `sys.platform` set to win32 and `platform.machine`, `system` and `uname` held, `machine()` and `host_triple()` return at once.
+- The shipped 2.48.4 Windows portable zip, read: its engine is Python 3.12.10 with `_wmi.pyd`, whose `platform.machine()` asks WMI with no time limit on the query (CPython 3.12.10 PC/_wmimodule.cpp).
+- backend tests (not e2e): the same results on main and on this branch, 300 passed; the failures and errors on both come from this machine having no built audio core and no models.
+- Not run: a Windows build, the tester's PC, the window tests, macOS.
+
 ## Checks run for 2.48.4 (2026-12-18)
 
 - Issue #69 against a real engine (the 2.48.3 engine, formwav-dsp built here with ALSA headers) and the built window in headless Chromium 161: File > Open the demo session with POST /api/projects/demo held by page.route, a 1 s mono 48 kHz WAV imported through `.fw-file`, then the request released. Before the fix: 1 lane and Undo enabled, then the demo's 6 lanes, Undo disabled, Ctrl+Z nothing. After: the question once; Cancel keeps 1 lane with Undo enabled and Ctrl+Z takes the import back; OK opens the demo. Nothing imported: the demo opens with no question. The same at 4x CPU throttling and 150 ms latency. The notice read in German from the new table.
