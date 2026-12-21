@@ -5,6 +5,12 @@ if [ "${1:-}" = desktop ] && [ "${2:-}" = build ]; then
   [ "$(uname -s)" = Darwin ] && exec ./build_macos_app
   exec ./build_linux_app
 fi
+if [ "${1:-}" = mcp ] || [ "${1:-} ${2:-}" = "run mcp" ]; then
+  export FORMWAV_ENGINE="${FORMWAV_ENGINE:-http://127.0.0.1:${FORMWAV_PORT:-8060}}"
+  python=backend/venv/bin/python
+  [ -x "$python" ] || python=python3
+  exec "$python" backend/desktop_entry.py "$@"
+fi
 case "${1:-}" in
   app) shift; exec ./build_app "$@" ;;
   install) shift; exec ./formwav_oc_install "$@" ;;
@@ -32,6 +38,7 @@ case "${1:-}" in
     echo "./formwav cli list|describe <id>|run <id> key=value   formwav's commands on the open session"
     echo "./formwav cli extensions | extension <id> <command>   the extensions loaded in the window, and their commands"
     echo "./formwav cli headless run --in FILE.fmw|--demo --cmd JSON --bounce OUT.wav   engine commands with no window"
+    echo "./formwav run mcp [--check]   formwav's MCP server on standard input and output, or what it offers in one line"
     echo "./formwav agents sync [--check]   write agents/manifest.json, or check that it is current"
     echo "./formwav doctor       what is installed"
     exit 0 ;;

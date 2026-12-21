@@ -129,7 +129,7 @@ formwav's window must be open, because the commands run in it. The first time an
 
 In the window, the Terminal button opens a terminal dock with shell tabs, a Chat tab and tabs for Claude Code, Codex, OpenCode, Grok Build, Cursor, Antigravity and Ollama (Ollama chats with the model chosen for it in Preferences): each runs your own installed program, already connected to formwav's tools with a token of its own, so the window does not ask about it; setting Outside agents to Blocked in Settings > Agents stops these tabs too. A program that is not on the computer gets an Install button in the dock's More agents (and Install commands in the palette): one click runs its maker's own install command in a new tab, with the command shown, and the program opens there when it is done.
 
-`.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo, and Settings > Agents adds formwav to Claude Code, Codex, Cursor, Antigravity or Claude Desktop for your user account in one click. The engine also serves MCP at `http://127.0.0.1:8060/mcp`, and `backend/formwav_mcp/serve` runs a standalone stdio server. See [`AGENTS.md`](AGENTS.md).
+`.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo, and Settings > Agents adds formwav to Claude Code, Codex, Cursor, Antigravity or Claude Desktop for your user account in one click. The engine also serves MCP at `http://127.0.0.1:8060/mcp`, and `./formwav run mcp` (`formwav-engine run mcp` in the installed app) runs a stdio server that lists its tools even with FormWav closed; add `--check` for one line that says what it offers. See [`AGENTS.md`](AGENTS.md).
 
 ### The in-app agent's provider
 

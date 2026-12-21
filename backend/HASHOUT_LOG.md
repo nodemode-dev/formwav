@@ -78,6 +78,7 @@ backend/
 
 ## Table of contents
 
+- [One command for the MCP server, answered with FormWav closed (v2.49.0)](#run-mcp)
 - [On Windows no read of stdin waits while the engine runs (after v2.48.5)](#stdin-deadlock)
 - [The engine never asks WMI, and a start that hangs says where (after v2.48.4)](#no-wmi)
 - [A plug-in's own editor opens on the instance that plays (v2.48.0)](#live-editor)
@@ -176,6 +177,18 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## engine_start.py, formwav_mcp/plain.py, formwav_mcp/server.py, desktop_entry.py, ../scripts/agents.py, ../formwav, ../formwav.bat · One command for the MCP server, answered with FormWav closed (v2.49.0) {#run-mcp}
+
+- refers-to: engine_start.py :: `prepare`, `check`, `MCP_WORDS`; formwav_mcp/plain.py :: `MCPServer`, `ToolAnnotations`, `ToolError`, `running`, `main`; formwav_mcp/server.py (the SDK import's fallback); desktop_entry.py :: `mcp`, `main`; ../scripts/agents.py :: `launch`, `START`
+- kind: feature
+- logged: v2.49.0 · 2026-12-21 · the family's one MCP command
+- `formwav-engine run mcp` (also `mcp`, `--mcp`) serves the same 37 tools as backend/formwav_mcp/serve. initialize and the lists answer from the engine itself, with no window, display or network. A tool call looks for the running app (its engine-port file, or FORMWAV_ENGINE), opens the app beside a packaged engine once when none answers (not with FORMAI_MCP_NO_OPEN=1) and waits up to 60 seconds, else answers with an error that says to open FormWav.
+- The MCP SDK cannot be packed with the engine: mcp 2.2.0 needs Starlette 1, FastAPI 0.115.14 needs Starlette 0.46. plain.py therefore gives server.py the three names it takes from the SDK, with the argument schemas made by pydantic from the same signatures. Compared with the SDK's own answers on 2026-12-21: the same 37 names in the same order, the same input and output schemas (field titles aside) and annotations; descriptions differ only in leading spaces.
+- `--mcp-stdio`, which Settings > Agents writes, still relays to the open window's own tools (services/mcp_stdio.py) while FormWav is open or FORMWAV_MCP_URL names an address; with FormWav closed it used to refuse initialize, so the client dropped the server, and now it serves the 37 tools instead.
+- engine_start.py is the family's shared file, byte for byte; its `prepare` also does what core/machine.py `no_wmi` did in `main`. machine.py keeps the two names for app code. `no_window.install()` stays the first line of `main` (tests/test_no_window.py).
+- `run mcp --check` prints one JSON line (app, version, tools, transports) and exits 0, or 1 when the server does not answer.
+- agents/manifest.json names the program and its words under mcp.launch, read from tauri.conf.json's externalBin (the one ending in -engine, never a helper) and MCP_WORDS.
 
 ## core/shell_pipe.py, desktop_entry.py, ../src-tauri/src/engine_start.rs, ../src-tauri/src/main.rs · On Windows no read of stdin waits while the engine runs (after v2.48.5) {#stdin-deadlock}
 
@@ -3734,6 +3747,13 @@ What the release gate's interface run checked, kept. An engine serves the built 
 ---
 
 ## .github/workflows {#workflows}
+
+### checks.yml · Linux packages from the fastest mirror, and pip kept between runs (v2.49.0)
+- refers-to: .github/workflows/checks.yml (the `window`, `engine`, `firefox` and `shell` jobs)
+- kind: ci
+- logged: v2.49.0 · 2026-12-21
+
+The "Apt mirror fallback" step removed Azure's mirror, the fastest one from a GitHub runner, and pinned one slow mirror. formcompiler's `actions/linux-packages` measures the mirrors and orders them, installs the packages from the repository's cache when it has them, and keeps Playwright's browsers (1.63.0, one cache a job); the `playwright install --with-deps` lines stay and find them. It installs without recommended packages; pulseaudio depends on pulseaudio-utils, so `pactl` is there. The packages it installs in the `engine` job are the tests' ffmpeg and ALSA for the core's native audio. setup-python keeps pip's downloads, keyed on the requirement files each job installs.
 
 ### checks.yml · the window job and npm audit (v2.21.7)
 - refers-to: .github/workflows/checks.yml (the `interface` job's audit step, the new `window` job)
