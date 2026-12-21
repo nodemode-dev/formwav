@@ -133,7 +133,7 @@ In the window, the Terminal button opens a terminal dock with shell tabs, a Chat
 
 ### The in-app agent's provider
 
-The in-app agent's model runs where Preferences, Keys and Models says: OpenCode, OpenCode Go, Anthropic (the default, with the key and model you already set), OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or a provider of your own that speaks the OpenAI API, each with its address, model (List models asks the provider) and key. Keys stay in the system's password store, or a file only you can read, and go only to that provider's address, over https or to this computer.
+The in-app agent's model runs where Preferences, Keys and Models says: OpenCode, OpenCode Go, Anthropic (the default, with the key and model you already set), OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or a provider of your own that speaks the OpenAI API, each with its address, model (List models asks the provider) and key. Keys stay in the system's password store, or an encrypted file only you can read, and go only to that provider's address, over https or to this computer.
 
 ## Menus and the window
 
@@ -195,7 +195,7 @@ cd formwav
 ./formwav                # web UI at http://localhost:3060
 ```
 
-On Windows use `formwav_oc_install.bat` and `formwav.bat`. Optional keys (`ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `FAL_KEY`) are set in Preferences > Keys and Models, which keeps them in the system password store (a file only you can read where there is none); a key in `backend/.env` or the environment comes first, as in FormVis, and the row says so. Preferences > Models on this computer installs, removes and measures the models the engine runs here, shows each one's download size and about how long it takes before you install it, and opens their folder.
+On Windows use `formwav_oc_install.bat` and `formwav.bat`. Optional keys (`ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `FAL_KEY`) are set in Preferences > Keys and Models, which keeps them in the system password store (an encrypted file only you can read where there is none); a key in `backend/.env` or the environment comes first, as in FormVis, and the row says so. Preferences > Models on this computer installs, removes and measures the models the engine runs here, shows each one's download size and about how long it takes before you install it, and opens their folder.
 
 > **Status:** live. FormWav is built and released for macOS, Windows and Linux.
 

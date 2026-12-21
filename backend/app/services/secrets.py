@@ -1,7 +1,8 @@
 """API keys kept by the engine, set from Preferences, kept exactly as FormVis keeps its keys (its services/secrets.py,
 1.52.5 and 1.98.9), with formwav's service name: in the system's password store (macOS Keychain, Windows Credential
-Manager, the Secret Service on Linux) through keyring (MIT), or, where there is none, in a file in the data folder
-readable only by the user. A password store that fails leaves the key in the file: a key is never lost.
+Manager, the Secret Service on Linux) through keyring (MIT), or, where there is none, sealed with AES-GCM in
+keys-file.json in the data folder, readable only by the user, its key in secrets/.store-key. A password store that fails
+leaves the key in that file: a key is never lost and never written in plain text.
 
 A key in the environment (backend/.env fills it at start) comes first, as in FormVis: Preferences shows it as set in the
 environment and its Clear stays off, since the engine cannot forget it. The page never receives a key: `summary` gives
@@ -14,6 +15,7 @@ without a keys.json entry is asked for once a session."""
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -103,13 +105,85 @@ def _entry(name: str) -> dict | None:
     return found if isinstance(found, dict) else None
 
 
+SEALED = "fws1:"
+AAD = b"formwav-secret"
+
+
+def _seal_path() -> Path:
+    return data_dir() / "secrets" / ".store-key"
+
+
+def _seal_key(create: bool) -> bytes | None:
+    path = _seal_path()
+    try:
+        found = path.read_bytes()
+        if len(found) == 32:
+            return found
+    except OSError:
+        pass
+    if not create:
+        return None
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(path.parent, 0o700)
+    except OSError:
+        pass
+    made = os.urandom(32)
+    fd, temp = tempfile.mkstemp(dir=path.parent, prefix=".seal-", suffix=".tmp")
+    try:
+        os.chmod(temp, 0o600)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(made)
+        os.replace(temp, path)
+    except BaseException:
+        try:
+            os.unlink(temp)
+        except OSError:
+            pass
+        raise
+    return made
+
+
+def _seal(value: str) -> str:
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    nonce = os.urandom(12)
+    return SEALED + base64.b64encode(nonce + AESGCM(_seal_key(True)).encrypt(nonce, value.encode("utf-8"), AAD)).decode("ascii")
+
+
+def _unseal(text: str) -> str | None:
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    key = _seal_key(False)
+    if key is None:
+        return None
+    try:
+        raw = base64.b64decode(text[len(SEALED):])
+        return AESGCM(key).decrypt(raw[:12], raw[12:], AAD).decode("utf-8")
+    except (ValueError, InvalidTag):
+        return None
+
+
 def _file_read(name: str) -> str | None:
     value = _read(_file_path()).get(name)
+    if isinstance(value, str) and value.startswith(SEALED):
+        value = _unseal(value)
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
 def _file_write(name: str, value: str) -> None:
-    _write(_file_path(), {**_read(_file_path()), name: value})
+    _write(_file_path(), {**_read(_file_path()), name: _seal(value)})
+
+
+def seal_plain() -> int:
+    """Seals the keys 2.48.5 and earlier left in plain text; how many there were. Run once, before the engine serves."""
+    with _lock:
+        files = _read(_file_path())
+        plain = [name for name, value in files.items() if isinstance(value, str) and value and not value.startswith(SEALED)]
+        if plain:
+            _write(_file_path(), {**files, **{name: _seal(files[name].strip()) for name in plain}})
+        return len(plain)
 
 
 def _file_clear(name: str) -> None:
@@ -146,11 +220,11 @@ def _store():
 
 def where() -> dict:
     found = _store()
-    return {"store": "system" if found else "file", "backend": type(found).__name__ if found else "file readable only by you"}
+    return {"store": "system" if found else "file", "backend": type(found).__name__ if found else "encrypted file readable only by you"}
 
 
 #: The agent's language-model providers' keys (app/providers.py), kept here beside the ones above.
-PROVIDER_NAME = re.compile(r"^provider:[A-Za-z0-9-]{1,48}$")
+PROVIDER_NAME = re.compile(r"^(?:provider:[A-Za-z0-9-]{1,48}|cloud:(?:google|dropbox):(?:secret|refresh|access))$")
 
 
 def _check(name: str) -> None:
@@ -286,7 +360,7 @@ def put(name: str, value: str) -> str:
     """Keeps `value`; where it went: "system" or "file". The file copy goes only after keys.json names the key."""
     _check(name)
     value = value.strip()
-    if not value or len(value) > 512 or any(c.isspace() for c in value):
+    if not value or len(value) > (8192 if name.startswith("cloud:") else 512) or any(c.isspace() for c in value):
         raise ValueError(f"That does not look like a {KEYS.get(name, 'provider')} key.")
     with _lock:
         _asked.discard(name)
@@ -298,6 +372,13 @@ def put(name: str, value: str) -> str:
         _index_drop(name)
         _file_write(name, value)
         return "file"
+
+
+def seal(name: str, value: str) -> None:
+    """Keeps `value` in the sealed file without reaching the password store, for a plain copy found at start."""
+    _check(name)
+    with _lock:
+        _file_write(name, value)
 
 
 def delete(name: str) -> None:

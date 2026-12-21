@@ -76,6 +76,22 @@ def agent_model_save(body: dict = Body(...)) -> dict:
         raise HTTPException(422, str(err)) from err
 
 
+@router.get("/settings/dock-tour")
+def dock_tour() -> dict:
+    return {"seen": secrets._settings().get("dockTourSeen") is True}
+
+
+@router.put("/settings/dock-tour")
+def dock_tour_save(body: dict = Body(...)) -> dict:
+    if not isinstance(body.get("seen"), bool):
+        raise HTTPException(422, "seen is true or false")
+    with secrets._lock:
+        found = {**secrets._settings(), "dockTourSeen": body["seen"]}
+        secrets.data_dir().mkdir(parents=True, exist_ok=True)
+        secrets._write(secrets.data_dir() / "settings.json", found)
+    return {"seen": body["seen"]}
+
+
 @router.get("/settings/titlebar")
 def titlebar() -> dict:
     """Linux: whether the window uses the desktop's own titlebar (the shell reads desktopTitlebar when it opens the window)."""

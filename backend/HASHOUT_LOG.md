@@ -78,6 +78,7 @@ backend/
 
 ## Table of contents
 
+- [Keys and cloud sign-ins are never in plain text (v2.49.0)](#sealed-keys)
 - [One command for the MCP server, answered with FormWav closed (v2.49.0)](#run-mcp)
 - [On Windows no read of stdin waits while the engine runs (after v2.48.5)](#stdin-deadlock)
 - [The engine never asks WMI, and a start that hangs says where (after v2.48.4)](#no-wmi)
@@ -177,6 +178,17 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## services/secrets.py, routers/cloud.py, main.py, requirements*.txt · Keys and cloud sign-ins are never in plain text (v2.49.0) {#sealed-keys}
+
+- refers-to: services/secrets.py :: `_seal`, `_unseal`, `_seal_key`, `seal_plain`, `seal`, `SEALED`, `AAD`, `PROVIDER_NAME`; routers/cloud.py :: `_write`, `_secret`, `_forget`, `_session`, `KEPT`, `SECRETS`, `seal_plain`; main.py (the call before serving); tests/test_models_keys.py (one line: the file holds the name, not the key)
+- kind: fix
+- logged: v2.49.0 · 2026-12-21
+- With no system password store, keys-file.json held the key in plain text (0600). Its values are now `fws1:` + base64(nonce + AES-GCM), under a random 32-byte key in secrets/.store-key (0600 in a 0700 folder), as FormVis does. The file, its names and the order of stores are the same, so no saved key moves. It protects a copied settings file, not against a program running as the same user.
+- cloud.json held Google Drive's and Dropbox's tokens and Google's client secret in plain text. They are kept by services/secrets.py under cloud:[provider]:secret, refresh and access, and cloud.json says only "kept". The access token of an account that can refresh stays in memory, since it can be longer than Windows Credential Manager takes and lasts about an hour.
+- Migration: main.py seals any plain value once at import, before the engine serves, without touching the password store (no prompt at start); a sealed value moves to the store on its first use, as before.
+- cryptography 50.0.2 joins the engine's requirements (SecretStorage already brought it on Linux); 48.0.1 on an Intel Mac, the last with a wheel there; 42.0.8 on Android, Chaquopy's, as FormVis and formDAM pin.
+- Checked: tests/test_models_keys.py and test_cloud.py (the two that import media need the audio core).
 
 ## engine_start.py, formwav_mcp/plain.py, formwav_mcp/server.py, desktop_entry.py, ../scripts/agents.py, ../formwav, ../formwav.bat · One command for the MCP server, answered with FormWav closed (v2.49.0) {#run-mcp}
 

@@ -1,3 +1,4 @@
+import logging
 import mimetypes
 import os
 
@@ -12,12 +13,18 @@ from .core.version import VERSION
 from .core.window_key import WindowKeyGuard
 from .routers import agent, agents, claude, cloud, device_groups, extensions, formbridge, health, remote, room, share, media, midi, models, native_audio, presets, projects, providers, render, terminal
 from .services import plugins as plugin_service
+from .services import secrets as key_service
 
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/javascript", ".mjs")
 mimetypes.add_type("text/css", ".css")
 ffmpeg_fetch.start()
 plugin_service.apply_folders()  # the plug-in folders added in Settings, before anything loads a plug-in
+try:
+    key_service.seal_plain()
+    cloud.seal_plain()
+except (ImportError, OSError) as _seal_error:
+    logging.getLogger("formwav").warning("a saved key could not be sealed: %s", type(_seal_error).__name__)
 
 trust.install()
 app = FastAPI(title="formwav engine", version=VERSION)

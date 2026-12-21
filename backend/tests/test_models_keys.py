@@ -52,7 +52,7 @@ def test_a_key_is_kept_in_a_file_only_the_user_reads_and_never_comes_back(client
     assert got.json() == {"kept": "file", "set": True, "source": "file", "last4": KEY[-4:], "refused": False, "refusedAt": 0}
     assert KEY not in client.get("/api/keys").text
     path = data / "data" / "keys-file.json"
-    assert json.loads(path.read_text()) == {"FAL_KEY": KEY}
+    assert list(json.loads(path.read_text())) == ["FAL_KEY"] and KEY not in path.read_text()
     if os.name != "nt":
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert secrets.get("FAL_KEY") == KEY
