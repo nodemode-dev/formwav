@@ -1,0 +1,10 @@
+{
+  "Show agent dock tour again": "Znovu ukázat prohlídku panelu agentů",
+  "Agent dock tour": "Prohlídka panelu agentů",
+  "A short tour of the agent dock; it shows by itself only the first time the dock opens": "Krátká prohlídka panelu agentů; sama se ukáže jen při prvním otevření panelu",
+  "The tour starts the next time you open the agent dock.": "Prohlídka začne, až příště otevřete panel agentů.",
+  "Drag to resize, double-click to reset": "Tažením změníte velikost, dvojklikem ji obnovíte",
+  "Key saved in an encrypted file only you can read.": "Klíč je uložen v zašifrovaném souboru, který můžete číst jen vy.",
+  "No system password store was found: keys are kept in an encrypted file only you can read.": "Systémové úložiště hesel nebylo nalezeno: klíče jsou v zašifrovaném souboru, který můžete číst jen vy.",
+  "Skip": "Přeskočit"
+}

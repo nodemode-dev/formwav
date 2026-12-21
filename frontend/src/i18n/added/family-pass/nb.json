@@ -1,0 +1,10 @@
+{
+  "Show agent dock tour again": "Vis omvisningen i agentpanelet igjen",
+  "Agent dock tour": "Omvisning i agentpanelet",
+  "A short tour of the agent dock; it shows by itself only the first time the dock opens": "En kort omvisning i agentpanelet; den vises av seg selv bare første gang panelet åpnes",
+  "The tour starts the next time you open the agent dock.": "Omvisningen starter neste gang du åpner agentpanelet.",
+  "Drag to resize, double-click to reset": "Dra for å endre størrelsen, dobbeltklikk for å tilbakestille",
+  "Key saved in an encrypted file only you can read.": "Nøkkelen er lagret i en kryptert fil som bare du kan lese.",
+  "No system password store was found: keys are kept in an encrypted file only you can read.": "Fant ikke noe passordlager i systemet: nøklene ligger i en kryptert fil som bare du kan lese.",
+  "Skip": "Hopp over"
+}

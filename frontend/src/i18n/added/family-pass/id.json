@@ -1,0 +1,10 @@
+{
+  "Show agent dock tour again": "Tampilkan lagi tur panel agen",
+  "Agent dock tour": "Tur panel agen",
+  "A short tour of the agent dock; it shows by itself only the first time the dock opens": "Tur singkat panel agen; muncul sendiri hanya saat panel pertama kali dibuka",
+  "The tour starts the next time you open the agent dock.": "Tur dimulai saat Anda membuka panel agen berikutnya.",
+  "Drag to resize, double-click to reset": "Seret untuk mengubah ukuran, klik dua kali untuk mengembalikan",
+  "Key saved in an encrypted file only you can read.": "Kunci disimpan dalam berkas terenkripsi yang hanya bisa Anda baca.",
+  "No system password store was found: keys are kept in an encrypted file only you can read.": "Penyimpanan kata sandi sistem tidak ditemukan: kunci disimpan dalam berkas terenkripsi yang hanya bisa Anda baca.",
+  "Skip": "Lewati"
+}

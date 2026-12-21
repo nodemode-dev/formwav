@@ -1,6 +1,7 @@
 import { icon as fvIcon } from "../vendor/formvis/icons";
 import { DEFAULT_ACCENT, DEFAULT_THEME, isLight, readChoice, setAccent, setIntensity, setTheme, THEMES } from "./themes";
 import { homeAtLaunch, setHomeAtLaunch } from "./home";
+import { setDockTourSeen } from "../dock-tour";
 import type { Engine } from "../engine";
 import { armedTrack } from "./arm";
 import { dockFloating, HEIGHT_KEY } from "./dock";
@@ -53,6 +54,7 @@ const SECTIONS: [id: string, label: string, icon: string][] = [
   ["about", "About", "info"],
 ];
 const RAIL_KEY = "formwav.prefsRailCollapsed";
+const SPOT_KEY = "formwav.prefsSpot";
 const FOLD_ICON = `<span class="icon" style="width:16px;height:16px" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/></svg></span>`;
 
 /** The body of a section's card (`[data-prefs-body]`), for a section module that renders its own rows into it. */
@@ -175,6 +177,8 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     agents:
       group("Agents") +
       row("Agents", "Connect an AI agent to formwav's MCP server", btn("agents", "Agents…")) +
+      row("Agent dock tour", "A short tour of the agent dock; it shows by itself only the first time the dock opens", btn("dock-tour", "Show agent dock tour again")) +
+      `<p class="fw-prefs-note fw-prefs-tour-note" data-prefs-tour aria-live="polite"></p>` +
       (isAndroid() ? row("Agents in Termux", "Command line agents installed in Termux on this device; each one starts in Termux", `<span class="fw-prefs-state" data-prefs-termux>Looking in Termux...</span>`) + `<div class="fw-prefs-folders" data-prefs-termux-list></div>` : "") +
       group("Devices") +
       row("Devices on this network", "Pair a phone or tablet as a microphone; off until you turn it on", btn("devices", "Devices…")) +
@@ -184,7 +188,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
   dialog.innerHTML = `<div class="fw-prefs-head"><span class="fw-prefs-headicon">${fvIcon("settings", 16)}</span><h2 class="fw-prefs-title">Preferences</h2><button type="button" class="fw-prefs-x" data-prefs-act="done" aria-label="Close" title="Close">${fvIcon("close", 16)}</button></div>
 <div class="fw-prefs-pane">${SECTIONS.map(([id, label, ic], i) => `<section class="fw-prefs-sec${i ? "" : " is-current"}" data-prefs-sec="${id}" role="tabpanel"><button type="button" class="fw-prefs-sechead" data-prefs-fold="${id}" aria-expanded="true"><span class="fw-prefs-secicon">${fvIcon(ic, 16)}</span><span class="fw-prefs-seclabel">${label}</span><span class="fw-prefs-chev">${fvIcon("chevronDown", 16)}</span></button><div class="fw-prefs-secbody" data-prefs-body="${id}">${cards[id]}</div></section>`).join("")}</div>
 <div class="fw-prefs-foot"><button type="button" class="fw-prefs-done" data-prefs-act="done">Done</button></div>
-<div class="fw-prefs-rail"><nav class="fw-prefs-nav" role="tablist" aria-label="Sections">${SECTIONS.map(([id, label, ic], i) => `<button type="button" class="fw-prefs-tab${i ? "" : " is-active"}" role="tab" aria-selected="${i ? "false" : "true"}" data-prefs-tab="${id}" title="${label}"><span class="fw-prefs-tabicon">${fvIcon(ic, 18)}</span><span class="fw-prefs-tablabel">${label}</span></button>`).join("")}</nav><button type="button" class="fw-prefs-fold" data-prefs-rail-fold>${FOLD_ICON}</button></div>
+<div class="fw-prefs-rail"><nav class="fw-prefs-nav" role="tablist" aria-label="Sections">${SECTIONS.map(([id, label, ic], i) => `<button type="button" class="fw-prefs-tab${i ? "" : " is-active"}" role="tab" tabindex="${i ? -1 : 0}" aria-selected="${i ? "false" : "true"}" data-prefs-tab="${id}" title="${label}"><span class="fw-prefs-tabicon">${fvIcon(ic, 18)}</span><span class="fw-prefs-tablabel">${label}</span></button>`).join("")}</nav><button type="button" class="fw-prefs-fold" data-prefs-rail-fold>${FOLD_ICON}</button></div>
 <svg class="fw-prefs-wire" aria-hidden="true"><path class="fw-prefs-wire-shade"></path><path class="fw-prefs-wire-line"></path></svg><span class="fw-prefs-port" aria-hidden="true"></span>`;
   // FormVis's group cards: each group heading and the rows under it, up to the next heading, in one card
   for (const body of dialog.querySelectorAll<HTMLElement>("[data-prefs-body]")) {
@@ -259,6 +263,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     for (const b of nav.querySelectorAll<HTMLElement>("[data-prefs-tab]")) {
       const on = b.dataset.prefsTab === id;
       b.classList.toggle("is-active", on);
+      b.tabIndex = on ? 0 : -1;
       if (b.getAttribute("aria-selected") !== String(on)) b.setAttribute("aria-selected", String(on));
     }
     queueWire();
@@ -323,8 +328,61 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
   pane.addEventListener("scroll", queueSpy, { passive: true });
   new ResizeObserver(queueWire).observe(dialog);
   window.addEventListener("resize", queueWire);
-  // keys typed in the dialog stay in it (FormVis's Dialog): the window's shortcuts do not fire behind it
-  dialog.addEventListener("keydown", (e) => e.stopPropagation());
+  let spot = { x: 0, y: 0 };
+  const moveTo = (x: number, y: number) => {
+    const r = dialog.getBoundingClientRect();
+    if (!r.width) return;
+    const left = r.left - spot.x;
+    const top = r.top - spot.y;
+    spot = { x: Math.round(Math.min(Math.max(x, 48 - r.width - left), window.innerWidth - 48 - left)), y: Math.round(Math.min(Math.max(y, -top), window.innerHeight - 44 - top)) };
+    dialog.style.translate = spot.x || spot.y ? `${spot.x}px ${spot.y}px` : "";
+  };
+  const placeSpot = () => {
+    try {
+      const kept = JSON.parse(read(SPOT_KEY) ?? "null") as { x?: unknown; y?: unknown } | null;
+      if (typeof kept?.x === "number" && typeof kept.y === "number") moveTo(kept.x, kept.y);
+    } catch {
+      moveTo(0, 0);
+    }
+  };
+  head.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    const from = { ...spot };
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    head.setPointerCapture(e.pointerId);
+    head.classList.add("is-moving");
+    const move = (ev: PointerEvent) => moveTo(from.x + ev.clientX - x0, from.y + ev.clientY - y0);
+    const up = () => {
+      head.classList.remove("is-moving");
+      head.removeEventListener("pointermove", move);
+      head.removeEventListener("pointerup", up);
+      head.removeEventListener("pointercancel", up);
+      write(SPOT_KEY, JSON.stringify(spot));
+    };
+    head.addEventListener("pointermove", move);
+    head.addEventListener("pointerup", up);
+    head.addEventListener("pointercancel", up);
+  });
+  nav.addEventListener("keydown", (e) => {
+    const at = SECTIONS.findIndex(([id]) => id === current);
+    const to = e.key === "ArrowDown" ? at + 1 : e.key === "ArrowUp" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? SECTIONS.length - 1 : NaN;
+    if (Number.isNaN(to)) return;
+    e.preventDefault();
+    const id = SECTIONS[(to + SECTIONS.length) % SECTIONS.length][0];
+    scrollToSection(id, "smooth");
+    nav.querySelector<HTMLElement>(`[data-prefs-tab="${id}"]`)?.focus({ preventScroll: true });
+  });
+  dialog.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key === ",") {
+      e.preventDefault();
+      dialog.close();
+    }
+  });
+  const expandGears = (on: boolean) => {
+    for (const el of document.querySelectorAll("[data-prefs-open]")) el.setAttribute("aria-expanded", String(on));
+  };
   const field = (sel: string) => host.querySelector<HTMLInputElement>(sel);
 
   type Setter = (k: string, v: string | boolean) => void;
@@ -648,12 +706,19 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       if (scan) scan.disabled = false;
     }
   };
+  const tourNote = (text: string) => {
+    const el = dialog.querySelector<HTMLElement>("[data-prefs-tour]");
+    if (el && el.textContent !== text) el.textContent = text;
+  };
   const open = (section?: string) => {
     void refreshInputs(false);
     void refreshStates();
     sync();
     if (!dialog.open) {
+      tourNote("");
       dialog.showModal();
+      placeSpot();
+      expandGears(true);
       // focus goes to the first field (FormVis's Dialog.open), else to Done
       (pane.querySelector<HTMLElement>("input:not([type=hidden]):not(:disabled), select:not(:disabled)") ?? dialog.querySelector<HTMLElement>(".fw-prefs-done"))?.focus({ preventScroll: true });
     }
@@ -661,7 +726,10 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     modelsKeys.start();
     queueWire();
   };
-  dialog.addEventListener("close", () => modelsKeys.stop());
+  dialog.addEventListener("close", () => {
+    modelsKeys.stop();
+    expandGears(false);
+  });
   const toField = (sel: string, value: string) => {
     const f = field(sel);
     if (!f) return;
@@ -761,6 +829,11 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       sync();
     } else if (act === "autosave-discard") {
       void fetch("/api/autosave", { method: "DELETE" }).then(() => refreshStates(), () => undefined);
+    } else if (act === "dock-tour") {
+      const asked = { started: false };
+      host.dispatchEvent(new CustomEvent("fw-dock-tour", { detail: asked }));
+      if (asked.started) dialog.close();
+      else tourNote("The tour starts the next time you open the agent dock.");
     } else if (act === "plugins-scan") {
       void refreshStates(true);
     } else if (act === "folder-add") {
@@ -775,7 +848,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       } catch {
         /* storage blocked: nothing kept to reset */
       }
-      void setScale(1).finally(() => location.reload());
+      void Promise.allSettled([setScale(1), setDockTourSeen(false)]).then(() => location.reload());
     } else {
       dialog.close();
       if (act === "shortcuts") host.dispatchEvent(new CustomEvent("fw-shortcuts"));

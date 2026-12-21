@@ -1,5 +1,6 @@
 import type { Engine } from "../engine";
 import { setText } from "../vendor/nodemode/dom-stable";
+import { keyWords } from "./key-words";
 
 /**
  * PLAN_v14 W2: one registry of what formwav can do, as formvis keeps it in its window. Every command has an id, a
@@ -121,7 +122,7 @@ export class Commands {
         if (!words) continue;
         const id = item.dataset.cmd || `${slug(menu)}.${slug(words)}`;
         if (this.map.has(id) || (!item.dataset.cmd && !id.split(".")[1])) continue;
-        const keys = item.querySelector("kbd")?.textContent?.trim();
+        const keys = keyWords(item.querySelector("kbd")?.textContent?.trim() ?? "");
         this.add({
           id,
           label: words.replace(/\.{3}|…$/, ""),

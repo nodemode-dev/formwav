@@ -1,0 +1,10 @@
+{
+  "Show agent dock tour again": "Az ügynökpanel bemutatójának újbóli megjelenítése",
+  "Agent dock tour": "Az ügynökpanel bemutatója",
+  "A short tour of the agent dock; it shows by itself only the first time the dock opens": "Az ügynökpanel rövid bemutatója; magától csak a panel első megnyitásakor jelenik meg",
+  "The tour starts the next time you open the agent dock.": "A bemutató akkor indul, amikor legközelebb megnyitja az ügynökpanelt.",
+  "Drag to resize, double-click to reset": "Húzza az átméretezéshez, kattintson duplán a visszaállításhoz",
+  "Key saved in an encrypted file only you can read.": "A kulcs titkosított fájlba került, amelyet csak Ön olvashat.",
+  "No system password store was found: keys are kept in an encrypted file only you can read.": "Nem található rendszerszintű jelszótár: a kulcsok titkosított fájlban vannak, amelyet csak Ön olvashat.",
+  "Skip": "Kihagyás"
+}

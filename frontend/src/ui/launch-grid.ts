@@ -20,6 +20,7 @@ import type { LauncherState, SessionDoc } from "../engine/document";
 import type { Player } from "../audio/player";
 import { launchLanding, QUANTIZE } from "./launcher";
 import { commands } from "./commands";
+import { openSelect } from "./select-list";
 import { patchList, setText } from "../vendor/nodemode/dom-stable";
 
 const DRAG = "application/x-formwav-media";
@@ -186,8 +187,7 @@ export function mountLaunchGrid(host: HTMLElement, engine: Engine, player: Playe
       const select = cell?.querySelector<HTMLSelectElement>(".fw-lg-choose");
       if (!cell || !select) return;
       e.preventDefault();
-      select.focus();
-      select.showPicker?.();
+      openSelect(select);
     });
     root.addEventListener("dragover", (e) => {
       const cell = (e.target as HTMLElement).closest<HTMLElement>(".fw-lg-cell");

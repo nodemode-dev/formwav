@@ -111,6 +111,7 @@ frontend/
 
 ## Table of contents
 
+- [The family pass: menu bar, lists, Preferences, the dock's tour, Home (v2.49.0)](#family-pass)
 - [Vite 8.3.8 clears GHSA-p4f5-76q4-ffq7 (v2.48.1)](#package-vite-8-3-8)
 - [The edit request carries the insert's values and its mix bus (v2.48.0)](#live-editor)
 - [Reset all preferences also resets the interface size (v2.43.0)](#reset-scale)
@@ -236,6 +237,21 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## ui/menu-bar.ts, ui/menu-fit.ts, ui/select-list.ts, ui/key-words.ts, ui/file-menu.ts, ui/context-menu.ts, ui/prefs.ts, dock-tour.ts, ui/home.ts · The family pass (v2.49.0) {#family-pass}
+
+- refers-to: ui/menu-bar.ts :: `mountMenuBar`; ui/menu-fit.ts :: `longMenu`, `menuCap`, `barFloor`, `nextByLetter`, `typedWord`; ui/select-list.ts :: `mountSelectLists`, `openSelect`, `closeSelect`; ui/key-words.ts :: `keyWords`, `writeKeys`; ui/file-menu.ts :: `barMenus`, `mountMenu`; ui/context-menu.ts; ui/prefs.ts :: `moveTo`, `SPOT_KEY`, `expandGears`; dock-tour.ts; styles/menus.css; i18n/added/family-pass (25 files)
+- kind: feature
+- logged: v2.49.0 · 2026-12-21
+- Menu bar, as FormVis's: a press opens (pointerdown, so a text selection stays), hover switches only while one is open, blur and resize close. Alt alone focuses File, Alt with a letter and F10 open, arrows, Home, End, Enter, Space, Escape, Tab and typed letters work, focus returns to where it was. `click` still opens when `detail` is 0 (the keyboard and a script's `.click()`). Alt+R, Alt+H and Alt+T stay the Clip menu's Repeat, Shift and Trim to selection, so Track, Transport and Help have no letter and no underline. Keys typed in a terminal tab are left to it.
+- The menu's cap, hint and floor moved from file-menu.ts to menu-fit.ts, and the track's right-click menu uses them: flipped before it is clamped, under the bar, scrolling inside its card, with arrows, letters and focus return.
+- Value lists: the closed `<select>` stays as it is (its size, arrow and the clipping check), and a press opens the app's own list in place of the system's: `mousedown` is cancelled and one popover element, shared by all, is filled from the options. The select stays the truth and fires input and change. It is a `popover="manual"` placed inside the select's own dialog or popover, since a modal dialog makes everything outside it inert. 16 rows or more get a search. Not used on a coarse pointer, where the system's picker is better, nor with `data-native`.
+- Shortcuts read Ctrl+Shift+E on Windows and Linux; the source keeps the Mac glyphs, which native-menu.ts parses on a Mac.
+- Preferences: dragged by its head (formwav.prefsSpot, always reachable), arrow keys on the sections, Mod+comma closes it too, icons only under 900 px; the wire is --text-secondary in light themes, where --text-muted vanished on the dimmed page.
+- The dock's tour: the flag is `dockTourSeen` in the engine's settings.json (GET and PUT /api/settings/dock-tour), since localStorage belongs to a port. It is written when the tour starts, so closing the dock half way counts. The module's own `seen` in formwav.dock is read once, to carry over people who had the tour. Nothing in src/dock changed. Preferences, Agents: "Show agent dock tour again" starts it at once with the dock open, else at the next opening.
+- Home: an Agents row, Preferences last, a double click or Enter on the seam gives 232 px back, the arrows move it 8 px (32 with Shift). The panel still folds to icons rather than going away.
+- Not done, on purpose: window_store.rs (the copy of localStorage in the shell), because CLAUDE.md fixes the list of commands the page may call.
+- Checked: tsc and the build; the built window in headless Chrome 1280 by 800, 860 by 700 and 1280 by 420 against the source engine (menus, keys, the language list inside Preferences, Paper, the tour in two profiles and after "again").
 
 ## package.json · Vite 8.3.8 clears GHSA-p4f5-76q4-ffq7 (v2.48.1) {#package-vite-8-3-8}
 

@@ -1,0 +1,10 @@
+{
+  "Show agent dock tour again": "再次显示智能体停靠面板导览",
+  "Agent dock tour": "智能体停靠面板导览",
+  "A short tour of the agent dock; it shows by itself only the first time the dock opens": "智能体停靠面板的简短导览；只有首次打开面板时才会自动显示",
+  "The tour starts the next time you open the agent dock.": "下次打开智能体停靠面板时，导览就会开始。",
+  "Drag to resize, double-click to reset": "拖动可调整大小，双击可还原",
+  "Key saved in an encrypted file only you can read.": "密钥已保存在只有你能读取的加密文件中。",
+  "No system password store was found: keys are kept in an encrypted file only you can read.": "未找到系统密码库：密钥保存在只有你能读取的加密文件中。",
+  "Skip": "跳过"
+}

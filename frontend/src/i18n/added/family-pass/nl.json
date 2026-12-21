@@ -1,0 +1,10 @@
+{
+  "Show agent dock tour again": "Rondleiding van het agentenpaneel opnieuw tonen",
+  "Agent dock tour": "Rondleiding van het agentenpaneel",
+  "A short tour of the agent dock; it shows by itself only the first time the dock opens": "Een korte rondleiding van het agentenpaneel; ze verschijnt alleen vanzelf als het paneel voor het eerst opengaat",
+  "The tour starts the next time you open the agent dock.": "De rondleiding begint wanneer u het agentenpaneel de volgende keer opent.",
+  "Drag to resize, double-click to reset": "Sleep om de grootte te wijzigen, dubbelklik om te herstellen",
+  "Key saved in an encrypted file only you can read.": "Sleutel opgeslagen in een versleuteld bestand dat alleen u kunt lezen.",
+  "No system password store was found: keys are kept in an encrypted file only you can read.": "Geen wachtwoordopslag van het systeem gevonden: sleutels staan in een versleuteld bestand dat alleen u kunt lezen.",
+  "Skip": "Overslaan"
+}

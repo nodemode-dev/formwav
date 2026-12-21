@@ -256,7 +256,7 @@ export function mountModelsKeys(dialog: HTMLElement): { start: () => void; stop:
     }
     setText(
       $(dialog, '[data-k="where"]'),
-      found.store === "system" ? "Keys are kept in your system's password store; only the last four characters are shown here." : "No system password store was found: keys are kept in a file on this computer only you can read.",
+      found.store === "system" ? "Keys are kept in your system's password store; only the last four characters are shown here." : "No system password store was found: keys are kept in an encrypted file only you can read.",
     );
     defaultModel = found.defaultAgentModel;
   };
@@ -376,7 +376,7 @@ export function mountModelsKeys(dialog: HTMLElement): { start: () => void; stop:
     void api<{ kept: string }>(`/api/keys/${keyRow.dataset.key}`, jsonInit("PUT", { value })).then(
       (got) => {
         input.value = "";
-        keySaid(got.kept === "file" ? "Key saved in a file on this computer only you can read." : "Key saved in your system's password store.");
+        keySaid(got.kept === "file" ? "Key saved in an encrypted file only you can read." : "Key saved in your system's password store.");
       },
       (err: Error) => keySaid(err.message),
     );

@@ -1,0 +1,10 @@
+{
+  "Show agent dock tour again": "Показать обзор панели агентов ещё раз",
+  "Agent dock tour": "Обзор панели агентов",
+  "A short tour of the agent dock; it shows by itself only the first time the dock opens": "Короткий обзор панели агентов; сам он появляется только при первом открытии панели",
+  "The tour starts the next time you open the agent dock.": "Обзор начнётся, когда вы в следующий раз откроете панель агентов.",
+  "Drag to resize, double-click to reset": "Перетащите, чтобы изменить размер; двойной щелчок вернёт исходный",
+  "Key saved in an encrypted file only you can read.": "Ключ сохранён в зашифрованном файле, который можете прочитать только вы.",
+  "No system password store was found: keys are kept in an encrypted file only you can read.": "Системное хранилище паролей не найдено: ключи хранятся в зашифрованном файле, который можете прочитать только вы.",
+  "Skip": "Пропустить"
+}

@@ -1,0 +1,10 @@
+{
+  "Show agent dock tour again": "Hiện lại phần giới thiệu bảng tác nhân",
+  "Agent dock tour": "Giới thiệu bảng tác nhân",
+  "A short tour of the agent dock; it shows by itself only the first time the dock opens": "Phần giới thiệu ngắn về bảng tác nhân; chỉ tự hiện khi mở bảng lần đầu",
+  "The tour starts the next time you open the agent dock.": "Phần giới thiệu bắt đầu khi bạn mở bảng tác nhân lần tới.",
+  "Drag to resize, double-click to reset": "Kéo để đổi kích thước, bấm đúp để đặt lại",
+  "Key saved in an encrypted file only you can read.": "Đã lưu khóa trong tệp mã hóa mà chỉ bạn đọc được.",
+  "No system password store was found: keys are kept in an encrypted file only you can read.": "Không tìm thấy kho mật khẩu của hệ thống: khóa được giữ trong tệp mã hóa mà chỉ bạn đọc được.",
+  "Skip": "Bỏ qua"
+}

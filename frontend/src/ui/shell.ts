@@ -119,7 +119,7 @@ function shellHtml(): string {
     <div class="fw-topbar-mid"></div>
     <div class="fw-topbar-actions">
       <span class="fw-title-tools" role="group" aria-label="Theme and commands">
-        <button class="fw-tt-btn" type="button" data-action="settings" aria-label="Preferences" title="Preferences (Cmd or Ctrl comma)"></button>
+        <button class="fw-tt-btn" type="button" data-action="settings" data-prefs-open aria-haspopup="dialog" aria-expanded="false" aria-label="Preferences" title="Preferences (Cmd or Ctrl comma)"></button>
         <button class="fw-tt-btn" type="button" data-action="theme-toggle" aria-label="Switch to a light theme" title="Switch to a light theme"></button>
         <button class="fw-tt-btn" type="button" data-action="search-commands" aria-label="Search commands" title="Search commands (Cmd or Ctrl K)"></button>
       </span>

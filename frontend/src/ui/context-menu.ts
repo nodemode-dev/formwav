@@ -1,6 +1,7 @@
 import type { Engine } from "../engine";
 import { PALETTE } from "../engine/document";
 import { setText } from "../vendor/nodemode/dom-stable";
+import { barFloor, longMenu, MENU_PAD, menuCap, nextByLetter, typedWord } from "./menu-fit";
 
 /**
  * Issue #48: a right-click never shows the web view's own Back, Forward, Stop and Reload menu, which reloading the
@@ -21,7 +22,7 @@ const textField = (el: Element | null): boolean =>
 
 export function mountContextMenu(host: HTMLElement, engine: Engine): void {
   const menu = document.createElement("div");
-  menu.className = "cv-menu fw-ctx-menu";
+  menu.className = "cv-menu fw-menu-pop fw-ctx-menu";
   menu.setAttribute("role", "menu");
   menu.setAttribute("aria-label", "Track");
   menu.hidden = true;
@@ -43,12 +44,18 @@ export function mountContextMenu(host: HTMLElement, engine: Engine): void {
     `<div class="fw-ctx-sep" role="separator"></div>` +
     `<div class="fw-ctx-row" role="group" aria-label="Height"><span class="fw-ctx-label">Height</span>${HEIGHTS.map(([h, l]) => `<button type="button" class="fw-ctx-chip" role="menuitemradio" aria-checked="false" data-height="${h}">${l}</button>`).join("")}</div>`;
   (document.getElementById("overlay-root") ?? document.body).append(menu);
+  const { rows, showMore } = longMenu(menu);
+  const typed = typedWord();
 
   let trackId = "";
+  let back: HTMLElement | null = null;
   const close = () => {
     if (menu.hidden) return;
+    const inside = menu.contains(document.activeElement);
     menu.hidden = true;
     trackId = "";
+    if (inside && back?.isConnected) back.focus({ preventScroll: true });
+    back = null;
   };
   const laneOf = (id: string) => host.querySelector<HTMLElement>(`.fw-lane[data-key="${id}"]`);
   const check = (el: Element | null, on: boolean) => {
@@ -71,12 +78,37 @@ export function mountContextMenu(host: HTMLElement, engine: Engine): void {
     const down = menu.querySelector<HTMLButtonElement>('[data-act="down"]');
     if (up && up.disabled !== index <= 0) up.disabled = index <= 0;
     if (down && down.disabled !== index >= doc.tracks.length - 1) down.disabled = index >= doc.tracks.length - 1;
+    const from = document.activeElement;
+    if (from instanceof HTMLElement && from !== document.body && !menu.contains(from)) back = from;
+    const floor = barFloor();
+    menu.style.visibility = "hidden";
     menu.hidden = false;
+    menu.style.maxHeight = `${menuCap(window.innerHeight - floor - MENU_PAD)}px`;
+    rows.scrollTop = 0;
     const w = menu.offsetWidth;
     const h = menu.offsetHeight;
-    menu.style.transform = `translate(${Math.round(Math.max(4, Math.min(x, window.innerWidth - w - 4)))}px, ${Math.round(Math.max(4, Math.min(y, window.innerHeight - h - 4)))}px)`;
+    const wantX = x + w <= window.innerWidth - MENU_PAD ? x : x - w;
+    const wantY = y + h <= window.innerHeight - MENU_PAD ? y : y - h;
+    menu.style.transform = `translate(${Math.round(Math.max(MENU_PAD, Math.min(wantX, window.innerWidth - w - MENU_PAD)))}px, ${Math.round(Math.max(floor, Math.min(wantY, window.innerHeight - h - MENU_PAD)))}px)`;
+    showMore(true);
+    menu.style.visibility = "";
     menu.querySelector<HTMLElement>('[data-act="rename"]')?.focus();
   };
+  menu.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.key === "Escape" || e.key === "Enter" || e.key === " ") return;
+    const items = [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    const go = (i: number) => items[(i + items.length) % items.length].focus();
+    e.stopPropagation();
+    if (e.key === "ArrowDown" || e.key === "ArrowRight") go(at + 1);
+    else if (e.key === "ArrowUp" || e.key === "ArrowLeft") go(at < 0 ? -1 : at - 1);
+    else if (e.key === "Home") go(0);
+    else if (e.key === "End") go(-1);
+    else if (e.key === "Tab") close();
+    else if (e.key.length === 1) nextByLetter(items, at, typed(e.key))?.focus();
+    else return;
+    e.preventDefault();
+  });
 
   window.addEventListener(
     "contextmenu",
