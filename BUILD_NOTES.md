@@ -17,6 +17,13 @@ formcompiler runs `./build_macos_app`, `build_windows_app.ps1` and `BUNDLES=deb,
 - `android/app/src/main/java/ai/nodemode/formwav/Termux.kt` is the suite's shared file; copy a new version over it with only the package line changed.
 - numpy is Chaquopy's 1.26.2 for Python 3.13 (the desktop has 2.5.2).
 
+## Checks run for 2.48.6 (2026-12-21)
+
+- The Windows start (backend/HASHOUT_LOG.md#stdin-deadlock): the pipe watch with each answer Windows gives; from source on Linux, a start answers /api/health with 200 and closing stdin ends the engine with code 0 and no lock left; the shell passes `cargo check --target x86_64-pc-windows-gnu`.
+- The shipped 2.48.4 OpenBLAS DLL, read: it holds the Fortran runtime, reads GFORTRAN_STDIN_UNIT, and calls `_fstat64`, `_isatty` and `_lseeki64` in the C runtime Python uses.
+- backend tests (not e2e): the same results on main and on this branch, 300 passed; the failures and errors on both come from this machine having no built audio core and no models.
+- Not run: the engine or a build on Windows, the tester's PC, the window tests, macOS.
+
 ## Checks run for 2.48.5 (2026-12-20)
 
 - The Windows start (backend/HASHOUT_LOG.md#no-wmi), from source on Linux: a normal start of `desktop_entry.py` as the shell starts it answers /api/health with 200 and logs no warning after 33 seconds. With `platform.machine` made to never return (a WMI query with no answer), the 2.48.4 engine logs only "engine started" and prints nothing, the tester's dialog exactly; 2.48.5 logs "still starting after 30 seconds, at ... machine.py:19 machine <- ffmpeg_fetch.py:27 host_triple" at 30 seconds. With `sys.platform` set to win32 and `platform.machine`, `system` and `uname` held, `machine()` and `host_triple()` return at once.

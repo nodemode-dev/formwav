@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.48.6
+
+A fix for FormWav not starting on Windows.
+
+### Fixed
+
+- Windows: FormWav no longer waits 90 seconds and then says "FormWav could not start". The engine kept a read of its input waiting, to notice FormWav closing, and that could stop the maths library it needs (OpenBLAS, part of NumPy) from ever finishing loading. The engine now checks its input without waiting on it. 2.48.5 did not fix this.
+
 ## 2.48.5
 
 A fix for starting FormWav on some Windows PCs.

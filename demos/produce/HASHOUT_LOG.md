@@ -2,7 +2,7 @@
 
 Rationale and removed-code notes for the produce demo. Source files here stay comment-free; what they would have said lives here.
 
-Current build version: v2.48.5
+Current build version: v2.48.6
 Last updated: 2026-12-17 · v2.48.3 a file opened while the session loads stays (issue #67); 2026-12-17 · v2.48.2 an odd-length WAV export ends with its pad byte (issue #64); 2026-11-10 · v2.26.2 the config's paths are file system paths; 2026-11-07 · v2.23.3 first version of the demo
 
 ---

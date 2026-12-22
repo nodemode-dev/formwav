@@ -226,6 +226,7 @@ fn main() {
                 .env("FORMWAV_EXIT_WITH_STDIN", "1")
                 .env("FORMWAV_WINDOW_KEY_STDOUT", "1")
                 .env(engine_start::SHELL_ENV, std::process::id().to_string())
+                .envs(engine_start::FORTRAN_STDIN)
                 .spawn()
                 .map_err(|err| engine_start::Failure::NotStarted(err.to_string()))
             });
