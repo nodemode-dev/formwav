@@ -13,19 +13,17 @@ import threading
 import time
 
 POLL = 0.25
-STDIN_HANDLE = -10
 CLOSED = {109, 232, 233}
 
 
 def _windows_pipe():
     import ctypes
+    import msvcrt
 
     lib = ctypes.WinDLL("kernel32", use_last_error=True)
-    lib.GetStdHandle.restype = ctypes.c_void_p
-    lib.GetStdHandle.argtypes = (ctypes.c_uint32,)
     lib.PeekNamedPipe.restype = ctypes.c_int
     lib.PeekNamedPipe.argtypes = (ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32) + (ctypes.c_void_p,) * 3
-    handle = lib.GetStdHandle(STDIN_HANDLE & 0xFFFFFFFF)
+    handle = msvcrt.get_osfhandle(sys.stdin.fileno())
 
     def look() -> int:
         if lib.PeekNamedPipe(handle, None, 0, None, None, None):

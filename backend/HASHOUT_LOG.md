@@ -80,6 +80,7 @@ backend/
 
 - [Keys and cloud sign-ins are never in plain text (v2.49.0)](#sealed-keys)
 - [One command for the MCP server, answered with FormWav closed (v2.49.0)](#run-mcp)
+- [The window's pipe is kept apart from everything the engine loads or starts (v2.49.0)](#own-stdin)
 - [On Windows no read of stdin waits while the engine runs (after v2.48.5)](#stdin-deadlock)
 - [The engine never asks WMI, and a start that hangs says where (after v2.48.4)](#no-wmi)
 - [A plug-in's own editor opens on the instance that plays (v2.48.0)](#live-editor)
@@ -201,6 +202,16 @@ backend/
 - engine_start.py is the family's shared file, byte for byte; its `prepare` also does what core/machine.py `no_wmi` did in `main`. machine.py keeps the two names for app code. `no_window.install()` stays the first line of `main` (tests/test_no_window.py).
 - `run mcp --check` prints one JSON line (app, version, tools, transports) and exits 0, or 1 when the server does not answer.
 - agents/manifest.json names the program and its words under mcp.launch, read from tauri.conf.json's externalBin (the one ending in -engine, never a helper) and MCP_WORDS.
+
+## engine_start.py, core/shell_pipe.py · The window's pipe is kept apart from everything the engine loads or starts (v2.49.0) {#own-stdin}
+
+- refers-to: engine_start.py :: `own_stdin`, `prepare`; core/shell_pipe.py :: `_windows_pipe`
+- kind: fix
+- logged: v2.49.0 · 2026-12-21 · 2.48.6 stopped the waiting read; this also takes the pipe away from descriptor 0
+- `prepare` moves stdin to a private descriptor and gives 0 the null device before anything loads, in every Form app. A library that looks at descriptor 0, or one of the helpers the engine starts without a stdin of their own (102 places), meets the null device and never the pipe. The MCP library does the same for its own reads.
+- The standard input handle is now the null device, so `_windows_pipe` asks the handle under `sys.stdin`, the private pipe, where it asked GetStdHandle.
+- `own_stdin` leaves GFORTRAN_STDIN_UNIT alone when the shell has set it.
+- Checked on Linux with a shim that gives each descriptor the lock the Windows C runtime takes: 2.49.0 before this hung for good; 2.48.6 with its Linux read hangs, with GFORTRAN_STDIN_UNIT=-1 or its Windows loop it starts in a second, and so does this. The engine still ends when the pipe closes. Not run on Windows.
 
 ## core/shell_pipe.py, desktop_entry.py, ../src-tauri/src/engine_start.rs, ../src-tauri/src/main.rs · On Windows no read of stdin waits while the engine runs (after v2.48.5) {#stdin-deadlock}
 
