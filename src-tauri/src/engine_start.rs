@@ -6,6 +6,7 @@ use std::time::Duration;
 
 pub const APP: &str = "FormWav";
 pub const SHELL_ENV: &str = "FORMWAV_SHELL_PID";
+pub const FORTRAN_STDIN: Option<(&str, &str)> = if cfg!(windows) { Some(("GFORTRAN_STDIN_UNIT", "-1")) } else { None };
 pub const ADDRESS_WAIT: Duration = Duration::from_secs(90);
 pub const KEY_WAIT: Duration = Duration::from_secs(10);
 pub const EXIT_WAIT: Duration = Duration::from_secs(1);

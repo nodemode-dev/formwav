@@ -2,7 +2,8 @@
 
 Living log of all comment content, explainers, rationale, TODOs and removed code for the backend. Source files stay comment-free per dev-rules `sub-skills/hashout-log/SUB-SKILL.md`; everything they would have said lives here, indexed. Read this first, then edit code surgically.
 
-Current build version: v2.48.5
+Current build version: v2.48.6
+Last updated: 2026-12-21 · v2.48.6 releases the entry headed "after v2.48.5" (heading left as written): on Windows the engine asks whether its stdin pipe is closed and never waits in a read of it, so NumPy's OpenBLAS can load (#stdin-deadlock). This, not WMI, was the tester's 90 second start; #no-wmi carries the correction.
 Last updated: 2026-12-20 · v2.48.5 releases the entry headed "after v2.48.4" (heading left as written): the engine never asks WMI, so a Windows PC whose WMI does not answer no longer holds the engine's start, and a start still going after 30 seconds logs where it stands (#no-wmi).
 Last updated: 2026-12-18 · v2.48.4, no backend change: the version only. Issue #69 (a track imported while File > Open the demo session waits on POST /api/projects/demo was dropped) is a frontend fix (../frontend/HASHOUT_LOG.md); the route is unchanged.
 Last updated: 2026-12-17 · v2.48.3, no backend change: the version only. Issue #67 (a track opened while the Mix demo's session loads was dropped) is fixed in the demos (../demo/HASHOUT_LOG.md).
@@ -77,6 +78,7 @@ backend/
 
 ## Table of contents
 
+- [On Windows no read of stdin waits while the engine runs (after v2.48.5)](#stdin-deadlock)
 - [The engine never asks WMI, and a start that hangs says where (after v2.48.4)](#no-wmi)
 - [A plug-in's own editor opens on the instance that plays (v2.48.0)](#live-editor)
 - [Two imports nothing used (v2.43.0)](#terminal-imports)
@@ -175,7 +177,21 @@ backend/
 
 ---
 
+## core/shell_pipe.py, desktop_entry.py, ../src-tauri/src/engine_start.rs, ../src-tauri/src/main.rs · On Windows no read of stdin waits while the engine runs (after v2.48.5) {#stdin-deadlock}
+
+- refers-to: core/shell_pipe.py :: `watch`, `wait_closed`, `wait_closed_windows`, `_windows_pipe`, `CLOSED`, `POLL` · desktop_entry.py :: `run_engine` (`exit_with_shell`) · ../src-tauri/src/engine_start.rs :: `FORTRAN_STDIN` · ../src-tauri/src/main.rs :: the sidecar's `.envs(engine_start::FORTRAN_STDIN)`
+- kind: fix
+- logged: after v2.48.5 · 2026-12-21 · the same tester with 2.48.5: still the 90 second dialog. The line `watch_start` logs at 30 seconds named `create_module`, the loading of a compiled module. Their stacks (22 December, Windows 11 build 26300): the main thread in OpenBLAS's initialization under LoadLibraryExW, waiting in ucrtbase's RtlEnterCriticalSection; another Python thread in `_read`, ReadFile.
+- The cause: since v1.25.0 `run_engine` started a thread that read stdin until the shell closed the pipe. While a read waits, the C runtime holds file descriptor 0's lock. NumPy then loads libscipy_openblas64_, whose Fortran runtime sets up its standard input unit as the DLL loads, through `_fstat64`, `_isatty` and `_lseeki64` on descriptor 0, in the same C runtime (the shipped DLL imports them from api-ms-win-crt), so it waits for that lock. The shell writes nothing to the pipe and is itself waiting for the address. The tester showed each step in a separate process: the DLL loads with stdin idle, stops with a read pending, and goes on when one byte arrives.
+- The fix: on Windows the thread asks with PeekNamedPipe on the standard input handle four times a second. The call returns at once and takes no C runtime lock. Errors 109, 232 and 233 mean the shell closed the pipe, and the engine leaves as before. macOS and Linux keep the read.
+- Why the pipe is still watched: `kill_backend` in the shell closes it first at a quit and then waits up to 5 seconds (`win_job::LEAVE_WAIT`) for the engine before ending the job. An engine that ignored the pipe would hold every quit for those 5 seconds and be killed without giving up its lock.
+- Fallbacks: any other error from PeekNamedPipe (stdin is not a pipe) is logged once and the watch ends; `watch_shell` still follows the shell's process, and the shell's job object still ends the engine with the shell. Apart from that, the shell sets GFORTRAN_STDIN_UNIT=-1 for the engine on Windows, which tells the Fortran runtime to make no standard input unit (the tester's workaround, proven twice), so a library loaded later cannot meet the lock either.
+- Do not add a waiting read of stdin on a thread beside the server on Windows. The agent mode (`--mcp-stdio`) reads on its main thread and loads no NumPy.
+- Checked: `wait_closed_windows` with the answers Windows gives (open, 109, 232, 233, and others); the engine from source on Linux serves /api/health and leaves with code 0 and no lock left when its stdin closes; the shell passes `cargo check` for x86_64-pc-windows-gnu; the backend suite gives the same results as main. Not run: the engine on Windows.
+
 ## core/machine.py, ffmpeg_fetch.py, services/deepfilter.py, desktop_entry.py · The engine never asks WMI, and a start that hangs says where (after v2.48.4) {#no-wmi}
+
+- correction (2026-12-21): WMI was not what stopped the tester's engine; #stdin-deadlock was. The query without a time limit is real and the change stays, but no report has shown it.
 
 - refers-to: core/machine.py :: `machine`, `system_name`, `no_wmi`, `_not_asked` · ffmpeg_fetch.py :: `host_triple` · services/deepfilter.py :: `binary` · desktop_entry.py :: `main` (`machine.no_wmi()` after `no_window.install()`), `watch_start`, `START_REPORT`, `run_engine` (`starting`)
 - kind: fix

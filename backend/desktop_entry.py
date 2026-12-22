@@ -268,17 +268,13 @@ def run_engine(data: Path, lock: Path) -> int:
         # The shell holds the write end of this stdin pipe; it closes however the shell ends (a quit, a crash, a
         # SIGKILL), and then the engine ends too. Its own kill alone cannot do it: SIGKILL reaches only the onefile
         # bootloader, never the Python process serving, which would live on as an orphan.
-        import threading
+        from app.core import shell_pipe
 
         def exit_with_shell() -> None:
-            try:
-                while sys.stdin.buffer.read(65536):
-                    pass
-            finally:
-                give_up(lock)
-                os._exit(0)
+            give_up(lock)
+            os._exit(0)
 
-        threading.Thread(target=exit_with_shell, daemon=True).start()
+        shell_pipe.watch(exit_with_shell)
     watch_shell(lock)
     os.environ.setdefault("FORMWAV_DATA_DIR", str(data))
     load_env(data / ".env")

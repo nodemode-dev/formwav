@@ -2,6 +2,13 @@
 
 Context for the desktop shell lives here rather than in code comments.
 
+### src/engine_start.rs, src/main.rs · the engine's Fortran runtime leaves stdin alone on Windows (after v2.48.5) {#fortran-stdin}
+- refers-to: src/engine_start.rs :: FORTRAN_STDIN; src/main.rs :: the sidecar's environment
+- kind: fix
+- logged: after v2.48.5 · 2026-12-21
+
+On Windows the shell starts the engine with GFORTRAN_STDIN_UNIT=-1, the second of two guards against the 90 second start; ../backend/HASHOUT_LOG.md#stdin-deadlock has the cause and the first guard. `kill_backend` is unchanged: it still closes the engine's stdin and waits for it to leave.
+
 ### src/engine_start.rs, src/main.rs · the desktop's titlebar on Linux (v2.46.0) {#desktop-titlebar}
 - refers-to: src/engine_start.rs :: desktop_titlebar; src/main.rs :: the main window's builder
 - kind: feature
