@@ -13,6 +13,8 @@ export function writeKeys(root: ParentNode): void {
   for (const kbd of root.querySelectorAll("kbd")) {
     const text = kbd.textContent ?? "";
     const words = keyWords(text);
-    if (words !== text) kbd.textContent = words;
+    if (words === text) continue;
+    kbd.translate = false;
+    kbd.textContent = words;
   }
 }

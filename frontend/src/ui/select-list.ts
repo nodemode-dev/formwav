@@ -162,7 +162,7 @@ export function mountSelectLists(): void {
         e.stopImmediatePropagation();
       };
       if (!owner) {
-        if (ours(e.target) && !e.ctrlKey && !e.metaKey && (e.key === " " || e.key === "Enter" || e.key === "F4" || (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp")))) {
+        if (ours(e.target) && !e.ctrlKey && !e.metaKey && (e.key === " " || e.key === "F4" || (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp")))) {
           stop();
           openSelect(e.target);
         }
@@ -192,6 +192,11 @@ export function mountSelectLists(): void {
     },
     true,
   );
+  document.addEventListener("keydown", (e) => {
+    if (owner || e.defaultPrevented || e.key !== "Enter" || e.ctrlKey || e.metaKey || !ours(e.target)) return;
+    e.preventDefault();
+    openSelect(e.target);
+  });
   window.addEventListener("blur", () => closeSelect());
   window.addEventListener("resize", () => closeSelect());
   document.addEventListener(
