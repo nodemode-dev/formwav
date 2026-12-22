@@ -14,7 +14,7 @@ View > Agent shows it on the right.
 
 ### Choosing the provider
 
-Preferences, Keys and Models sets where the agent's model runs: OpenCode, OpenCode Go, Anthropic (the default), OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or a provider of your own that speaks the OpenAI API. Each has its address, model (**List models** asks the provider) and key. Keys stay in the system's password store, or a file only you can read, and go only to that provider.
+Preferences, Keys and Models sets where the agent's model runs: OpenCode, OpenCode Go, Anthropic (the default), OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or a provider of your own that speaks the OpenAI API. Each has its address, model (**List models** asks the provider) and key. Keys stay in the system's password store, or an encrypted file only you can read, and go only to that provider.
 
 ### Local models
 
@@ -33,6 +33,8 @@ View > Show Terminal (Cmd J) opens the dock at the bottom or the right. Its tabs
 | Ollama | A chat with the model chosen for Ollama in Preferences |
 
 View > New Terminal opens another shell. A program that is not installed shows an **Install** button in the dock's More agents, which runs its maker's own install command in a new tab, with the command shown.
+
+A short tour shows the first time the dock opens, and never by itself again. Preferences, Agents, **Show agent dock tour again** brings it back.
 
 ## Outside agents
 

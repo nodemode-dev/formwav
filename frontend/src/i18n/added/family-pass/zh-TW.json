@@ -1,0 +1,10 @@
+{
+  "Show agent dock tour again": "再次顯示代理程式停駐面板導覽",
+  "Agent dock tour": "代理程式停駐面板導覽",
+  "A short tour of the agent dock; it shows by itself only the first time the dock opens": "代理程式停駐面板的簡短導覽；只有首次開啟面板時才會自動顯示",
+  "The tour starts the next time you open the agent dock.": "下次開啟代理程式停駐面板時，導覽就會開始。",
+  "Drag to resize, double-click to reset": "拖曳可調整大小，按兩下可還原",
+  "Key saved in an encrypted file only you can read.": "金鑰已儲存在只有你能讀取的加密檔案中。",
+  "No system password store was found: keys are kept in an encrypted file only you can read.": "找不到系統密碼庫：金鑰儲存在只有你能讀取的加密檔案中。",
+  "Skip": "略過"
+}

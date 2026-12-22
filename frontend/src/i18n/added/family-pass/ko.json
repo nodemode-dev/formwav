@@ -1,0 +1,10 @@
+{
+  "Show agent dock tour again": "에이전트 도크 둘러보기 다시 보기",
+  "Agent dock tour": "에이전트 도크 둘러보기",
+  "A short tour of the agent dock; it shows by itself only the first time the dock opens": "에이전트 도크를 짧게 둘러봅니다. 도크를 처음 열 때만 저절로 나타납니다",
+  "The tour starts the next time you open the agent dock.": "다음에 에이전트 도크를 열 때 둘러보기가 시작됩니다.",
+  "Drag to resize, double-click to reset": "끌어서 크기를 바꾸고, 두 번 클릭하여 되돌립니다",
+  "Key saved in an encrypted file only you can read.": "키를 나만 읽을 수 있는 암호화된 파일에 저장했습니다.",
+  "No system password store was found: keys are kept in an encrypted file only you can read.": "시스템 암호 저장소를 찾지 못했습니다. 키는 나만 읽을 수 있는 암호화된 파일에 보관됩니다.",
+  "Skip": "건너뛰기"
+}

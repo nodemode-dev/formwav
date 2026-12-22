@@ -2,7 +2,8 @@
 
 Living log of all comment content, explainers, rationale, TODOs and removed code for the backend. Source files stay comment-free per dev-rules `sub-skills/hashout-log/SUB-SKILL.md`; everything they would have said lives here, indexed. Read this first, then edit code surgically.
 
-Current build version: v2.48.6
+Current build version: v2.49.0
+Last updated: 2026-12-21 · v2.49.0: one MCP command (`run mcp`) that also answers while FormWav is closed (#run-mcp), the key file and the cloud sign-ins sealed with AES-GCM, the dock tour's flag in the engine's settings, the window's pipe kept apart from everything the engine loads or starts (#own-stdin), and CI packages from the fastest mirror.
 Last updated: 2026-12-21 · v2.48.6 releases the entry headed "after v2.48.5" (heading left as written): on Windows the engine asks whether its stdin pipe is closed and never waits in a read of it, so NumPy's OpenBLAS can load (#stdin-deadlock). This, not WMI, was the tester's 90 second start; #no-wmi carries the correction.
 Last updated: 2026-12-20 · v2.48.5 releases the entry headed "after v2.48.4" (heading left as written): the engine never asks WMI, so a Windows PC whose WMI does not answer no longer holds the engine's start, and a start still going after 30 seconds logs where it stands (#no-wmi).
 Last updated: 2026-12-18 · v2.48.4, no backend change: the version only. Issue #69 (a track imported while File > Open the demo session waits on POST /api/projects/demo was dropped) is a frontend fix (../frontend/HASHOUT_LOG.md); the route is unchanged.
@@ -78,6 +79,9 @@ backend/
 
 ## Table of contents
 
+- [Keys and cloud sign-ins are never in plain text (v2.49.0)](#sealed-keys)
+- [One command for the MCP server, answered with FormWav closed (v2.49.0)](#run-mcp)
+- [The window's pipe is kept apart from everything the engine loads or starts (v2.49.0)](#own-stdin)
 - [On Windows no read of stdin waits while the engine runs (after v2.48.5)](#stdin-deadlock)
 - [The engine never asks WMI, and a start that hangs says where (after v2.48.4)](#no-wmi)
 - [A plug-in's own editor opens on the instance that plays (v2.48.0)](#live-editor)
@@ -176,6 +180,39 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## services/secrets.py, routers/cloud.py, main.py, requirements*.txt · Keys and cloud sign-ins are never in plain text (v2.49.0) {#sealed-keys}
+
+- refers-to: services/secrets.py :: `_seal`, `_unseal`, `_seal_key`, `seal_plain`, `seal`, `SEALED`, `AAD`, `PROVIDER_NAME`; routers/cloud.py :: `_write`, `_secret`, `_forget`, `_session`, `KEPT`, `SECRETS`, `seal_plain`; main.py (the call before serving); tests/test_models_keys.py (one line: the file holds the name, not the key)
+- kind: fix
+- logged: v2.49.0 · 2026-12-21
+- With no system password store, keys-file.json held the key in plain text (0600). Its values are now `fws1:` + base64(nonce + AES-GCM), under a random 32-byte key in secrets/.store-key (0600 in a 0700 folder), as FormVis does. The file, its names and the order of stores are the same, so no saved key moves. It protects a copied settings file, not against a program running as the same user.
+- cloud.json held Google Drive's and Dropbox's tokens and Google's client secret in plain text. They are kept by services/secrets.py under cloud:[provider]:secret, refresh and access, and cloud.json says only "kept". The access token of an account that can refresh stays in memory, since it can be longer than Windows Credential Manager takes and lasts about an hour.
+- Migration: main.py seals any plain value once at import, before the engine serves, without touching the password store (no prompt at start); a sealed value moves to the store on its first use, as before.
+- cryptography 50.0.2 joins the engine's requirements (SecretStorage already brought it on Linux); 48.0.1 on an Intel Mac, the last with a wheel there; 42.0.8 on Android, Chaquopy's, as FormVis and formDAM pin.
+- Checked: tests/test_models_keys.py and test_cloud.py (the two that import media need the audio core).
+
+## engine_start.py, formwav_mcp/plain.py, formwav_mcp/server.py, desktop_entry.py, ../scripts/agents.py, ../formwav, ../formwav.bat · One command for the MCP server, answered with FormWav closed (v2.49.0) {#run-mcp}
+
+- refers-to: engine_start.py :: `prepare`, `check`, `MCP_WORDS`; formwav_mcp/plain.py :: `MCPServer`, `ToolAnnotations`, `ToolError`, `running`, `main`; formwav_mcp/server.py (the SDK import's fallback); desktop_entry.py :: `mcp`, `main`; ../scripts/agents.py :: `launch`, `START`
+- kind: feature
+- logged: v2.49.0 · 2026-12-21 · the family's one MCP command
+- `formwav-engine run mcp` (also `mcp`, `--mcp`) serves the same 37 tools as backend/formwav_mcp/serve. initialize and the lists answer from the engine itself, with no window, display or network. A tool call looks for the running app (its engine-port file, or FORMWAV_ENGINE), opens the app beside a packaged engine once when none answers (not with FORMAI_MCP_NO_OPEN=1) and waits up to 60 seconds, else answers with an error that says to open FormWav.
+- The MCP SDK cannot be packed with the engine: mcp 2.2.0 needs Starlette 1, FastAPI 0.115.14 needs Starlette 0.46. plain.py therefore gives server.py the three names it takes from the SDK, with the argument schemas made by pydantic from the same signatures. Compared with the SDK's own answers on 2026-12-21: the same 37 names in the same order, the same input and output schemas (field titles aside) and annotations; descriptions differ only in leading spaces.
+- `--mcp-stdio`, which Settings > Agents writes, still relays to the open window's own tools (services/mcp_stdio.py) while FormWav is open or FORMWAV_MCP_URL names an address; with FormWav closed it used to refuse initialize, so the client dropped the server, and now it serves the 37 tools instead.
+- engine_start.py is the family's shared file, byte for byte; its `prepare` also does what core/machine.py `no_wmi` did in `main`. machine.py keeps the two names for app code. `no_window.install()` stays the first line of `main` (tests/test_no_window.py).
+- `run mcp --check` prints one JSON line (app, version, tools, transports) and exits 0, or 1 when the server does not answer.
+- agents/manifest.json names the program and its words under mcp.launch, read from tauri.conf.json's externalBin (the one ending in -engine, never a helper) and MCP_WORDS.
+
+## engine_start.py, core/shell_pipe.py · The window's pipe is kept apart from everything the engine loads or starts (v2.49.0) {#own-stdin}
+
+- refers-to: engine_start.py :: `own_stdin`, `prepare`; core/shell_pipe.py :: `_windows_pipe`
+- kind: fix
+- logged: v2.49.0 · 2026-12-21 · 2.48.6 stopped the waiting read; this also takes the pipe away from descriptor 0
+- `prepare` moves stdin to a private descriptor and gives 0 the null device before anything loads, in every Form app. A library that looks at descriptor 0, or one of the helpers the engine starts without a stdin of their own (102 places), meets the null device and never the pipe. The MCP library does the same for its own reads.
+- The standard input handle is now the null device, so `_windows_pipe` asks the handle under `sys.stdin`, the private pipe, where it asked GetStdHandle.
+- `own_stdin` leaves GFORTRAN_STDIN_UNIT alone when the shell has set it.
+- Checked on Linux with a shim that gives each descriptor the lock the Windows C runtime takes: 2.49.0 before this hung for good; 2.48.6 with its Linux read hangs, with GFORTRAN_STDIN_UNIT=-1 or its Windows loop it starts in a second, and so does this. The engine still ends when the pipe closes. Not run on Windows.
 
 ## core/shell_pipe.py, desktop_entry.py, ../src-tauri/src/engine_start.rs, ../src-tauri/src/main.rs · On Windows no read of stdin waits while the engine runs (after v2.48.5) {#stdin-deadlock}
 
@@ -3734,6 +3771,13 @@ What the release gate's interface run checked, kept. An engine serves the built 
 ---
 
 ## .github/workflows {#workflows}
+
+### checks.yml · Linux packages from the fastest mirror, and pip kept between runs (v2.49.0)
+- refers-to: .github/workflows/checks.yml (the `window`, `engine`, `firefox` and `shell` jobs)
+- kind: ci
+- logged: v2.49.0 · 2026-12-21
+
+The "Apt mirror fallback" step removed Azure's mirror, the fastest one from a GitHub runner, and pinned one slow mirror. formcompiler's `actions/linux-packages` measures the mirrors and orders them, installs the packages from the repository's cache when it has them, and keeps Playwright's browsers (1.63.0, one cache a job); the `playwright install --with-deps` lines stay and find them. It installs without recommended packages; pulseaudio depends on pulseaudio-utils, so `pactl` is there. The packages it installs in the `engine` job are the tests' ffmpeg and ALSA for the core's native audio. setup-python keeps pip's downloads, keyed on the requirement files each job installs.
 
 ### checks.yml · the window job and npm audit (v2.21.7)
 - refers-to: .github/workflows/checks.yml (the `interface` job's audit step, the new `window` job)

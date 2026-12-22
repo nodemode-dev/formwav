@@ -1,0 +1,10 @@
+{
+  "Show agent dock tour again": "Mostra di nuovo la visita del pannello degli agenti",
+  "Agent dock tour": "Visita del pannello degli agenti",
+  "A short tour of the agent dock; it shows by itself only the first time the dock opens": "Una breve visita del pannello degli agenti; appare da sola soltanto alla prima apertura del pannello",
+  "The tour starts the next time you open the agent dock.": "La visita inizia alla prossima apertura del pannello degli agenti.",
+  "Drag to resize, double-click to reset": "Trascina per ridimensionare, doppio clic per ripristinare",
+  "Key saved in an encrypted file only you can read.": "Chiave salvata in un file cifrato che solo tu puoi leggere.",
+  "No system password store was found: keys are kept in an encrypted file only you can read.": "Nessun archivio di password del sistema trovato: le chiavi sono in un file cifrato che solo tu puoi leggere.",
+  "Skip": "Salta"
+}

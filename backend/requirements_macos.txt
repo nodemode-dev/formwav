@@ -6,3 +6,4 @@ pyaaf2
 httpx
 onnxruntime
 keyring
+cryptography

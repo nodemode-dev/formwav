@@ -1,0 +1,10 @@
+{
+  "Show agent dock tour again": "Aracı paneli turunu yeniden göster",
+  "Agent dock tour": "Aracı paneli turu",
+  "A short tour of the agent dock; it shows by itself only the first time the dock opens": "Aracı panelinin kısa bir turu; kendiliğinden yalnızca panel ilk kez açıldığında görünür",
+  "The tour starts the next time you open the agent dock.": "Tur, aracı panelini bir sonraki açışınızda başlar.",
+  "Drag to resize, double-click to reset": "Yeniden boyutlandırmak için sürükleyin, sıfırlamak için çift tıklayın",
+  "Key saved in an encrypted file only you can read.": "Anahtar, yalnızca sizin okuyabildiğiniz şifreli bir dosyaya kaydedildi.",
+  "No system password store was found: keys are kept in an encrypted file only you can read.": "Sistemde parola deposu bulunamadı: anahtarlar yalnızca sizin okuyabildiğiniz şifreli bir dosyada tutulur.",
+  "Skip": "Atla"
+}

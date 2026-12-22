@@ -24,6 +24,8 @@ import shutil
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+import engine_start
+
 APP_ID = "ai.nodemode.formwav"
 LOG_NAME = "formwav-engine.log"
 LOG_HANDLER = "formwav-file"
@@ -131,20 +133,25 @@ def selfcheck() -> int:
     return 0
 
 
+def mcp(relayed: bool) -> int:
+    os.environ.setdefault("FORMWAV_DATA_DIR", str(user_data_dir()))
+    from app.services import mcp_stdio
+    from formwav_mcp import plain
+
+    if relayed and (os.environ.get("FORMWAV_MCP_URL") or plain.running(mcp_stdio.url().rsplit("/mcp", 1)[0])):
+        return mcp_stdio.main()
+    return plain.main()
+
+
 def main() -> int:
     from app.core import no_window
 
     no_window.install()
-    from app.core import machine
-
-    machine.no_wmi()
+    relayed = sys.argv[1:2] == ["--mcp-stdio"]
+    if engine_start.prepare():
+        return mcp(relayed)
     if "--selfcheck" in sys.argv:
         return selfcheck()
-    if "--mcp-stdio" in sys.argv:
-        os.environ.setdefault("FORMWAV_DATA_DIR", str(user_data_dir()))
-        from app.services import mcp_stdio
-
-        return mcp_stdio.main()
     try:
         return serve()
     except BaseException as err:

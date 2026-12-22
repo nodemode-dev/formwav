@@ -18,8 +18,8 @@ exactly, which an engine on a changing port cannot promise, so formwav uses the
 flow without a redirect: Dropbox's page shows a code and the person pastes it
 back. Only the app key needs registering.
 
-Tokens stay in the engine, in a file only its owner can read, refresh
-themselves, and never reach the browser.
+Tokens stay in the engine, kept as the API keys are (services/secrets.py),
+refresh themselves, and never reach the browser.
 """
 
 from __future__ import annotations
@@ -44,6 +44,7 @@ from pydantic import BaseModel
 from ..core.paths import data_dir
 from ..core.store import read_json, write_json
 from ..services import media, projects
+from ..services import secrets as keys
 
 router = APIRouter(prefix="/cloud", tags=["cloud"])
 
@@ -121,8 +122,41 @@ def _read() -> dict:
     return read_json(_store(), {})
 
 
-def _write(data: dict) -> None:
-    write_json(_store(), data, private=True)  # it holds the tokens
+KEPT = "kept"
+SECRETS = (("app", "clientSecret", "secret"), ("account", "refreshToken", "refresh"), ("account", "accessToken", "access"))
+_session: dict[str, dict] = {}
+
+
+def _write(data: dict, keep=keys.put) -> None:
+    out = {name: {part: dict(held) if isinstance(held, dict) else held for part, held in entry.items()} for name, entry in data.items()}
+    for name, entry in out.items():
+        account = entry.get("account") or {}
+        if account.get("accessToken") not in (None, "", KEPT):
+            _session[name] = {"accessToken": account["accessToken"], "expiresAt": account["expiresAt"]}
+            if account.get("refreshToken"):
+                account.pop("accessToken")
+        for part, field, short in SECRETS:
+            held = entry.get(part) or {}
+            if held.get(field) not in (None, "", KEPT):
+                keep(f"cloud:{name}:{short}", held[field])
+                held[field] = KEPT
+    write_json(_store(), out, private=True)
+
+
+def _secret(name: str, part: str, field: str, short: str) -> str:
+    value = (_read().get(name, {}).get(part) or {}).get(field) or ""
+    return keys.get(f"cloud:{name}:{short}") if value == KEPT else value
+
+
+def _forget(name: str, *shorts: str) -> None:
+    for short in shorts:
+        keys.delete(f"cloud:{name}:{short}")
+
+
+def seal_plain() -> None:
+    data = _read()
+    if any((entry.get(part) or {}).get(field) not in (None, "", KEPT) for entry in data.values() for part, field, _short in SECRETS):
+        _write(data, keep=keys.seal)
 
 
 def _provider(name: str) -> str:
@@ -158,7 +192,7 @@ def _checked(response: httpx.Response, what: str) -> httpx.Response:
 def _exchange(name: str, form: dict) -> dict:
     app = _read().get(name, {}).get("app", {})
     if name == "google":
-        form = {**form, "client_id": app.get("clientId", ""), "client_secret": app.get("clientSecret", "")}
+        form = {**form, "client_id": app.get("clientId", ""), "client_secret": _secret(name, "app", "clientSecret", "secret")}
         url = _google_token()
     else:
         form = {**form, "client_id": app.get("clientId", "")}
@@ -178,13 +212,21 @@ def _token(name: str) -> str:
     account = data.get(name, {}).get("account")
     if not account:
         raise CloudError(f"Connect {name.title()} first")
-    if account["expiresAt"] - time.time() < 60:
-        if not account.get("refreshToken"):
+    live = _session.get(name)
+    if live and live["expiresAt"] - time.time() >= 60:
+        return live["accessToken"]
+    if not account.get("refreshToken"):
+        kept = _secret(name, "account", "accessToken", "access") if account["expiresAt"] - time.time() >= 60 else ""
+        if not kept:
             raise CloudError(f"The {name.title()} sign-in has expired; connect again")
-        account = {**account, **_exchange(name, {"grant_type": "refresh_token", "refresh_token": account["refreshToken"]})}
-        data[name]["account"] = account
-        _write(data)
-    return account["accessToken"]
+        return kept
+    refresh = _secret(name, "account", "refreshToken", "refresh")
+    if not refresh:
+        raise CloudError(f"The {name.title()} sign-in could not be read from this computer's password store; connect again")
+    fresh = _exchange(name, {"grant_type": "refresh_token", "refresh_token": refresh})
+    data[name]["account"] = {**account, **fresh}
+    _write(data)
+    return fresh["accessToken"]
 
 
 def _auth(name: str) -> dict:
@@ -342,6 +384,8 @@ def set_app(name: str, body: AppInput) -> dict:
     entry = data.setdefault(name, {})
     kept = entry.get("app", {}).get("clientSecret", "")
     secret = kept if body.clientSecret is None else body.clientSecret.strip()
+    if kept and not secret:
+        _forget(name, "secret")
     entry["app"] = {"clientId": body.clientId.strip(), "clientSecret": secret if name == "google" else "", "fullDrive": body.fullDrive}
     _write(data)
     return _public(name)
@@ -414,6 +458,8 @@ def disconnect(name: str) -> dict:
     data = _read()
     data.get(name, {}).pop("account", None)
     _write(data)
+    _session.pop(name, None)
+    _forget(name, "refresh", "access")
     return _public(name)
 
 

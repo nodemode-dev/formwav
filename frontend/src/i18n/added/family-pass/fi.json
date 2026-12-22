@@ -1,0 +1,10 @@
+{
+  "Show agent dock tour again": "Näytä agenttipaneelin esittely uudelleen",
+  "Agent dock tour": "Agenttipaneelin esittely",
+  "A short tour of the agent dock; it shows by itself only the first time the dock opens": "Lyhyt agenttipaneelin esittely; se näkyy itsestään vain, kun paneeli avataan ensimmäisen kerran",
+  "The tour starts the next time you open the agent dock.": "Esittely alkaa, kun avaat agenttipaneelin seuraavan kerran.",
+  "Drag to resize, double-click to reset": "Muuta kokoa vetämällä, palauta kaksoisnapsautuksella",
+  "Key saved in an encrypted file only you can read.": "Avain on tallennettu salattuun tiedostoon, jonka vain sinä voit lukea.",
+  "No system password store was found: keys are kept in an encrypted file only you can read.": "Järjestelmän salasanasäilöä ei löytynyt: avaimet ovat salatussa tiedostossa, jonka vain sinä voit lukea.",
+  "Skip": "Ohita"
+}

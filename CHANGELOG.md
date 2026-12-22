@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.49.0
+
+FormWav's agents get one simple command, its menus and Preferences work fully from the keyboard, and every key it keeps is sealed.
+
+### New
+
+- `formwav run mcp` starts FormWav's tools for an AI agent, the same words in every form app. An agent can now list the tools while FormWav is closed; FormWav opens when a tool needs it. Older setups keep working. `formwav run mcp --check` says what the tools are and stops.
+- The menus work from the keyboard on Windows and Linux: Alt or F10 to reach them, Alt and a letter to open one, then the arrow keys, or type the start of a name. Right-click menus take the same keys.
+- Long lists of choices open in FormWav's own list, with a search box, and never run off the screen.
+- Preferences has "Show agent dock tour again".
+
+### Improved
+
+- The agent dock's tour shows once. Skipping it, closing the dock or updating FormWav does not bring it back.
+- Preferences moves by its top bar and stays where you put it, and its sections fold to icons in a narrow window.
+- Home's side panel resizes with the arrow keys too, and has rows for Agents and Preferences.
+
+### Fixed
+
+- On a computer without a password store, the keys FormWav keeps, and the sign-ins for Google Drive and Dropbox, are encrypted. Earlier versions wrote them as plain text; those are encrypted the first time this version starts.
+- Windows: the programs FormWav starts, ffmpeg and the plug-in host among them, can no longer get stuck on the connection between FormWav and its engine, which stopped FormWav itself before 2.48.6.
+
 ## 2.48.6
 
 A fix for FormWav not starting on Windows.

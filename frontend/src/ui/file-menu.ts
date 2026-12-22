@@ -1,3 +1,6 @@
+import { writeKeys } from "./key-words";
+import { barFloor, longMenu, MENU_PAD, menuCap } from "./menu-fit";
+
 /**
  * The title bar's File menu (Save, Open, Import). The items are the same buttons the projects and import modules bind
  * by data-action, moved into the menu, so their handlers are untouched; this module only opens and closes it: a click
@@ -8,36 +11,24 @@ export function mountFileMenu(host: HTMLElement): void {
   for (const root of host.querySelectorAll<HTMLElement>(".fw-menu")) mountMenu(root);
 }
 
-const MENU_SHARE = 0.75, MENU_PAD = 4;
-const barFloor = (): number => {
-  const r = document.querySelector(".fw-topbar")?.getBoundingClientRect();
-  return r && r.height > 0 ? r.bottom + MENU_PAD : MENU_PAD;
-};
+export interface BarMenu {
+  button: HTMLButtonElement;
+  pop: HTMLElement;
+  items: () => HTMLButtonElement[];
+  isOpen: () => boolean;
+  open: (focusFirst?: boolean) => void;
+  close: () => void;
+}
+
+export const barMenus = new WeakMap<Element, BarMenu>();
 
 /** One menu of the menu bar (File, Edit, View, Transport, Settings) or of a panel (the editor's More). */
 export function mountMenu(root: HTMLElement): void {
   const button = root?.querySelector<HTMLButtonElement>(".fw-menu-btn");
   const pop = root?.querySelector<HTMLElement>(".fw-menu-pop");
   if (!root || !button || !pop) return;
-  const items = () => [...pop.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]:not(:disabled)')];
-  const rows = document.createElement("div");
-  rows.className = "fw-menu-list";
-  rows.setAttribute("role", "none");
-  const pill = document.createElement("div");
-  pill.className = "fw-menu-more";
-  pill.setAttribute("aria-hidden", "true");
-  pill.innerHTML = `<svg viewBox="0 0 12 8"><path d="M1.5 1.5 6 6l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  rows.append(...pop.childNodes);
-  pop.append(rows, pill);
-  const showMore = (instant = false) => {
-    const more = !pop.hidden && rows.scrollHeight - rows.clientHeight - rows.scrollTop > 1;
-    if (instant) pop.classList.add("fw-no-fade");
-    pop.classList.toggle("fw-has-more", more);
-    if (instant) {
-      void getComputedStyle(pill).opacity;
-      pop.classList.remove("fw-no-fade");
-    }
-  };
+  const items = () => [...pop.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]:not(:disabled)')].filter((el) => el.offsetParent !== null);
+  const { rows, pill, showMore } = longMenu(pop);
   const adopt = () => {
     const kids = [...pop.childNodes].filter((n) => n !== rows && n !== pill);
     const placed = rows.parentNode === pop && pill.parentNode === pop;
@@ -55,15 +46,19 @@ export function mountMenu(root: HTMLElement): void {
   new MutationObserver(() => {
     if (!pop.hidden) showMore();
   }).observe(rows, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
-  rows.addEventListener("scroll", () => showMore(), { passive: true });
   const fit = () => {
     const r = pop.getBoundingClientRect();
     const room = r.top >= button.getBoundingClientRect().bottom ? window.innerHeight - r.top - MENU_PAD : r.bottom - barFloor();
-    pop.style.maxHeight = `${Math.max(0, Math.min(Math.floor(window.innerHeight * MENU_SHARE), Math.floor(room)))}px`;
+    pop.style.maxHeight = `${menuCap(room)}px`;
   };
   const setOpen = (open: boolean, focusFirst = false) => {
-    if (pop.hidden === !open) return;
+    if (pop.hidden === !open) {
+      if (open && focusFirst) items()[0]?.focus();
+      return;
+    }
+    const inside = pop.contains(document.activeElement);
     if (open) {
+      writeKeys(pop);
       pop.style.visibility = "hidden";
       pop.hidden = false;
       rows.scrollTop = 0;
@@ -73,8 +68,17 @@ export function mountMenu(root: HTMLElement): void {
     } else pop.hidden = true;
     button.setAttribute("aria-expanded", String(open));
     if (open && focusFirst) items()[0]?.focus();
+    if (!open) root.dispatchEvent(new CustomEvent("fw-menu-closed", { bubbles: true, detail: inside }));
   };
-  button.addEventListener("click", () => setOpen(button.getAttribute("aria-expanded") !== "true"));
+  barMenus.set(root, { button, pop, items, isOpen: () => !pop.hidden, open: (focusFirst = false) => setOpen(true, focusFirst), close: () => setOpen(false) });
+  button.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    setOpen(!!pop.hidden);
+  });
+  button.addEventListener("click", (e) => {
+    if (e.detail === 0) setOpen(!!pop.hidden);
+  });
   button.addEventListener("keydown", (e) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();

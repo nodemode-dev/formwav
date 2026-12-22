@@ -22,6 +22,8 @@ Agents drive FormWav through two surfaces, and every edit they make is an ordina
 
 ## Connecting a client
 
+The command is the same everywhere: `formwav-engine run mcp` in the installed app, `./formwav run mcp` (or `formwav.bat run mcp`) in a checkout. It lists the 37 tools with FormWav closed, and opens the installed app when a tool needs it. `run mcp --check` prints one line with the version and the number of tools.
+
 | Client | How |
 |---|---|
 | Claude Code | In this repository `.mcp.json` is already wired. Elsewhere, Settings > Agents runs `claude mcp add --scope user formwav` (HTTP to the engine's `/mcp` from a checkout, the stdio server in the desktop app), or `./formwav claude` starts it on the engine's HTTP `/mcp` |

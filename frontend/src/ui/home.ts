@@ -3,6 +3,7 @@ import { listProjects, type ProjectSummary } from "../io/projects-client";
 import { setText } from "../vendor/nodemode/dom-stable";
 import { icon as fvIcon } from "../vendor/formvis/icons";
 import { icon, ICON_SIZE } from "./icons";
+import { writeKeys } from "./key-words";
 import { START_CONTENT_HTML } from "./start-content";
 
 const AT_LAUNCH = "formwav.homeAtLaunch";
@@ -39,13 +40,17 @@ export const HOME_HTML = `<section class="fw-home" aria-label="Home" hidden>
       <button type="button" class="fw-home-item" data-home-act="record">${icon("record", ICON_SIZE.control)}<span>Record</span></button>
       <button type="button" class="fw-home-item" data-home-act="demo">${icon("play", ICON_SIZE.control)}<span>Try the demo</span></button>
     </div>
+    <div class="fw-home-group">
+      <div class="fw-home-label">Agents</div>
+      <button type="button" class="fw-home-item fw-home-agents" data-home-act="agents" title="Connect an AI agent to formwav's MCP server">${fvIcon("link", 16)}<span translate="no">Claude Code, Codex, Cursor, Antigravity, Grok Build</span></button>
+    </div>
     <div class="fw-home-foot">
       <button type="button" class="fw-home-item" data-home-act="back">${fvIcon("chevronLeft", 16)}<span>Back to session</span></button>
-      <button type="button" class="fw-home-item" data-home-act="prefs">${icon("settings", ICON_SIZE.control)}<span>Preferences</span></button>
       <button type="button" class="fw-home-item" data-home-act="help">${fvIcon("info", 16)}<span>Keyboard shortcuts</span></button>
+      <button type="button" class="fw-home-item" data-home-act="prefs" data-prefs-open aria-haspopup="dialog" aria-expanded="false">${icon("settings", ICON_SIZE.control)}<span>Preferences</span></button>
     </div>
   </nav>
-  <div class="fw-home-resizer" data-home-resizer role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize the side panel" aria-valuemin="180" aria-valuemax="420" aria-valuenow="232"></div>
+  <div class="fw-home-resizer" data-home-resizer role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize the side panel" title="Drag to resize, double-click to reset" aria-valuemin="180" aria-valuemax="420" aria-valuenow="232"></div>
   <button type="button" class="fw-home-edge" data-home-rail aria-label="Collapse the sidebar" aria-expanded="true" title="Collapse the sidebar">${fvIcon("chevronLeft", 14)}</button>
   <div class="fw-home-main">
     <div class="fw-home-page" data-home-view="start">
@@ -86,6 +91,7 @@ export function mountHome(host: HTMLElement, engine: Engine): { show: () => void
   const home = host.querySelector<HTMLElement>(".fw-home");
   const none = { show: () => {}, hide: () => {} };
   if (!home) return none;
+  writeKeys(home);
   const greeting = home.querySelector<HTMLElement>("[data-home-greeting]");
   const count = home.querySelector<HTMLElement>("[data-home-count]");
   const grids = [...home.querySelectorAll<HTMLElement>("[data-home-recent]")];
@@ -172,7 +178,7 @@ export function mountHome(host: HTMLElement, engine: Engine): { show: () => void
   }
   // the side panel's width, dragged on the separator or moved by its arrow keys (180 to 420 px, kept under
   // formwav.homeNavW; index.html sets it on the root before the first paint); under 120 px it folds to the rail
-  const NAV_MIN = 180, NAV_MAX = 420, NAV_FOLD = 120;
+  const NAV_MIN = 180, NAV_MAX = 420, NAV_FOLD = 120, NAV_DEFAULT = 232;
   const root = document.documentElement;
   const sep = home.querySelector<HTMLElement>("[data-home-resizer]");
   const navWidth = (): number => parseInt(root.style.getPropertyValue("--fw-home-nav-w"), 10) || 232;
@@ -215,8 +221,13 @@ export function mountHome(host: HTMLElement, engine: Engine): { show: () => void
     sep.addEventListener("pointerup", up);
     sep.addEventListener("pointercancel", up);
   });
+  sep?.addEventListener("dblclick", () => {
+    if (home.dataset.rail === "1") rail(false);
+    setWidth(NAV_DEFAULT);
+    keepWidth();
+  });
   sep?.addEventListener("keydown", (e) => {
-    const step = e.shiftKey ? 48 : 16;
+    const step = e.shiftKey ? 32 : 8;
     const narrow = home.dataset.rail === "1";
     if (e.key === "ArrowLeft") {
       if (narrow) return;
@@ -231,6 +242,9 @@ export function mountHome(host: HTMLElement, engine: Engine): { show: () => void
     } else if (e.key === "End") {
       if (narrow) rail(false);
       setWidth(NAV_MAX);
+    } else if (e.key === "Enter") {
+      if (narrow) rail(false);
+      setWidth(NAV_DEFAULT);
     } else return;
     e.preventDefault();
     keepWidth();
@@ -253,6 +267,7 @@ export function mountHome(host: HTMLElement, engine: Engine): { show: () => void
     else if (act === "open") proxy('.fw-topbar [data-action="open"]');
     else if (act === "import" || act === "record" || act === "demo") proxy(`.fw-empty-actions [data-empty-act="${act}"]`);
     else if (act === "prefs") host.dispatchEvent(new CustomEvent("fw-preferences"));
+    else if (act === "agents") proxy('.fw-settings-pop [data-action="agents"]');
     else if (act === "help") host.dispatchEvent(new CustomEvent("fw-shortcuts"));
   });
   window.addEventListener("keydown", (e) => {

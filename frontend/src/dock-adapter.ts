@@ -1,5 +1,6 @@
 import type { ConsentChoice, ConsentRequest, DockAdapter, DockAgentStatus, DockChannel, DockLegacy, DockOwnChat, DockTerminal, PtyKind, StoredChoice, StoredChoiceState } from "./dock/adapter";
 import { Dock } from "./dock/dock";
+import { DOCK_KEY, loadDockTour, setDockTourSeen, startDockTour } from "./dock-tour";
 import type { Engine } from "./engine";
 import { WINDOW_KEY_HEADER, windowKey } from "./io/window-key";
 import { ChatPane, el } from "./ui/chat-pane";
@@ -8,7 +9,6 @@ import { agentIcon } from "./ui/icons-agent";
 import { isAndroid, onTermux, probeTermux, startInTermux } from "./ui/platform";
 import { setText } from "./vendor/nodemode/dom-stable";
 
-export const DOCK_KEY = "formwav.dock";
 export const DOCK_OLD_HEIGHT = "formwav.terminalHeight";
 export const DOCK_KEEP_TIMELINE = 360;
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -190,7 +190,7 @@ export function formwavDock(deps: DockDeps): DockAdapter<Extra> {
       start: "./formwav",
       lead: "Ask Claude in the line below to work on this session: tidy a recording, level the voices, set the loudness. Every change shows in the window, and every change can be undone.",
     },
-    strings: { chatAbout: "Chat with Claude", empty: "No terminal is open. Start a shell with the plus button, Claude Code with the robot button, or Chat with the speech bubble." },
+    strings: { chatAbout: "Chat with Claude", tourClose: "Skip",empty: "No terminal is open. Start a shell with the plus button, Claude Code with the robot button, or Chat with the speech bubble." },
     placement: {
       mode: "own",
       storage: { key: DOCK_KEY, legacy: oldHeight },
@@ -205,7 +205,7 @@ export function formwavDock(deps: DockDeps): DockAdapter<Extra> {
         maxWidth: () => (deps.pane?.clientWidth ? deps.pane.clientWidth - DOCK_KEEP_TIMELINE : Infinity),
       },
     },
-    passKey: (e) => dockCombo(e) !== null,
+    passKey: (e) => dockCombo(e) !== null || ((isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey && e.key === ","),
     isDockChord: (e) => dockCombo(e) === "toggle",
     chordLabel: () => (isMac ? "Cmd+J" : "Ctrl+J"),
     // Android (contract C3): the chat is the in-app agent with its provider, Ollama by its address, and the agents
@@ -228,7 +228,7 @@ export function formwavDock(deps: DockDeps): DockAdapter<Extra> {
         return (err.status === 404 || err.status === 405) && /^(Not Found|Method Not Allowed)$/i.test(err.message) ? "oldEngine" : null;
       },
     },
-    firstRun: () => !deps.homeShowing(),
+    firstRun: () => !deps.homeShowing() && !document.querySelector("dialog[open]") && startDockTour(),
     terminal: {
       list: async () => (await call<{ terminals: TermInfo[] }>("/api/terminal/list")).terminals.map(termRecord),
       open: async (kind, o) => {
@@ -397,6 +397,13 @@ export function mountFamilyDock(host: HTMLElement, engine: Engine): Dock<Extra> 
     });
   };
   const words = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+  void loadDockTour();
+  host.addEventListener("fw-dock-tour", (e) => {
+    const asked = (e as CustomEvent<{ started: boolean }>).detail;
+    asked.started = dock.isOpen();
+    if (asked.started) window.setTimeout(() => void dock.guide(), 0);
+    else void setDockTourSeen(false);
+  });
   listen("fw-dock-toggle", () => dock.toggle());
   listen("fw-dock-new", () => void dock.newTerminal());
   listen("fw-dock-chat", (d) => void (words(d.text) ? asGiven(() => dock.sendChat(words(d.text))) : dock.show("chat")));

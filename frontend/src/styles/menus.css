@@ -1,0 +1,28 @@
+.fw-topbar .fw-menu-btn:focus-visible { background: var(--bg-tertiary); color: var(--text-primary); outline: none; }
+.fw-topbar .fw-menu-pop { inset-block-start: calc(100% + 4px); }
+.is-menu-mnemonics .fw-topbar .fw-menu-btn:not([data-letter-taken])::first-letter { text-decoration: underline; }
+.fw-ctx-menu > .fw-menu-list { gap: 1px; }
+.fw-select-list { position: fixed; inset: auto; margin: 0; box-sizing: border-box; max-block-size: 60vh; max-inline-size: min(460px, calc(100vw - 8px)); padding: 6px; border: 1px solid var(--glass-border); border-radius: var(--radius-xl); background: color-mix(in srgb, var(--surface-2) 95%, transparent); box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow); backdrop-filter: var(--glass-filter); -webkit-backdrop-filter: var(--glass-filter); color: var(--text-primary); overflow: hidden; }
+.fw-select-list:popover-open { display: flex; flex-direction: column; }
+.fw-select-search { flex: none; box-sizing: border-box; inline-size: 100%; block-size: 30px; margin-block-end: 6px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: var(--radius-md); background: var(--surface-field); color: var(--text-primary); font: inherit; font-size: var(--fs-12); outline: none; }
+.fw-select-search[hidden], .fw-select-row[hidden], .fw-select-head[hidden] { display: none; }
+.fw-select-rows { flex: 1 1 auto; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
+.fw-select-head { padding: 8px 10px 4px; color: var(--text-muted); font-size: var(--fs-11); font-weight: 600; }
+.fw-select-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; inline-size: 100%; min-block-size: 30px; padding: 4px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--fs-12); text-align: start; cursor: default; }
+.fw-select-row > span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fw-select-row > svg { flex: none; visibility: hidden; color: var(--accent-ink); }
+.fw-select-row[aria-selected="true"] { color: var(--text-primary); }
+.fw-select-row[aria-selected="true"] > svg { visibility: visible; }
+.fw-select-row.is-picked { background: var(--accent-soft); color: var(--text-primary); }
+.fw-select-row:disabled { color: var(--text-muted); opacity: 0.55; }
+.fw-prefs-head { cursor: grab; touch-action: none; }
+.fw-prefs-head.is-moving { cursor: grabbing; }
+.fw-prefs-tour-note { min-block-size: 18px; }
+@media (max-width: 899px) {
+  dialog.fw-prefs { inset-inline-start: 104px; inline-size: calc(100vw - 120px); }
+  dialog.fw-prefs .fw-prefs-rail { inline-size: 76px; }
+  dialog.fw-prefs .fw-prefs-nav { align-items: center; }
+  dialog.fw-prefs .fw-prefs-tab { justify-content: center; inline-size: 44px; block-size: 44px; padding: 0; }
+  dialog.fw-prefs .fw-prefs-tablabel, dialog.fw-prefs .fw-prefs-fold { display: none; }
+}
+body.theme-light .fw-prefs-wire-line { stroke: var(--text-secondary); }

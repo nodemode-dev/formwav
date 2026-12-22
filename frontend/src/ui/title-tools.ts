@@ -14,7 +14,7 @@ export function mountTitleTools(host: HTMLElement): void {
   const search = host.querySelector<HTMLButtonElement>('[data-action="search-commands"]');
   if (search && !search.firstElementChild) search.innerHTML = icon("search", 15);
   const gear = host.querySelector<HTMLButtonElement>('.fw-title-tools [data-action="settings"]');
-  if (gear && !gear.firstElementChild) gear.innerHTML = icon("settings", 15);
+  if (gear && !gear.firstElementChild) gear.innerHTML = icon("settings", 16);
   gear?.addEventListener("click", () => host.dispatchEvent(new CustomEvent("fw-preferences")));
   let shown = "";
   const paint = () => {

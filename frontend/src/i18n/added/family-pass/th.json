@@ -1,0 +1,10 @@
+{
+  "Show agent dock tour again": "แสดงการแนะนำแผงเอเจนต์อีกครั้ง",
+  "Agent dock tour": "การแนะนำแผงเอเจนต์",
+  "A short tour of the agent dock; it shows by itself only the first time the dock opens": "การแนะนำแผงเอเจนต์แบบสั้น จะแสดงเองเฉพาะครั้งแรกที่เปิดแผง",
+  "The tour starts the next time you open the agent dock.": "การแนะนำจะเริ่มเมื่อคุณเปิดแผงเอเจนต์ครั้งถัดไป",
+  "Drag to resize, double-click to reset": "ลากเพื่อปรับขนาด ดับเบิลคลิกเพื่อคืนค่าเดิม",
+  "Key saved in an encrypted file only you can read.": "บันทึกคีย์ไว้ในไฟล์ที่เข้ารหัสซึ่งมีเพียงคุณที่อ่านได้",
+  "No system password store was found: keys are kept in an encrypted file only you can read.": "ไม่พบที่เก็บรหัสผ่านของระบบ คีย์จึงถูกเก็บไว้ในไฟล์ที่เข้ารหัสซึ่งมีเพียงคุณที่อ่านได้",
+  "Skip": "ข้าม"
+}

@@ -11,7 +11,9 @@ Get the 37 tools in front of the agent. Inside a formwav checkout nothing needs 
 
 ## The quickest way
 
-In formwav, Settings > Agents adds formwav to Claude Code, Codex, Cursor, Antigravity or Claude Desktop in one click, merging into the client's own configuration beside its other servers and keeping the previous file as a backup; it also shows each client's exact text to copy. Restart the client afterwards. In the installed desktop app the stdio command is the app's own engine with `--mcp-stdio`, which relays to the running app's session tools (the window's 37, which the six open-session tools here also reach), so the app must be open; Claude Code connects to the app over HTTP at `/mcp` instead.
+In formwav, Settings > Agents adds formwav to Claude Code, Codex, Cursor, Antigravity or Claude Desktop in one click, merging into the client's own configuration beside its other servers and keeping the previous file as a backup; it also shows each client's exact text to copy. Restart the client afterwards. In the installed desktop app the stdio command is the app's own engine with `--mcp-stdio`, which relays to the running app's session tools (the window's 39, which the open-session tools here also reach) and gives the 37 tools here when the app is closed; Claude Code connects to the app over HTTP at `/mcp` instead.
+
+The command by hand is `formwav-engine run mcp` in the installed app and `./formwav run mcp` in a checkout: the 37 tools, listed with FormWav open or closed. `run mcp --check` prints one line with the version and the number of tools.
 
 ## Per client, by hand
 

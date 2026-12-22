@@ -8,7 +8,8 @@ on disk is not what a write would produce.
 Read from source with no import of the engine or of the MCP SDK: the tool names, annotations, the app name and the
 transports from backend/formwav_mcp/server.py; which tools wait for the person's Allow from the gate's own data in
 backend/app/core/window_key.py (READS, WINDOW_ONLY) and the calls each tool makes; the skills from .claude/skills; the
-form.ext host API from backend/app/services/formext_host.py. The dock is the one declared value (DOCK below).
+form.ext host API from backend/app/services/formext_host.py; the program that starts the server and its words from
+src-tauri/tauri.conf.json and backend/engine_start.py. The dock is the one declared value (DOCK below).
 """
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TARGET = ROOT / "agents" / "manifest.json"
 SERVER = ROOT / "backend" / "formwav_mcp" / "server.py"
+START = ROOT / "backend" / "engine_start.py"
 GATE = ROOT / "backend" / "app" / "core" / "window_key.py"
 EXTENSIONS = ROOT / "backend" / "app" / "services" / "formext_host.py"
 SKILLS = ROOT / ".claude" / "skills"
@@ -170,7 +172,16 @@ def mcp() -> dict[str, object]:
             if kind is not None and ast.literal_eval(kind) in TRANSPORT_NAMES and TRANSPORT_NAMES[ast.literal_eval(kind)] not in transports:
                 transports.append(TRANSPORT_NAMES[ast.literal_eval(kind)])
     transports.sort(key=("stdio", "http").index)
-    return {"tools": tools, "read_only": read_only, "approval_gated": gated, "transports": transports}
+    return {"tools": tools, "read_only": read_only, "approval_gated": gated, "transports": transports, "launch": launch()}
+
+
+def launch() -> dict[str, object]:
+    bundled = json.loads((ROOT / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))["bundle"]["externalBin"]
+    engine = next((name.rsplit("/", 1)[-1] for name in bundled if name.endswith("-engine")), None)
+    words = _assigned(_tree(START), "MCP_WORDS").elts
+    if engine is None or not words:
+        raise SystemExit("the program that serves MCP cannot be read from src-tauri/tauri.conf.json and backend/engine_start.py")
+    return {"binary": engine, "args": ast.literal_eval(words[0])}
 
 
 def app_name() -> str:

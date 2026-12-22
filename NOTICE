@@ -125,8 +125,9 @@ their install descriptors in backend/app/services record:
   jaraco.functools, more-itertools and jeepney (MIT) and SecretStorage (BSD-3-Clause),
   installed from PyPI into the engine (backend/requirements.txt): the cloud
   providers' API keys are kept in the system's password store
-  (backend/app/services/secrets.py). Not modified; licences and versions are in
-  LICENSES.md.
+  (backend/app/services/secrets.py), or, where there is none, sealed in a file with
+  cryptography 50.0.2 (Apache-2.0 or BSD-3-Clause). Not modified; licences and
+  versions are in LICENSES.md.
 - The browser demo's recordings (demo/assets/media: LibriVox readings, a
   Musopen piano performance and NASA clips, all public domain): sources,
   licences and changes are in demo/CREDITS.md.

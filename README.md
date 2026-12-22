@@ -14,13 +14,13 @@
 </p>
 
 <p align="center">
-  <img alt="version 2.48.6" src="https://img.shields.io/badge/version-2.48.6-eef0f4?style=flat-square">
+  <img alt="version 2.49.0" src="https://img.shields.io/badge/version-2.49.0-eef0f4?style=flat-square">
   <img alt="TypeScript and Vite" src="https://img.shields.io/badge/TypeScript-Vite-3178c6?style=flat-square&logo=typescript&logoColor=white">
   <img alt="Python and FastAPI" src="https://img.shields.io/badge/Python-FastAPI-009688?style=flat-square">
   <img alt="Rust audio core" src="https://img.shields.io/badge/Rust-audio%20core-b7410e?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-native-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: Live - v2.48.6" src="https://img.shields.io/badge/status-Live%20--%20v2.48.6-2ea043?style=flat-square">
+  <img alt="Status: Live - v2.49.0" src="https://img.shields.io/badge/status-Live%20--%20v2.49.0-2ea043?style=flat-square">
 </p>
 
 <p align="center">
@@ -129,11 +129,11 @@ formwav's window must be open, because the commands run in it. The first time an
 
 In the window, the Terminal button opens a terminal dock with shell tabs, a Chat tab and tabs for Claude Code, Codex, OpenCode, Grok Build, Cursor, Antigravity and Ollama (Ollama chats with the model chosen for it in Preferences): each runs your own installed program, already connected to formwav's tools with a token of its own, so the window does not ask about it; setting Outside agents to Blocked in Settings > Agents stops these tabs too. A program that is not on the computer gets an Install button in the dock's More agents (and Install commands in the palette): one click runs its maker's own install command in a new tab, with the command shown, and the program opens there when it is done.
 
-`.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo, and Settings > Agents adds formwav to Claude Code, Codex, Cursor, Antigravity or Claude Desktop for your user account in one click. The engine also serves MCP at `http://127.0.0.1:8060/mcp`, and `backend/formwav_mcp/serve` runs a standalone stdio server. See [`AGENTS.md`](AGENTS.md).
+`.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo, and Settings > Agents adds formwav to Claude Code, Codex, Cursor, Antigravity or Claude Desktop for your user account in one click. The engine also serves MCP at `http://127.0.0.1:8060/mcp`, and `./formwav run mcp` (`formwav-engine run mcp` in the installed app) runs a stdio server that lists its tools even with FormWav closed; add `--check` for one line that says what it offers. See [`AGENTS.md`](AGENTS.md).
 
 ### The in-app agent's provider
 
-The in-app agent's model runs where Preferences, Keys and Models says: OpenCode, OpenCode Go, Anthropic (the default, with the key and model you already set), OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or a provider of your own that speaks the OpenAI API, each with its address, model (List models asks the provider) and key. Keys stay in the system's password store, or a file only you can read, and go only to that provider's address, over https or to this computer.
+The in-app agent's model runs where Preferences, Keys and Models says: OpenCode, OpenCode Go, Anthropic (the default, with the key and model you already set), OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or a provider of your own that speaks the OpenAI API, each with its address, model (List models asks the provider) and key. Keys stay in the system's password store, or an encrypted file only you can read, and go only to that provider's address, over https or to this computer.
 
 ## Menus and the window
 
@@ -195,7 +195,7 @@ cd formwav
 ./formwav                # web UI at http://localhost:3060
 ```
 
-On Windows use `formwav_oc_install.bat` and `formwav.bat`. Optional keys (`ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `FAL_KEY`) are set in Preferences > Keys and Models, which keeps them in the system password store (a file only you can read where there is none); a key in `backend/.env` or the environment comes first, as in FormVis, and the row says so. Preferences > Models on this computer installs, removes and measures the models the engine runs here, shows each one's download size and about how long it takes before you install it, and opens their folder.
+On Windows use `formwav_oc_install.bat` and `formwav.bat`. Optional keys (`ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `FAL_KEY`) are set in Preferences > Keys and Models, which keeps them in the system password store (an encrypted file only you can read where there is none); a key in `backend/.env` or the environment comes first, as in FormVis, and the row says so. Preferences > Models on this computer installs, removes and measures the models the engine runs here, shows each one's download size and about how long it takes before you install it, and opens their folder.
 
 > **Status:** live. FormWav is built and released for macOS, Windows and Linux.
 

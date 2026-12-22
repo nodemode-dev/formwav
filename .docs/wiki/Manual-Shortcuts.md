@@ -20,6 +20,8 @@ View > Keyboard shortcuts (or `?`) shows every command that has a key, by menu, 
 | Cmd / | Ask the agent |
 | `/` | Search in the browser |
 | `?` | Keyboard shortcuts |
+| Alt, then the arrows | The menu bar (Windows and Linux) |
+| F10, or Alt and a menu's underlined letter | Open a menu (Windows and Linux) |
 
 ## Transport
 

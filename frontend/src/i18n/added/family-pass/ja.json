@@ -1,0 +1,10 @@
+{
+  "Show agent dock tour again": "エージェントドックのツアーをもう一度表示",
+  "Agent dock tour": "エージェントドックのツアー",
+  "A short tour of the agent dock; it shows by itself only the first time the dock opens": "エージェントドックの短いツアーです。自動で表示されるのは、ドックを初めて開いたときだけです",
+  "The tour starts the next time you open the agent dock.": "次にエージェントドックを開いたときにツアーが始まります。",
+  "Drag to resize, double-click to reset": "ドラッグで幅を変更、ダブルクリックで元に戻します",
+  "Key saved in an encrypted file only you can read.": "キーは、あなただけが読める暗号化ファイルに保存されました。",
+  "No system password store was found: keys are kept in an encrypted file only you can read.": "システムのパスワード保管庫が見つかりません。キーは、あなただけが読める暗号化ファイルに保存されます。",
+  "Skip": "スキップ"
+}

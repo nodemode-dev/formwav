@@ -1,0 +1,10 @@
+{
+  "Show agent dock tour again": "Tour des Agenten-Docks erneut zeigen",
+  "Agent dock tour": "Tour des Agenten-Docks",
+  "A short tour of the agent dock; it shows by itself only the first time the dock opens": "Eine kurze Tour des Agenten-Docks; von selbst erscheint sie nur beim ersten Öffnen des Docks",
+  "The tour starts the next time you open the agent dock.": "Die Tour beginnt, wenn Sie das Agenten-Dock das nächste Mal öffnen.",
+  "Drag to resize, double-click to reset": "Ziehen ändert die Breite, Doppelklick setzt sie zurück",
+  "Key saved in an encrypted file only you can read.": "Schlüssel in einer verschlüsselten Datei gespeichert, die nur Sie lesen können.",
+  "No system password store was found: keys are kept in an encrypted file only you can read.": "Kein Passwortspeicher des Systems gefunden: Schlüssel liegen in einer verschlüsselten Datei, die nur Sie lesen können.",
+  "Skip": "Überspringen"
+}

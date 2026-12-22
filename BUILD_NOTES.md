@@ -17,6 +17,14 @@ formcompiler runs `./build_macos_app`, `build_windows_app.ps1` and `BUNDLES=deb,
 - `android/app/src/main/java/ai/nodemode/formwav/Termux.kt` is the suite's shared file; copy a new version over it with only the package line changed.
 - numpy is Chaquopy's 1.26.2 for Python 3.13 (the desktop has 2.5.2).
 
+## Checks run for 2.49.0 (2026-12-21)
+
+- The MCP server, from source on Linux (`desktop_entry.py`, not a frozen engine): `run mcp`, `mcp`, `--mcp` and `--mcp-stdio` each answer `initialize` and list 37 tools (formcompiler's `mcp_smoke.py`); `run mcp --check` prints the name, version and tools and exits 0.
+- backend tests: agent manifest, trust, no-window, start, stdio wait and agents 40 passed, 1 skipped; model keys, cloud, notices 49 passed, 2 failed (this machine has no built audio core).
+- The built window in Chrome: menus by keyboard, the select list, Preferences moved and narrow, the dock's tour once across two profiles. `tsc`, `npm run build`, `actionlint`, `scripts/agents.py sync --check` and `scripts/notices.py --check` are clean.
+- The Windows start, on Linux with a shim that gives each descriptor the lock the Windows C runtime takes (backend/HASHOUT_LOG.md#own-stdin): ready in under a second, with the Linux read and with the Windows loop, three times each; closing the pipe, or killing the window's process, ends the engine.
+- Not run: the end-to-end window tests and every check that needs the audio core, a frozen build, Windows, macOS, Android.
+
 ## Checks run for 2.48.6 (2026-12-21)
 
 - The Windows start (backend/HASHOUT_LOG.md#stdin-deadlock): the pipe watch with each answer Windows gives; from source on Linux, a start answers /api/health with 200 and closing stdin ends the engine with code 0 and no lock left; the shell passes `cargo check --target x86_64-pc-windows-gnu`.

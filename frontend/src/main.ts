@@ -24,6 +24,7 @@ import "./styles/form-family.css";
 import "./styles/editor-family.css";
 import "./styles/mixer.css";
 import "./styles/layouts.css";
+import "./styles/menus.css";
 import { createEngine } from "./engine";
 import { activateAll } from "./extensions/registry";
 import "./extensions/engine-link";
@@ -59,6 +60,8 @@ import { mountRecord } from "./ui/record";
 import { mountLatencyProbe } from "./ui/latency-probe";
 import { mountStatusBar } from "./ui/status-bar";
 import { mountFileMenu } from "./ui/file-menu";
+import { mountMenuBar } from "./ui/menu-bar";
+import { mountSelectLists } from "./ui/select-list";
 import { mountThemeMenu } from "./ui/theme-menu";
 import { mountTitleTools } from "./ui/title-tools";
 import { mountNativeMenu } from "./ui/native-menu";
@@ -215,6 +218,8 @@ if (host) {
   mountStatusBar(host, engine);
   mountOutputSelect(host, player);
   mountFileMenu(host);
+  mountMenuBar(host);
+  mountSelectLists();
   mountThemeMenu(host);
   mountTitleTools(host);
   mountDesktop(host); // the desktop app's chrome; nothing in a browser
