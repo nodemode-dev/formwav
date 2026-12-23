@@ -30,6 +30,9 @@ export function fpsOf(doc: SessionDoc): number {
   return r.num / r.den;
 }
 
+const placing = new Set<unknown>();
+export const midiTakeHeld = (): boolean => placing.size > 0;
+
 /**
  * AU-37: live MIDI input. Every MIDI input the browser offers (Web MIDI; one plugged in later too) plays the live
  * instrument as its keys go down and up, the transport running or not: note-on starts a note, note-off (or note-on at
@@ -54,7 +57,8 @@ export function mountMidiInput(engine: Engine, player: Player, notice?: (text: s
       take = null;
       const end = t.positionSamples;
       for (const [pitch, h] of done.held) done.notes.push({ at: h.at - done.start, length: Math.max(1, end - h.at), pitch, velocity: h.velocity });
-      void commit(done);
+      placing.add(done);
+      void commit(done).finally(() => placing.delete(done));
     }
   });
 

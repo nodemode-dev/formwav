@@ -5,6 +5,7 @@ import { templateOf } from "../engine/template";
 import { emptyDocument } from "../engine/document";
 import { delayedIndicator, patchList, setText } from "../vendor/nodemode/dom-stable";
 import { currentView } from "./lanes";
+import { takeHeld } from "./record";
 import { KEPT_SESSION, mayReplace } from "./replace-guard";
 
 function reason(err: unknown): string {
@@ -260,6 +261,12 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
   host.querySelector('[data-action="new"]')?.addEventListener("click", startNew);
   savedSession = () => (known && !unsaved() ? known.name : null);
   guardClose = async () => {
+    if (takeHeld()) {
+      const leave = await new Promise<Record<string, unknown> | null>((done) =>
+        host.dispatchEvent(new CustomEvent("fw-ask", { detail: { title: "Close while recording?", note: "The take so far is not saved. Cancel keeps recording.", fields: [], ok: "Close", done } })),
+      );
+      if (!leave) return false;
+    }
     if (!unsaved()) return true;
     const answer = await new Promise<Record<string, unknown> | null>((done) =>
       host.dispatchEvent(

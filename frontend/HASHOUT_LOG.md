@@ -70,6 +70,7 @@ frontend/
     │   ├── theme-menu.ts        the header's theme picker and accents; Settings repeats the accents when narrow
     │   ├── workspace-layout.ts  the browser and agent columns' widths and visibility, kept between visits
     │   ├── browser-menu.ts      the family's file: the browser's own right-click menu only where text is typed
+    │   ├── reload-guard.ts      the family's file: Refresh and Back keys held, and leaving asked about, while a take is held
     │   ├── session.ts           wires lanes, import, undo and redo buttons, shortcuts
     │   ├── lanes.ts             keyed track lanes, clip boxes, canvas waveforms
     │   ├── import.ts            Import button, file picker, drop on the stage, notice line
@@ -114,6 +115,7 @@ frontend/
 ## Table of contents
 
 - [The browser's right-click menu, one rule for every page (v2.49.1)](#browser-menu)
+- [Refresh, Back and closing during a take (v2.49.1)](#recording-guard)
 - [The family pass: menu bar, lists, Preferences, the dock's tour, Home (v2.49.0)](#family-pass)
 - [Vite 8.3.8 clears GHSA-p4f5-76q4-ffq7 (v2.48.1)](#package-vite-8-3-8)
 - [The edit request carries the insert's values and its mix bus (v2.48.0)](#live-editor)
@@ -251,6 +253,17 @@ frontend/
 - The menu stays only where text is typed: `closest("input")` alone would also keep it on sliders, checkboxes and colour swatches. The terminal keeps it because xterm moves its text box under the pointer, so the menu there is Cut, Copy and Paste; the old listener hid it there.
 - Android is skipped: a long press selects text there and no browser menu exists. The track menu still cancels the event itself, there too.
 - An extension's panel is a sandboxed frame without our origin; the page cannot reach into it, and the sandbox stays as it is.
+
+## ui/reload-guard.ts (new), ui/record.ts, ui/midi-input.ts, ui/projects.ts, i18n/added/recording-guard (25 files) · Refresh, Back and closing during a take (v2.49.1) {#recording-guard}
+
+- refers-to: ui/reload-guard.ts (the family's file, copied as it is) :: `isReloadOrBack`, `holdPageWhile`; ui/record.ts :: `takeHeld`, `held`; ui/midi-input.ts :: `placing`, `midiTakeHeld`; ui/projects.ts :: `guardClose`
+- kind: fix
+- logged: v2.49.1 · 2026-12-23
+- Hiding the browser's menu leaves its keys: Ctrl+R, Ctrl+Shift+R, F5 and Alt+Left (Cmd+R, Cmd+Shift+R and Cmd+[ on a Mac) reloaded the page in the middle of a take, and the take, which lives in the page until it stops, was gone. While `takeHeld()` they do nothing to the page, nor does a mouse's Back button (held at `mouseup`: in Chromium, so in WebView2 too, only that event stops it), and any other way of leaving it asks first (`beforeunload`).
+- `takeHeld()` reads what the recorder already keeps: `active` (a take is running) or `busy` (the input is opening, or the stopped take is on its way to the engine and the session). `placing` holds the MIDI takes still being rendered, which end on their own time.
+- The window's close goes through the shell's guard, which only asked about the document; a take is not in the document until it is placed, so a first take in an empty session closed unasked. The take is asked about first, with Cancel focused, and the document's own question follows if it has changes. The dialog has no fields, so nothing it remembered can become its default.
+- Once a take is placed it is part of the session: the close question and the autosave cover it, as any other edit.
+- The guard calls `preventDefault` only. transport.ts is the one shortcut handler that skips cancelled arrow keys, and it ignores them with Alt anyway.
 
 ## ui/menu-bar.ts, ui/menu-fit.ts, ui/select-list.ts, ui/key-words.ts, ui/file-menu.ts, ui/context-menu.ts, ui/prefs.ts, dock-tour.ts, ui/home.ts · The family pass (v2.49.0) {#family-pass}
 
