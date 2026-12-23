@@ -17,6 +17,15 @@ formcompiler runs `./build_macos_app`, `build_windows_app.ps1` and `BUNDLES=deb,
 - `android/app/src/main/java/ai/nodemode/formwav/Termux.kt` is the suite's shared file; copy a new version over it with only the package line changed.
 - numpy is Chaquopy's 1.26.2 for Python 3.13 (the desktop has 2.5.2).
 
+## Checks run for 2.49.1 (2026-12-23)
+
+- Right-clicks with a real mouse in Chrome on Linux, the built window with the source engine: 1,093 points over Home, the title bar, the lanes, every tab of the side columns and the editor, the four layouts, the menus, the palette, every section of Preferences and every dialog, then the splash, the latency probe in its frame and a terminal. The browser's menu opens only in text fields and the terminal; the track menu, Move to a folder and a launch cell's list still open. On 2.49.0 the probe and the splash showed the browser's menu and the terminal showed nothing.
+- An extension's panel (form.ext's Marker List template, in its `sandbox="allow-scripts"` frame) with the script of `src-tauri/src/browser_menu.rs` added to every frame: hidden on the panel and its button, kept in its text field. Without the script the menu opens on all three.
+- Takes with Chrome's stand-in microphone, F5, Ctrl+R, Ctrl+Shift+R and Alt+Left pressed through xdotool: the page and the take stay, and closing the page asks. With nothing recording the keys reload and go back as before. The guard holds while the take is being saved and while a MIDI take (a stand-in keyboard) is still being rendered, and lets go once it is placed. On 2.49.0 F5 and Ctrl+R reloaded the page in the middle of a take, unasked.
+- The shell's close request, stood in for in the page: the question comes in the middle of a take with Cancel focused, in all 25 languages with nothing cut off, and the session's own question follows when it has changes. On 2.49.0 an empty session was let go in the middle of its first take.
+- `npm run build` (tsc and vite), `cargo check --locked` for the shell, the version-site tests, `scripts/agents.py sync --check` and `scripts/notices.py --check` are clean.
+- Not run: the shell itself (compiled, not started), Windows, macOS, Android, and every test that needs the audio core, which this machine does not have: the interface tests, and the window smoke test's main page, whose one failed request is `/api/surround/layouts`.
+
 ## Checks run for 2.49.0 (2026-12-21)
 
 - The MCP server, from source on Linux (`desktop_entry.py`, not a frozen engine): `run mcp`, `mcp`, `--mcp` and `--mcp-stdio` each answer `initialize` and list 37 tools (formcompiler's `mcp_smoke.py`); `run mcp --check` prints the name, version and tools and exits 0.

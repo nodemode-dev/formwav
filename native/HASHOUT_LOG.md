@@ -2,7 +2,8 @@
 
 Living log of all comment content, explainers, rationale, TODOs and removed code for the Rust side. Source files stay comment-free per dev-rules `sub-skills/hashout-log/SUB-SKILL.md`; everything they would have said lives here. Read this first, then edit code surgically.
 
-Current build version: v2.49.0
+Current build version: v2.49.1
+Last updated: 2026-12-23 · v2.49.1, no native change: the version only.
 Last updated: 2026-12-21 · v2.49.0, no native change: the version only.
 Last updated: 2026-12-21 · v2.48.6, no native change: the version only (../backend/HASHOUT_LOG.md#stdin-deadlock).
 Last updated: 2026-12-20 · v2.48.5, no native change: the version only (the Windows start fix is in the engine, ../backend/HASHOUT_LOG.md#no-wmi).

@@ -204,7 +204,7 @@ function guardClose(): void {
   const handler = shell.transformCallback(() => {
     if (asking) return;
     asking = true;
-    void confirmClose()
+    void confirmClose(() => call("close_guard", { action: "ask" }))
       .then((ok) => call("close_guard", { action: ok ? "close" : "stay" }))
       .catch(() => call("close_guard", { action: "stay" }))
       .finally(() => {

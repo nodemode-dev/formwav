@@ -2,7 +2,8 @@
 
 Living log of all comment content, explainers, rationale, TODOs and removed code for the backend. Source files stay comment-free per dev-rules `sub-skills/hashout-log/SUB-SKILL.md`; everything they would have said lives here, indexed. Read this first, then edit code surgically.
 
-Current build version: v2.49.0
+Current build version: v2.49.1
+Last updated: 2026-12-23 · v2.49.1, no backend change: the version only (../frontend/HASHOUT_LOG.md#browser-menu and #recording-guard).
 Last updated: 2026-12-21 · v2.49.0: one MCP command (`run mcp`) that also answers while FormWav is closed (#run-mcp), the key file and the cloud sign-ins sealed with AES-GCM, the dock tour's flag in the engine's settings, the window's pipe kept apart from everything the engine loads or starts (#own-stdin), and CI packages from the fastest mirror.
 Last updated: 2026-12-21 · v2.48.6 releases the entry headed "after v2.48.5" (heading left as written): on Windows the engine asks whether its stdin pipe is closed and never waits in a read of it, so NumPy's OpenBLAS can load (#stdin-deadlock). This, not WMI, was the tester's 90 second start; #no-wmi carries the correction.
 Last updated: 2026-12-20 · v2.48.5 releases the entry headed "after v2.48.4" (heading left as written): the engine never asks WMI, so a Windows PC whose WMI does not answer no longer holds the engine's start, and a start still going after 30 seconds logs where it stands (#no-wmi).

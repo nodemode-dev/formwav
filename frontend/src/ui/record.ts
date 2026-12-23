@@ -6,10 +6,15 @@ import { importFile } from "../io/media-client";
 import { setText } from "../vendor/nodemode/dom-stable";
 import { addRecordingTrack, armedTrack, armedTracks, recordingTrack, setRecordingTrack } from "./arm";
 import { punchEnabled } from "./grid";
+import { midiTakeHeld } from "./midi-input";
+import { holdPageWhile } from "./reload-guard";
 
 function reason(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
+
+let held: () => boolean = () => false;
+export const takeHeld = (): boolean => held();
 
 export function mountRecord(host: HTMLElement, engine: Engine, player: Player): void {
   const record = host.querySelector<HTMLButtonElement>('.fw-tbtn[data-action="record"]');
@@ -177,6 +182,8 @@ export function mountRecord(host: HTMLElement, engine: Engine, player: Player): 
   };
   let busy = false;
   let takes = 0;
+  held = () => active !== null || busy || midiTakeHeld();
+  holdPageWhile(takeHeld);
 
   const begin = async () => {
     busy = true;

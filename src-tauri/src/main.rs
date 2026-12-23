@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod browser_menu;
 mod close_guard;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
@@ -333,7 +334,8 @@ fn main() {
                         .min_inner_size(MIN_LOGICAL.0, MIN_LOGICAL.1)
                         .center()
                         // Files dropped on the window reach the page as ordinary DOM drop events.
-                        .disable_drag_drop_handler();
+                        .disable_drag_drop_handler()
+                        .initialization_script_for_all_frames(browser_menu::FRAMES);
                         let origin = format!("http://127.0.0.1:{found}");
                         let builder = match &key {
                             Some(value) => builder.initialization_script(format!(

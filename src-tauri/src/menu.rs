@@ -11,6 +11,7 @@ use tauri::menu::{AboutMetadata, CheckMenuItem, IsMenuItem, Menu, MenuEvent, Men
 use tauri::{AppHandle, Emitter, Runtime};
 
 pub const EVENT: &str = "fw-menu";
+const QUIT: &str = "app-quit";
 
 /// One entry of a menu the page describes: an item (id, label, an accelerator, whether it is enabled, checked or not), a
 /// separator, or a submenu with its own entries. The page may describe menus and nothing more: it is handed no menu API.
@@ -116,7 +117,7 @@ fn application_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>>
             &preferences,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::hide(app, Some("Hide FormWav"))?,
-            &PredefinedMenuItem::quit(app, Some("Quit FormWav"))?,
+            &MenuItem::with_id(app, QUIT, "Quit FormWav", true, Some("CmdOrCtrl+Q"))?,
         ],
     )
 }
@@ -141,8 +142,13 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     Menu::with_items(app, &[&application, &edit])
 }
 
-/// Every custom item reaches the page by its id.
+/// Every custom item reaches the page by its id, but for Quit, which goes through close_guard: the system's own Quit ends
+/// the app without asking the page.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn on_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
+    if event.id().as_ref() == QUIT {
+        crate::close_guard::quit(app);
+        return;
+    }
     let _ = app.emit(EVENT, event.id().0.clone());
 }
