@@ -2,6 +2,13 @@
 
 Context for the desktop shell lives here rather than in code comments.
 
+### src/browser_menu.rs (new), src/main.rs · no browser menu inside an extension's panel (v2.49.1) {#browser-menu-frames}
+- refers-to: src/browser_menu.rs (the family's file, copied as it is) :: FRAMES; src/main.rs :: the main window's builder
+- kind: fix
+- logged: v2.49.1 · 2026-12-23
+
+An extension's panel is a sandboxed frame without our origin, so the page's rule (../frontend/HASHOUT_LOG.md#browser-menu) cannot reach it. The shell runs one script in every frame of the main window, which hides the browser's menu except where text is typed; a frame's own right-click menu still opens. It does nothing in the window's own page, writes nothing into the extension's files, and needs no command, capability or change to the sandbox. A browser tab has no shell, so a panel there keeps the browser's menu.
+
 ### src/engine_start.rs, src/main.rs · the engine's Fortran runtime leaves stdin alone on Windows (after v2.48.5) {#fortran-stdin}
 - refers-to: src/engine_start.rs :: FORTRAN_STDIN; src/main.rs :: the sidecar's environment
 - kind: fix

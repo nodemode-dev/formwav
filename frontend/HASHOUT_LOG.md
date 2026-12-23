@@ -251,8 +251,8 @@ frontend/
 - FormWav is a web page in the system's web view, so a right-click offers Back, Refresh, Save as and Print unless the page says no. ui/context-menu.ts said no since v2.44.0, but only in the app's page: the latency probe is a page of its own in a frame, and the splash a page of its own in its window, and both still opened the browser's menu.
 - The rule now lives in the file every Form app shares, and context-menu.ts keeps only the track menu (its capture listener still runs first). The probe's frame is of our origin, so the rule is attached to its page on every load.
 - The menu stays only where text is typed: `closest("input")` alone would also keep it on sliders, checkboxes and colour swatches. The terminal keeps it because xterm moves its text box under the pointer, so the menu there is Cut, Copy and Paste; the old listener hid it there.
-- Android is skipped: a long press selects text there and no browser menu exists. The track menu still cancels the event itself, there too.
-- An extension's panel is a sandboxed frame without our origin; the page cannot reach into it, and the sandbox stays as it is.
+- Android is skipped: a long press selects text there and no browser menu exists. The old listener cancelled every long press outside a text field there; now only the track menu, the media items and the launch cells cancel theirs.
+- An extension's panel is a sandboxed frame without our origin; the page cannot reach into it, and the sandbox stays as it is. In the desktop app the shell covers it (../src-tauri/HASHOUT_LOG.md#browser-menu-frames).
 
 ## ui/reload-guard.ts (new), ui/record.ts, ui/midi-input.ts, ui/projects.ts, i18n/added/recording-guard (25 files) · Refresh, Back and closing during a take (v2.49.1) {#recording-guard}
 

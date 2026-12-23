@@ -6,7 +6,7 @@ A small fix release.
 
 ### Fixed
 
-- Right-clicking no longer opens the browser's menu (Back, Refresh, Save as, Print) in the two places that still had it: the Measure latency window and the starting screen. Text fields keep Cut, Copy and Paste, and FormWav's own right-click menus work as before.
+- Right-clicking no longer opens the browser's menu (Back, Refresh, Save as, Print) in the places that still had it: the Measure latency window, the panels of extensions in the desktop app, and the starting screen. Text fields keep Cut, Copy and Paste, and FormWav's own right-click menus work as before.
 - A right-click in the terminal offers Copy and Paste. Before, it did nothing.
 - Refresh and Back on the keyboard (Ctrl+R, Ctrl+Shift+R, F5 and Alt+Left; on a Mac Cmd+R, Cmd+Shift+R and Cmd+[) and a mouse's Back button no longer reload or leave the page while a take is recording or being saved. Before, they ended the take and lost it.
 - Closing the window during a take asks "Close while recording?" first; Cancel keeps recording. Before, it asked only about changes already in the session, so a first take in an empty session was lost.
