@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.49.1
+
+A small fix release.
+
+### Fixed
+
+- Right-clicking no longer opens the browser's menu (Back, Refresh, Save as, Print) in the two places that still had it: the Measure latency window and the starting screen. Text fields keep Cut, Copy and Paste, and FormWav's own right-click menus work as before.
+- A right-click in the terminal offers Copy and Paste. Before, it did nothing.
+
 ## 2.49.0
 
 FormWav's agents get one simple command, its menus and Preferences work fully from the keyboard, and every key it keeps is sealed.

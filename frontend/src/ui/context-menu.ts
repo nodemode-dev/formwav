@@ -1,13 +1,13 @@
 import type { Engine } from "../engine";
 import { PALETTE } from "../engine/document";
 import { setText } from "../vendor/nodemode/dom-stable";
+import { keepsBrowserMenu } from "./browser-menu";
 import { barFloor, longMenu, MENU_PAD, menuCap, nextByLetter, typedWord } from "./menu-fit";
 
 /**
- * Issue #48: a right-click never shows the web view's own Back, Forward, Stop and Reload menu, which reloading the
- * page through would drop unsaved work; text fields keep their Cut, Copy and Paste. A track's head (or its empty lane)
- * opens the track menu: rename, colour, mute, solo, arm, duplicate, insert a track above, delete, move up or down and
- * the lane height. The menu is one element made once in the overlay root; each opening patches its states in place.
+ * Issue #48: a right-click on a track's head (or its empty lane) opens the track menu: rename, colour, mute, solo, arm,
+ * duplicate, insert a track above, delete, move up or down and the lane height. The menu is one element made once in
+ * the overlay root; each opening patches its states in place. The browser's own menu is browser-menu.ts's to hide.
  */
 
 const HEIGHTS = [
@@ -16,9 +16,6 @@ const HEIGHTS = [
   ["large", "Large"],
   ["jumbo", "Jumbo"],
 ] as const;
-
-const textField = (el: Element | null): boolean =>
-  !!el && (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !/^(range|checkbox|radio|button|submit|reset|file|color)$/.test(el.type)) || (el as HTMLElement).isContentEditable);
 
 export function mountContextMenu(host: HTMLElement, engine: Engine): void {
   const menu = document.createElement("div");
@@ -114,13 +111,13 @@ export function mountContextMenu(host: HTMLElement, engine: Engine): void {
     "contextmenu",
     (e) => {
       const target = e.target as HTMLElement;
-      if (textField(target)) return;
-      e.preventDefault();
-      if (menu.contains(target)) return;
+      if (keepsBrowserMenu(e) || menu.contains(target)) return;
       const lane = target.closest<HTMLElement>(".fw-lane");
       const onHead = !!target.closest(".fw-lane-head") || (!!target.closest(".fw-lane-body") && !target.closest(".fw-clip"));
-      if (lane?.dataset.key && onHead && host.contains(lane)) open(lane.dataset.key, e.clientX, e.clientY);
-      else close();
+      if (lane?.dataset.key && onHead && host.contains(lane)) {
+        e.preventDefault();
+        open(lane.dataset.key, e.clientX, e.clientY);
+      } else close();
     },
     true,
   );

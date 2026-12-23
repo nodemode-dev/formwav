@@ -1,3 +1,5 @@
+import { hideBrowserMenu } from "./browser-menu";
+
 /**
  * Spike A's latency probe, reachable inside the app (the desktop app has no address bar): a Measure button beside the
  * transport's Latency field opens a dialog holding /latency-probe.html, which reads the audio context's latencies and
@@ -21,6 +23,10 @@ export function mountLatencyProbe(host: HTMLElement): void {
   dialog.innerHTML = `<div class="fw-latency-head"><strong>Measure latency</strong><button type="button" class="fw-ibtn" data-close>Close</button></div><iframe class="fw-latency-frame" title="Latency probe" allow="microphone; clipboard-write"></iframe>`;
   document.body.append(dialog);
   const frame = dialog.querySelector<HTMLIFrameElement>("iframe") as HTMLIFrameElement;
+  frame.addEventListener("load", () => {
+    const page = frame.contentDocument;
+    if (page) hideBrowserMenu(page);
+  });
 
   button.addEventListener("click", () => {
     if (!frame.src) frame.src = "/latency-probe.html";

@@ -69,6 +69,7 @@ frontend/
     │   ├── status-bar.ts        the footer's rate and length, the toolbar hint
     │   ├── theme-menu.ts        the header's theme picker and accents; Settings repeats the accents when narrow
     │   ├── workspace-layout.ts  the browser and agent columns' widths and visibility, kept between visits
+    │   ├── browser-menu.ts      the family's file: the browser's own right-click menu only where text is typed
     │   ├── session.ts           wires lanes, import, undo and redo buttons, shortcuts
     │   ├── lanes.ts             keyed track lanes, clip boxes, canvas waveforms
     │   ├── import.ts            Import button, file picker, drop on the stage, notice line
@@ -112,6 +113,7 @@ frontend/
 
 ## Table of contents
 
+- [The browser's right-click menu, one rule for every page (v2.49.1)](#browser-menu)
 - [The family pass: menu bar, lists, Preferences, the dock's tour, Home (v2.49.0)](#family-pass)
 - [Vite 8.3.8 clears GHSA-p4f5-76q4-ffq7 (v2.48.1)](#package-vite-8-3-8)
 - [The edit request carries the insert's values and its mix bus (v2.48.0)](#live-editor)
@@ -238,6 +240,17 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## ui/browser-menu.ts (new), main.ts, ui/context-menu.ts, ui/latency-probe.ts, ../public/splash.html · The browser's right-click menu, one rule for every page (v2.49.1) {#browser-menu}
+
+- refers-to: ui/browser-menu.ts (the family's file, copied as it is) :: `keepsBrowserMenu`, `hideBrowserMenu`; main.ts :: `hideBrowserMenu()` at the top of the entry; ui/context-menu.ts :: the `contextmenu` listener; ui/latency-probe.ts :: the frame's `load` listener; public/splash.html :: its script
+- kind: fix
+- logged: v2.49.1 · 2026-12-23
+- FormWav is a web page in the system's web view, so a right-click offers Back, Refresh, Save as and Print unless the page says no. ui/context-menu.ts said no since v2.44.0, but only in the app's page: the latency probe is a page of its own in a frame, and the splash a page of its own in its window, and both still opened the browser's menu.
+- The rule now lives in the file every Form app shares, and context-menu.ts keeps only the track menu (its capture listener still runs first). The probe's frame is of our origin, so the rule is attached to its page on every load.
+- The menu stays only where text is typed: `closest("input")` alone would also keep it on sliders, checkboxes and colour swatches. The terminal keeps it because xterm moves its text box under the pointer, so the menu there is Cut, Copy and Paste; the old listener hid it there.
+- Android is skipped: a long press selects text there and no browser menu exists. The track menu still cancels the event itself, there too.
+- An extension's panel is a sandboxed frame without our origin; the page cannot reach into it, and the sandbox stays as it is.
 
 ## ui/menu-bar.ts, ui/menu-fit.ts, ui/select-list.ts, ui/key-words.ts, ui/file-menu.ts, ui/context-menu.ts, ui/prefs.ts, dock-tour.ts, ui/home.ts · The family pass (v2.49.0) {#family-pass}
 

@@ -106,9 +106,11 @@ import { Player, type OutputChoice } from "./audio/player";
 import { revealApp } from "./vendor/nodemode/dom-stable";
 import { applyTheme } from "./ui/themes";
 import { bootScale } from "./ui/ui-scale";
+import { hideBrowserMenu } from "./ui/browser-menu";
 import { mountScale } from "./ui/scale-menu";
 import { loadWindowKey, windowKey, WINDOW_KEY_HEADER } from "./io/window-key";
 
+hideBrowserMenu();
 bootScale();
 
 // The engine refuses a change (POST, PUT, PATCH, DELETE under /api) without x-formwav-local, which a foreign page
@@ -207,7 +209,7 @@ if (host) {
   mountMediaPane(host, engine, player);
   mountModelsPane(host, engine);
   mountInspector(host, engine);
-  mountContextMenu(host, engine); // issue #48: no web view menu on a right-click; a track's head opens the track menu
+  mountContextMenu(host, engine); // issue #48: a right-click on a track's head opens the track menu
   mountVoicePane(host, engine);
   mountTranscriptPane(host, engine, player);
   mountLabelsPane(host, engine, player);
