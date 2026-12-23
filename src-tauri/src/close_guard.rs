@@ -7,7 +7,7 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use tauri::{Emitter, Manager, Window, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, Runtime, Window, WindowEvent};
 
 const ASK_LIMIT: Duration = Duration::from_secs(8);
 
@@ -18,13 +18,18 @@ pub struct CloseGuard {
     asked: Mutex<Option<Instant>>,
 }
 
-/// The page's side: "ready" arms the guard, "close" closes the window now, "off" disarms it.
+/// The page's side: "ready" arms the guard, "ask" brings the window forward for the question, "close" closes it now,
+/// "off" disarms the guard.
 #[tauri::command]
 pub fn close_guard(window: tauri::WebviewWindow, action: String) -> Result<(), String> {
     let guard = window.state::<CloseGuard>();
     match action.as_str() {
         "ready" => *guard.armed.lock().unwrap() = true,
         "off" => *guard.armed.lock().unwrap() = false,
+        "ask" => {
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
         "close" => {
             *guard.allowed.lock().unwrap() = true;
             *guard.asked.lock().unwrap() = None;
@@ -34,6 +39,19 @@ pub fn close_guard(window: tauri::WebviewWindow, action: String) -> Result<(), S
         _ => return Err(format!("close_guard: no action {action}")),
     }
     Ok(())
+}
+
+/// Quit in the macOS menu: closes the main window, the app's last one, so the page is asked as for any other close. A page
+/// that cannot be asked yet ends the app at once.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn quit<R: Runtime>(app: &AppHandle<R>) {
+    let armed = *app.state::<CloseGuard>().armed.lock().unwrap();
+    match app.get_webview_window("main").filter(|_| armed) {
+        Some(window) => {
+            let _ = window.close();
+        }
+        None => app.exit(0),
+    }
 }
 
 /// Called for every window event: holds the main window's close while the page decides.

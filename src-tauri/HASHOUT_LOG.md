@@ -9,6 +9,15 @@ Context for the desktop shell lives here rather than in code comments.
 
 An extension's panel is a sandboxed frame without our origin, so the page's rule (../frontend/HASHOUT_LOG.md#browser-menu) cannot reach it. The shell runs one script in every frame of the main window, which hides the browser's menu except where text is typed; a frame's own right-click menu still opens. It does nothing in the window's own page, writes nothing into the extension's files, and needs no command, capability or change to the sandbox. A browser tab has no shell, so a panel there keeps the browser's menu.
 
+### src/menu.rs, src/close_guard.rs · Quit on a Mac asks first (v2.49.1) {#quit-asks}
+- refers-to: src/menu.rs :: QUIT, application_menu, on_event; src/close_guard.rs :: quit, close_guard ("ask"); ../frontend/src/ui/desktop.ts :: guardClose; ../frontend/src/ui/projects.ts :: confirmClose
+- kind: fix
+- logged: v2.49.1 · 2026-12-23
+
+The application menu's Quit was the system's own item, which ends the app without a CloseRequested, so the guard (#close-guard) never held it and a running take or unsaved changes went without a question. It is a plain item with the same name and shortcut now, and it closes the main window, the app's last one, through the guard. A page that has not armed the guard ends the app at once, as before. Quit from the Dock and a log-out still end the app without asking: they do not pass through the menu.
+
+Quit, like a close from the taskbar, can reach a minimised window, where nobody would see the question. The page says "ask" just before it asks, and the shell brings the window forward then, so a window that closes without a question never comes up first.
+
 ### src/engine_start.rs, src/main.rs · the engine's Fortran runtime leaves stdin alone on Windows (after v2.48.5) {#fortran-stdin}
 - refers-to: src/engine_start.rs :: FORTRAN_STDIN; src/main.rs :: the sidecar's environment
 - kind: fix

@@ -10,6 +10,7 @@ A small fix release.
 - A right-click in the terminal offers Copy and Paste. Before, it did nothing.
 - Refresh and Back on the keyboard (Ctrl+R, Ctrl+Shift+R, F5 and Alt+Left; on a Mac Cmd+R, Cmd+Shift+R and Cmd+[) and a mouse's Back button no longer reload or leave the page while a take is recording or being saved. Before, they ended the take and lost it.
 - Closing the window during a take asks "Close while recording?" first; Cancel keeps recording. Before, it asked only about changes already in the session, so a first take in an empty session was lost.
+- On a Mac, Quit FormWav (Cmd+Q) asks about a running take and about unsaved changes first, as closing the window does. Before, it quit at once.
 
 ## 2.49.0
 
