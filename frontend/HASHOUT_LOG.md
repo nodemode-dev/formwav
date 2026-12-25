@@ -117,6 +117,7 @@ frontend/
 
 ## Table of contents
 
+- [A split or trimmed note clip keeps its place when its notes change (v2.49.2)](#note-clip-trim)
 - [Save writes the file that was opened (v2.49.2)](#opened-file)
 - [A session file opened with the app, and Refresh, ask about unsaved changes (v2.49.2)](#given-file)
 - [Every start of the page keeps its own autosave (v2.49.2)](#autosave-slots)
@@ -252,6 +253,15 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## engine/document.ts · A split or trimmed note clip keeps its place when its notes change (v2.49.2) {#note-clip-trim}
+
+- refers-to: engine/document.ts :: `growsWithNotes`, `lastNoteEnd`, `applyCommand` (`set-clip-notes`)
+- kind: fix
+- logged: v2.49.2 · 2026-12-24
+- The bounce set `sourceIn` to 0 and `length` to the whole rendering, from the time when a note clip could not be split or trimmed. After a split both halves keep every note, so each half grew back into the whole clip about two seconds after an edit. The rendering starts at the media's frame 0 and is asked for up to the clip's end, so the clip's own place in it stays valid.
+- `growsWithNotes`: a clip that hides notes past its end never grows; one cut short of its rendering grows only for a note that passes its end; any other grows as before, so a new last note and its release sound. The notes-only edit (no media yet) follows the same rule.
+- Clips a bounce already moved in a saved session cannot be told from untouched ones and are left as they are.
 
 ## ui/projects.ts, io/projects-client.ts, ui/autosave.ts, ui/cloud.ts, ui/import.ts, i18n/added/opened-file (25 files) · Save writes the file that was opened (v2.49.2) {#opened-file}
 

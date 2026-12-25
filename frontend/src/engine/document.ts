@@ -1133,6 +1133,19 @@ export function sessionLength(media: MediaRef, sessionRate: number): number {
   return Math.round((media.frames * sessionRate) / media.sampleRate);
 }
 
+const lastNoteEnd = (notes: readonly NoteEvent[] | undefined) => (notes ?? []).reduce((m, n) => Math.max(m, n.at + n.length), 0);
+
+/** Whether a note clip gets longer to hold `notes`: never while it hides notes past its end, and one cut short of its
+ *  rendering only for a note that passes its end. */
+function growsWithNotes(doc: SessionDoc, clip: Clip, notes: readonly NoteEvent[]): boolean {
+  const media = doc.media[clip.mediaId];
+  const ratio = media ? media.sampleRate / doc.sampleRate : 1;
+  const end = clip.sourceIn + clip.length * ratio;
+  if (lastNoteEnd(clip.notes) > end + ratio) return false;
+  const cut = !!media && end < media.frames - ratio;
+  return !cut || lastNoteEnd(notes) > end + ratio;
+}
+
 export function documentLength(doc: SessionDoc): number {
   let longest = 0;
   for (const track of doc.tracks) for (const clip of track.clips) longest = Math.max(longest, clip.start + clip.length);
@@ -1506,18 +1519,18 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
       return changed ? { ...next, media: { ...doc.media, [cmd.media.id]: cmd.media, ...(cmd.pitchMedia ? { [cmd.pitchMedia.id]: cmd.pitchMedia } : {}) } } : doc;
     }
     case "set-clip-notes": {
-      // the notes are the truth and the media their rendering: both change at once, and the clip (untrimmed, as the
-      // instrument renders from the first note's time) covers the whole new rendering, release included
-      const notes = cmd.notes.map((n) => ({ at: Math.max(0, Math.round(n.at)), length: Math.max(1, Math.round(n.length)), pitch: Math.min(127, Math.max(0, Math.round(n.pitch))), velocity: Math.min(127, Math.max(1, Math.round(n.velocity))), ...sungFields(n) }));
+      // the notes are the truth and the media their rendering: both change at once; a clip cut at its start or end keeps
+      // its place in the new rendering, any other covers it to its end, release included
+      const notes =cmd.notes.map((n) => ({ at: Math.max(0, Math.round(n.at)), length: Math.max(1, Math.round(n.length)), pitch: Math.min(127, Math.max(0, Math.round(n.pitch))), velocity: Math.min(127, Math.max(1, Math.round(n.velocity))), ...sungFields(n) }));
       const before = doc.tracks.find((t) => t.id === cmd.trackId)?.clips.find((c) => c.id === cmd.clipId);
       const previous = before?.mediaId;
+      const grows = !!before && growsWithNotes(doc, before, notes);
       if (!cmd.media) {
         // v2.41.0: the notes alone, the clip grown to hold its last note and half a second of release (in session
         // frames, its media's rate scaled), its media kept until the bounce replaces it
         if (!before || (before.stale && JSON.stringify(before.notes ?? []) === JSON.stringify(notes))) return doc;
         const rate = doc.media[before.mediaId]?.sampleRate ?? doc.sampleRate;
-        const last = notes.reduce((m, n) => Math.max(m, n.at + n.length), 0);
-        const need = Math.round(((last + rate / 2 - before.sourceIn) * doc.sampleRate) / rate);
+        const need = grows ? Math.round(((lastNoteEnd(notes) + rate / 2 - before.sourceIn) * doc.sampleRate) / rate) : 0;
         return mapTrack(doc, cmd.trackId, (t) => ({ ...t, clips: t.clips.map((c) => (c.id === cmd.clipId ? { ...c, notes, stale: true, length: Math.max(c.length, need) } : c)) }));
       }
       const media0 = cmd.media;
@@ -1526,7 +1539,10 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
         clips: t.clips.map((c) => {
           if (c.id !== cmd.clipId) return c;
           const { stale: _was, ...rest } = c;
-          return { ...rest, notes, mediaId: media0.id, sourceIn: 0, length: sessionLength(media0, doc.sampleRate) };
+          const whole = sessionLength(media0, doc.sampleRate);
+          const available = whole - Math.round((c.sourceIn * doc.sampleRate) / media0.sampleRate);
+          if (available < 1) return { ...rest, notes, mediaId: media0.id, sourceIn: 0, length: whole };
+          return { ...rest, notes, mediaId: media0.id, length: grows ? available : Math.min(c.length, available) };
         }),
       }));
       if (next === doc) return doc;
