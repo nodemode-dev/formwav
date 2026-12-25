@@ -9,6 +9,8 @@ use crate::render::{PlayClip, Player};
 use crate::wav::{decode_wav, probe_wav, probe_wav_file};
 
 const RENDER_BLOCK: usize = 128;
+/// How often a render looks for a plug-in that has stopped, in blocks (about 3 s of a mix at 48 kHz).
+const CHECK_BLOCKS: usize = 1024;
 
 type RenderClip = (u32, u64, u64, u64, f32, f32, u64, u64, u8, u32, u32, u32);
 
@@ -179,11 +181,15 @@ fn mix(
         let mut chans: Vec<Vec<f32>> = (0..nch).map(|_| vec![0.0f32; frames]).collect();
         let mut at = 0;
         while at < frames {
+            if at % (RENDER_BLOCK * CHECK_BLOCKS) == 0 {
+                still_whole(&mut player)?;
+            }
             let end = (at + RENDER_BLOCK).min(frames);
             let mut block: Vec<&mut [f32]> = chans.iter_mut().map(|c| &mut c[at..end]).collect();
             player.render_surround(&mut block);
             at = end;
         }
+        still_whole(&mut player)?;
         let (peaks, _) = player.take_peaks_surround();
         let mut interleaved = Vec::with_capacity(frames * 4 * nch);
         for i in 0..frames {
@@ -195,9 +201,13 @@ fn mix(
     }
     let mut left = vec![0.0f32; frames];
     let mut right = vec![0.0f32; frames];
-    for (l, r) in left.chunks_mut(RENDER_BLOCK).zip(right.chunks_mut(RENDER_BLOCK)) {
+    for (n, (l, r)) in left.chunks_mut(RENDER_BLOCK).zip(right.chunks_mut(RENDER_BLOCK)).enumerate() {
+        if n % CHECK_BLOCKS == 0 {
+            still_whole(&mut player)?;
+        }
         player.render(l, r);
     }
+    still_whole(&mut player)?;
     let (peak_left, peak_right) = player.take_peaks();
     let mut interleaved = Vec::with_capacity(frames * 8);
     for i in 0..frames {
@@ -205,6 +215,14 @@ fn mix(
         interleaved.extend_from_slice(&right[i].to_le_bytes());
     }
     Ok((interleaved, peak_left, peak_right))
+}
+
+/// An error naming the plug-in when an insert has stopped working: past that point the mix would lack it.
+fn still_whole(player: &mut Player) -> Result<(), String> {
+    match player.failed_insert() {
+        Some(key) => Err(format!("{}: it stopped working during the render, so nothing was made; bypass it or try again", key.rsplit_once('|').map_or(key.as_str(), |(path, _)| path))),
+        None => Ok(()),
+    }
 }
 
 type LevelTuple<'py> = (u32, u16, usize, Bound<'py, PyBytes>);

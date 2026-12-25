@@ -360,6 +360,10 @@ impl crate::fx::Insert for ClapInsert {
     fn key(&self) -> &str {
         &self.key
     }
+
+    fn failed(&self) -> bool {
+        self.failed
+    }
 }
 
 impl Drop for ClapInsert {

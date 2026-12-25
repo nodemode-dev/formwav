@@ -763,6 +763,17 @@ impl Player {
         out
     }
 
+    /// v2.49.2: the key of the first hosted plug-in on the buses' chains that has stopped working, its signal passing
+    /// through since; a render ends on it, where playback goes on.
+    pub fn failed_insert(&mut self) -> Option<String> {
+        let failed = |h: &crate::fx::Hosted| h.0.as_ref().filter(|i| i.failed()).map(|i| i.key().to_string());
+        self.bus_fx.iter_mut().flatten().find_map(|s| match s {
+            crate::fx::Stage::Hosted(h) => failed(h),
+            crate::fx::Stage::Rack(r) => r.hosted_mut().find_map(|h| failed(h)),
+            _ => None,
+        })
+    }
+
     /// Automates one parameter (0 frequency, 1 gain dB, 2 Q) of filter stage `stage` of the most recently added bus,
     /// as `add_clip_fx_auto` does for a clip; false with no such bus, filter stage, parameter or envelope.
     pub fn add_bus_fx_auto(&mut self, stage: usize, param: u8, envelope: u32) -> bool {

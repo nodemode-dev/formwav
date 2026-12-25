@@ -66,6 +66,7 @@ native/
 
 ## Table of contents
 
+- [A render ends when one of its plug-ins stops (v2.49.2)](#render-stops)
 - [The core lets other threads run while it works (v2.49.2)](#detached-core)
 - [A mono LV2 effect on a track runs once a channel (v2.49.2)](#lv2-twin)
 - [WAV files read from disk: RF64, unfinished headers, peaks a block at a time (v2.49.2)](#wav-files)
@@ -108,6 +109,15 @@ native/
 - [Plug-in host and helper fixes (v2.26.2)](#host-fixes-2-26-2)
 
 ---
+
+## formwav-dsp/src/fx.rs, helper.rs, plugin.rs, render.rs, python.rs · A render ends when one of its plug-ins stops (v2.49.2) {#render-stops}
+
+- refers-to: fx.rs :: `Insert::failed`; helper.rs :: `HelperInsert::failed`, `RENDER_WAIT`, `Io::piece`; plugin.rs :: `ClapInsert::failed`; render.rs :: `failed_insert`; python.rs :: `still_whole`, `CHECK_BLOCKS`, `mix`; ../backend/app/services/render.py :: `core_mix`; ../backend/app/services/plugins.py :: `insert_label`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- An insert that fails passes its signal through, which is right while playing. A render used the same code and nobody asked afterwards, so an export went on without the plug-in and reported success. A render asks every 1024 blocks and at its end, and ends with an error; playback is unchanged.
+- A helper that hangs was waited for without a limit. In a render each block has 60 s now, and one that takes longer counts as stopped.
+- The core knows an insert only by its path (for a helper, its command line), so the engine puts the plug-in's name in the message, also when a plug-in will not start.
 
 ## formwav-dsp/src/python.rs · The core lets other threads run while it works (v2.49.2) {#detached-core}
 

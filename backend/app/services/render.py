@@ -61,6 +61,19 @@ def native_plugins(chains: list[tuple]) -> tuple[list[tuple], list[tuple]]:
     return out, found
 
 
+def core_mix(native, hosted: list[tuple], *args) -> tuple:
+    """The core's render of a plan. A plug-in that will not start, or stops halfway, ends it with a message that names
+    the plug-in: a mix that lacks it from there on is not the mix asked for."""
+    from . import plugins
+
+    try:
+        return native.render(*args)
+    except ValueError as err:
+        text = str(err)
+        path = next((p for p, _, _ in hosted if text.startswith(f"{p}: ")), None)
+        raise RenderError(text if path is None else plugins.insert_label(path) + text[len(path):]) from err
+
+
 def _stage(f: dict) -> tuple | None:
     """An effect entry as a core stage (kind, a, b, c, d, e); None when bypassed or unknown. Filters carry frequency,
     gain and Q; the compressor carries threshold, ratio, attack and release (ms) and makeup gain."""
@@ -515,7 +528,7 @@ def render(doc: object, start: int = 0, stop: int | None = None) -> dict:
     master_db, master_pts = master_lane(doc)
     if master_pts:
         envelopes.append((master_pts, True))
-    interleaved, peak_left, peak_right = native.render(loaded, clips, length, buses, envelopes, master_db, float(rate), fx, [], chains, fx_auto, comps, places, bool(places), spatial, processors, bus_auto, PAN_LAWS.get(doc.get("panLaw"), 0), len(envelopes) if master_pts else 0, bus_outs(doc) + routes, on_buses, hosted, keys)
+    interleaved, peak_left, peak_right = core_mix(native, hosted, loaded, clips, length, buses, envelopes, master_db, float(rate), fx, [], chains, fx_auto, comps, places, bool(places), spatial, processors, bus_auto, PAN_LAWS.get(doc.get("panLaw"), 0), len(envelopes) if master_pts else 0, bus_outs(doc) + routes, on_buses, hosted, keys)
     frames = length
     curve = [(float(p.get("at", 0)), float(p.get("speed", 1))) for p in (doc.get("timeTrack") or [])]
     if len(curve) >= 2:

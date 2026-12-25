@@ -25,6 +25,8 @@ pub const EDITOR_CLOSED_LINE: &str = "formwav-editor-closed";
 /// before the next block, the block meanwhile passing dry (an instrument silent), so a helper held by its editor (a
 /// modal dialog) never stalls the mix.
 const REPLY_WAIT: Duration = Duration::from_millis(20);
+/// v2.49.2: how long a render waits for a helper's answer to a block before the helper counts as stopped.
+const RENDER_WAIT: Duration = Duration::from_secs(60);
 /// How long a live helper may owe an answer before it counts as stopped; far longer while its editor is open.
 const STALL_DEAD: Duration = Duration::from_secs(5);
 const STALL_DEAD_EDITING: Duration = Duration::from_secs(600);
@@ -53,7 +55,7 @@ pub struct Helper {
     events: Vec<[u8; 8]>,
     dead: Arc<AtomicBool>,
     closed: Arc<AtomicBool>,
-    /// played live (blocks have a deadline), not in a render, which waits for every answer
+    /// played live (a late answer is passed over), not in a render, which waits up to RENDER_WAIT for each
     live: bool,
 }
 
@@ -171,9 +173,12 @@ impl Io {
         self.input.write_all(&self.out)?;
         self.input.flush()?;
         let mut back = std::mem::take(&mut self.back);
-        let got = self.read_by(&mut back[..m * 8], live.then(|| Instant::now() + REPLY_WAIT));
+        let got = self.read_by(&mut back[..m * 8], Some(Instant::now() + if live { REPLY_WAIT } else { RENDER_WAIT }));
         self.back = back;
         let got = got?;
+        if got < m * 8 && !live {
+            return Err(std::io::ErrorKind::TimedOut.into());
+        }
         if got < m * 8 {
             self.owed = m * 8 - got;
             self.since = Some(Instant::now());
@@ -416,6 +421,10 @@ impl crate::fx::Insert for HelperInsert {
 
     fn key(&self) -> &str {
         self.0.key()
+    }
+
+    fn failed(&self) -> bool {
+        self.0.is_dead()
     }
 
     fn helper(&mut self) -> Option<&mut Helper> {

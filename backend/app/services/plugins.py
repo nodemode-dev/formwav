@@ -621,6 +621,12 @@ def live_insert(entry: dict) -> tuple[str, bytes | None, list[tuple[int, float]]
     return "helper:" + json.dumps(helper_command(fmt, "effect", path, plugin["name"], state, values)), state, values
 
 
+def insert_label(path: str) -> str:
+    """The name of the plug-in an insert's path (live_insert's first value) stands for, for a message about it."""
+    words = json.loads(path[7:]) if path.startswith("helper:") else [path]
+    return next((p["name"] for p in scan() if p.get("path") in words and "error" not in p), path)
+
+
 def _state_file(state: bytes | None) -> str:
     """A saved state as a file a helper reads ("-" for none), kept for the engine's life under its content's hash."""
     if not state:
