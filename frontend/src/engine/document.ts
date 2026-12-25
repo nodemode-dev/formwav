@@ -1390,13 +1390,17 @@ function refusedByLock(doc: SessionDoc, cmd: Command): boolean {
     case "set-range-media":
     case "set-clip-warp":
     case "set-clip-pitch":
-    case "set-clip-notes":
     case "set-note-lyrics":
     case "shift-lyrics":
     case "set-note-phonemes":
     case "set-clip-take":
     case "comp-range":
       return sealed(clip(cmd.trackId, cmd.clipId));
+    case "set-clip-notes": {
+      const c = clip(cmd.trackId, cmd.clipId);
+      const rendering = !!cmd.media && !!c?.stale && JSON.stringify(c.notes ?? []) === JSON.stringify(cmd.notes);
+      return sealed(c) && !rendering;
+    }
     case "crossfade":
       return sealed(clip(cmd.trackId, cmd.leftClipId)) || sealed(clip(cmd.trackId, cmd.rightClipId));
     case "clear-range":
@@ -1617,7 +1621,7 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
     case "set-clip-notes": {
       // the notes are the truth and the media their rendering: both change at once; a clip cut at its start or end keeps
       // its place in the new rendering, any other covers it to its end, release included
-      const notes =cmd.notes.map((n) => ({ at: Math.max(0, Math.round(n.at)), length: Math.max(1, Math.round(n.length)), pitch: Math.min(127, Math.max(0, Math.round(n.pitch))), velocity: Math.min(127, Math.max(1, Math.round(n.velocity))), ...sungFields(n) }));
+      const notes = cmd.notes.map((n) => ({ at: Math.max(0, Math.round(n.at)), length: Math.max(1, Math.round(n.length)), pitch: Math.min(127, Math.max(0, Math.round(n.pitch))), velocity: Math.min(127, Math.max(1, Math.round(n.velocity))), ...sungFields(n) }));
       const before = doc.tracks.find((t) => t.id === cmd.trackId)?.clips.find((c) => c.id === cmd.clipId);
       const previous = before?.mediaId;
       const grows = !!before && growsWithNotes(doc, before, notes);

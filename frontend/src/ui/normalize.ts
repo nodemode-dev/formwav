@@ -1,3 +1,4 @@
+import { bounceNow } from "../audio/notes";
 import type { Engine, SessionDoc } from "../engine";
 import { renderMix } from "../io/render-client";
 import { setText } from "../vendor/nodemode/dom-stable";
@@ -68,6 +69,9 @@ export function mountNormalize(host: HTMLElement, engine: Engine): void {
 
   apply.addEventListener("click", async () => {
     const target = Number(select.value);
+    apply.disabled = true;
+    await bounceNow(engine);
+    apply.disabled = false;
     const doc = engine.get("document");
     const selected = new Set(
       [...host.querySelectorAll<HTMLElement>('.fw-clip[aria-selected="true"]')].map((n) => n.dataset.key).filter((k): k is string => !!k),

@@ -1,7 +1,7 @@
 import type { Engine, MediaRef } from "../engine";
 import { documentLength } from "../engine/document";
 import { renderMix } from "../io/render-client";
-import { bounceNow } from "../audio/notes";
+import { notesRendered } from "../audio/notes";
 import { delayedIndicator, setText } from "../vendor/nodemode/dom-stable";
 
 function level(value: number, unit: string): string {
@@ -102,9 +102,6 @@ export function mountExport(host: HTMLElement, engine: Engine): void {
   const run = async () => {
     if (busy || !engine.get("document").tracks.length) return;
     busy = true;
-    // v2.41.0: note clips changed since their bounce are rendered first, so the export mixes what plays
-    await bounceNow(engine);
-    const doc = engine.get("document");
     const base = (nameField?.value.trim() || "Untitled session").replace(/[\\/:*?"<>|]+/g, "-");
     let name = base;
     let shown = false;
@@ -117,6 +114,10 @@ export function mountExport(host: HTMLElement, engine: Engine): void {
       () => setText(notice, final),
     );
     try {
+      // v2.41.0: note clips changed since their bounce are rendered first, so the export mixes what plays
+      const soloed = engine.get("document").tracks.some((t) => t.solo);
+      await notesRendered(engine, (t, c) => !t.inactive && !t.mute && !c.mute && (!soloed || t.solo || t.soloSafe === true));
+      const doc = engine.get("document");
       if (choice.what === "preview") {
         const res = await fetch(`/api/render?format=${encodeURIComponent(choice.format)}&what=preview&platform=${encodeURIComponent(platform)}`, {
           method: "POST",
@@ -205,11 +206,18 @@ export function mountExport(host: HTMLElement, engine: Engine): void {
     if (interchange === "aaf" || interchange === "omf" || interchange === "otio") {
       // PT-30: the timeline as an AAF, its audio embedded, for other editors; R11: or as an OMF 2 file, the same;
       // PLAN_v14 W4: or as OpenTimelineIO
+      const refuse = (why: string) => window.alert(`Could not export the ${interchange === "aaf" ? "AAF" : interchange === "omf" ? "OMF" : "OpenTimelineIO bundle"}: ${why}`);
       void (async () => {
+        try {
+          await notesRendered(engine, (t) => !t.inactive);
+        } catch (err) {
+          refuse(err instanceof Error ? err.message : String(err));
+          return;
+        }
         const res = await fetch(`/api/projects/export-${interchange}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(engine.get("document")) });
         if (!res.ok) {
           const out = (await res.json().catch(() => ({}))) as { detail?: unknown };
-          window.alert(`Could not export the ${interchange === "aaf" ? "AAF" : interchange === "omf" ? "OMF" : "OpenTimelineIO bundle"}: ${typeof out.detail === "string" ? out.detail : `the engine answered ${res.status}`}`);
+          refuse(typeof out.detail === "string" ? out.detail : `the engine answered ${res.status}`);
           return;
         }
         const url = URL.createObjectURL(await res.blob());

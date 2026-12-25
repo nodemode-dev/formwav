@@ -101,6 +101,9 @@ def main(argv: list[str]) -> int:
         for cmd, step in zip(commands, out["steps"]):
             print(f"{cmd.get('type')}: {step or 'no change'}", file=sys.stderr)
     if a.bounce:
+        stale = [f"{t.get('name') or t.get('id')} ({c.get('id')})" for t in doc.get("tracks") or [] if not t.get("inactive") for c in t.get("clips") or [] if c.get("stale") and c.get("notes")]
+        if stale:
+            print(f"these note clips bounce as they last rendered, not with their new notes: {', '.join(stale)}; the app renders them when it exports", file=sys.stderr)
         a.bounce.parent.mkdir(parents=True, exist_ok=True)
         a.bounce.write_bytes(render.render(doc)["wav"])
         print(f"bounced {a.bounce}", file=sys.stderr)

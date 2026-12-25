@@ -117,6 +117,7 @@ frontend/
 
 ## Table of contents
 
+- [An export stops when a note clip could not be rendered (v2.49.2)](#notes-not-rendered)
 - [A rate change and a stretch convert everything a clip keeps (v2.49.2)](#convert-all)
 - [A cut or processed warped clip keeps its sound (v2.49.2)](#warp-cut)
 - [Duplicate and range copy carry mute, trim and send lines (v2.49.2)](#copy-lanes)
@@ -257,6 +258,16 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## audio/notes.ts, ui/export.ts, ui/editing.ts, ui/normalize.ts, engine/document.ts, ../backend/app/headless.py, i18n/added/notes-not-rendered (25 files) · An export stops when a note clip could not be rendered (v2.49.2) {#notes-not-rendered}
+
+- refers-to: audio/notes.ts :: `bounceNow`, `notesRendered`, `Unrendered`; ui/export.ts :: `run`, the AAF, OMF and OpenTimelineIO branch; ui/editing.ts :: `bounceTrack`; ui/normalize.ts; engine/document.ts :: `refusedByLock`
+- kind: fix
+- logged: v2.49.2 · 2026-12-24
+- One failed rendering ended `bounceNow` with a line in the console: the clips after it were not tried, and the export mixed the audio from before the edit and said "Exported". A failed clip is now passed over (tried again when it changes or at the next bounce) and `bounceNow` returns what is still stale, with the engine's reason. `notesRendered` turns that into an error that names the clips.
+- Only what the export would sound stops it: not an inactive or muted track, a muted clip, or a track silenced by another's solo. Consolidate and Commit look at their own track. The AAF, OMF and OpenTimelineIO exports did not wait for the bounce at all; they do now. Loudness waits for it before it measures.
+- An edit-locked clip refused its own new rendering, so a clip locked right after an edit stayed stale. The lock lets a rendering of the notes it already holds through.
+- The headless command line has no instruments to render with, so it says on standard error which clips bounce as they were.
 
 ## engine/document.ts, ui/resample.ts · A rate change and a stretch convert everything a clip keeps (v2.49.2) {#convert-all}
 
