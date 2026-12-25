@@ -68,6 +68,7 @@ native/
 
 - [WAV files read from disk: RF64, unfinished headers, peaks a block at a time (v2.49.2)](#wav-files)
 - [A long source held in pages, any pages in any order (v2.49.2)](#source-pages)
+- [What a capture says of itself, and every input sample type (v2.49.2)](#input-says)
 - [A plug-in's own editor on the live instance that plays (v2.48.0)](#live-editor)
 - [The engine finds the helper that plays a plug-in, and moves a CLAP insert into one (v2.48.0)](#live-editor-engine)
 - [Plug-in instruments as note sources on the native output (v2.42.0)](#note-plugins)
@@ -123,6 +124,16 @@ native/
 - The ring behind a windowed source holds one stretch of the file, so a loop's start and its end, or two far parts of one file, could never be there together, and whatever the ring did not hold played as silence. A paged source holds any pages: the page asks for them, the core keeps the table and the free slots. A page written with no slot free is refused rather than pushing another out, so what is let go is always the caller's choice (../frontend/HASHOUT_LOG.md#window-pieces).
 - The ring stays for note sources, which are filled in order as they play.
 - Checked: in the built wasm, six pages written out of order and read back sample by sample, across a page's edge and at the file's short last page; a page released and its slot used again.
+
+## formwav-dsp/src/native.rs, python.rs · What a capture says of itself, and every input sample type (v2.49.2) {#input-says}
+
+- refers-to: native.rs :: `InputShared` (`captured`, `heard`, `failed`), `ends_input`, `input_rank`, `STALLED`, `NativeInput::captured`, `NativeInput::failure`, `NativeInput::open`; python.rs :: `PyNativeInput`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- `captured` is the take's length at the moment of asking: the frames delivered plus the time since the last block. Counting blocks alone would be up to a block (21 ms at 48 kHz) behind, and differently each time.
+- `failure` is set by the stream errors that end an input (the device gone, the stream invalid, the host away, access withdrawn), and by two seconds without a block, which is how some drivers show an unplugged device. An overrun, a reroute or a refused realtime priority is not an end.
+- Input took float, 32 and 16-bit samples, output every type: an interface that lists only 24-bit was refused. Inputs now take the same types as outputs. The choice takes a type it can read first, then the most channels, then the widest type, where a type it could not read used to win by coming last.
+- Not met on hardware here: the capture was compiled, and its callers run against a stand-in device.
 
 ## formwav-host/src/live_editor.rs (new), live.rs, window.rs, editors.rs, main.rs, formwav-lv2/fwlv2.c · A plug-in's own editor on the live instance that plays (v2.48.0) {#live-editor}
 

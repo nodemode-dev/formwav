@@ -384,6 +384,14 @@ impl PyNativeInput {
         Ok(self.input()?.peaks())
     }
 
+    fn captured(&self) -> PyResult<Option<f64>> {
+        Ok(self.input()?.captured())
+    }
+
+    fn failure(&self) -> PyResult<Option<String>> {
+        Ok(self.input()?.failure())
+    }
+
     fn close(&mut self) {
         if let Some(mut input) = self.inner.take() {
             input.close();

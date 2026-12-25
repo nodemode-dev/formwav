@@ -719,6 +719,28 @@ struct InputShared {
     recording: bool,
     frames: Vec<f32>,
     peaks: Vec<f32>,
+    captured: u64,
+    heard: std::time::Instant,
+    failed: Option<String>,
+}
+
+const STALLED: std::time::Duration = std::time::Duration::from_secs(2);
+
+fn ends_input(kind: cpal::ErrorKind) -> bool {
+    matches!(kind, cpal::ErrorKind::DeviceNotAvailable | cpal::ErrorKind::StreamInvalidated | cpal::ErrorKind::HostUnavailable | cpal::ErrorKind::PermissionDenied)
+}
+
+fn input_rank(format: cpal::SampleFormat) -> u8 {
+    match format {
+        cpal::SampleFormat::F32 => 7,
+        cpal::SampleFormat::F64 => 6,
+        cpal::SampleFormat::I32 => 5,
+        cpal::SampleFormat::I24 => 4,
+        cpal::SampleFormat::I16 => 3,
+        cpal::SampleFormat::U16 => 2,
+        cpal::SampleFormat::U8 => 1,
+        _ => 0,
+    }
 }
 
 pub struct NativeInput {
@@ -755,6 +777,7 @@ where
     T: cpal::SizedSample,
     f32: cpal::FromSample<T>,
 {
+    let ended = state.clone();
     dev.build_input_stream(
         config,
         move |data: &[T], _: &cpal::InputCallbackInfo| {
@@ -776,8 +799,19 @@ where
                 }
             }
             s.peaks.copy_from_slice(&block);
+            if s.recording {
+                s.captured += (data.len() / channels) as u64;
+            }
+            s.heard = std::time::Instant::now();
         },
-        |err| eprintln!("formwav native input: {err}"),
+        move |err| {
+            eprintln!("formwav native input: {err}");
+            if ends_input(err.kind()) {
+                if let Ok(mut s) = ended.lock() {
+                    s.failed.get_or_insert_with(|| err.to_string());
+                }
+            }
+        },
         None,
     )
 }
@@ -786,7 +820,7 @@ impl NativeInput {
     /// Opens `device` (by name; the default input when None) at `rate` with `channels` when asked (as a DAW's I/O set-up
     /// chooses), else the most it offers at that rate, and starts its stream; nothing is kept until start().
     pub fn open(device: Option<String>, rate: u32, channels: Option<u16>) -> Result<NativeInput, String> {
-        let shared = Arc::new(Mutex::new(InputShared { recording: false, frames: Vec::new(), peaks: Vec::new() }));
+        let shared = Arc::new(Mutex::new(InputShared { recording: false, frames: Vec::new(), peaks: Vec::new(), captured: 0, heard: std::time::Instant::now(), failed: None }));
         let (ready_tx, ready_rx) = mpsc::channel::<Result<(String, usize), String>>();
         let (stop_tx, stop_rx) = mpsc::channel::<()>();
         let state = shared.clone();
@@ -811,7 +845,7 @@ impl NativeInput {
                         .map_err(|e| e.to_string())?
                         .filter(|c| c.min_sample_rate() <= rate && rate <= c.max_sample_rate())
                         .filter(|c| channels.is_none_or(|n| c.channels() == n))
-                        .max_by_key(|c| (c.channels(), c.sample_format() == cpal::SampleFormat::F32))
+                        .max_by_key(|c| (input_rank(c.sample_format()) > 0, c.channels(), input_rank(c.sample_format())))
                         .ok_or(match channels { Some(n) => format!("{name} offers no {n}-channel input at {rate} Hz"), None => format!("{name} offers no input at {rate} Hz") })?;
                     let chosen = range.with_sample_rate(rate);
                     let channels = chosen.channels().max(1) as usize;
@@ -824,8 +858,12 @@ impl NativeInput {
                     let config = cpal::StreamConfig { channels: chosen.channels(), sample_rate: rate, buffer_size };
                     let stream = match chosen.sample_format() {
                         cpal::SampleFormat::F32 => build_input::<f32>(&dev, config, channels, state.clone()),
+                        cpal::SampleFormat::F64 => build_input::<f64>(&dev, config, channels, state.clone()),
                         cpal::SampleFormat::I32 => build_input::<i32>(&dev, config, channels, state.clone()),
+                        cpal::SampleFormat::I24 => build_input::<cpal::I24>(&dev, config, channels, state.clone()),
                         cpal::SampleFormat::I16 => build_input::<i16>(&dev, config, channels, state.clone()),
+                        cpal::SampleFormat::U16 => build_input::<u16>(&dev, config, channels, state.clone()),
+                        cpal::SampleFormat::U8 => build_input::<u8>(&dev, config, channels, state.clone()),
                         other => return Err(format!("{name} gives {other} samples, which formwav does not read")),
                     }
                     .map_err(|e| e.to_string())?;
@@ -852,8 +890,23 @@ impl NativeInput {
     pub fn start(&self) {
         if let Ok(mut s) = self.shared.lock() {
             s.frames.clear();
+            s.captured = 0;
+            s.heard = std::time::Instant::now();
             s.recording = true;
         }
+    }
+
+    /// How many frames the take holds by now, the block on its way counted in, so the page can set the take's first
+    /// sample against its own clock; none before the first block.
+    pub fn captured(&self) -> Option<f64> {
+        let s = self.shared.lock().ok()?;
+        (s.captured > 0).then(|| s.captured as f64 + s.heard.elapsed().as_secs_f64() * f64::from(self.rate))
+    }
+
+    /// Why the input gives nothing more, once its device is gone or has been silent to the engine for two seconds.
+    pub fn failure(&self) -> Option<String> {
+        let s = self.shared.lock().ok()?;
+        s.failed.clone().or_else(|| (s.heard.elapsed() > STALLED).then(|| "the device stopped sending audio".to_string()))
     }
 
     /// Ends the take and hands back its frames, interleaved over the device's channels.

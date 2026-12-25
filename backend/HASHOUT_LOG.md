@@ -83,6 +83,7 @@ backend/
 - [Files of hours: streamed in, stored without a copy in memory (v2.49.2)](#long-files)
 - [WAVs that were never finished, and 8-bit ones, read as the core reads them (v2.49.2)](#unfinished-wavs)
 - [A media record keeps what its WAV does not say (v2.49.2)](#record-kept)
+- [The engine's takes: written to the data folder, watched, and kept until they are stored (v2.49.2)](#engine-takes)
 - [Keys and cloud sign-ins are never in plain text (v2.49.0)](#sealed-keys)
 - [One command for the MCP server, answered with FormWav closed (v2.49.0)](#run-mcp)
 - [The window's pipe is kept apart from everything the engine loads or starts (v2.49.0)](#own-stdin)
@@ -215,6 +216,18 @@ backend/
 - `video` becomes part of a file name, so from a session it is taken only as a plain suffix.
 - A recorder file converted on its way in, not only later, keeps its timecode too.
 - The movie is not in the .fmw. On a computer without it, writing the sound back says that, where it said the sound had not come from a video.
+
+## routers/native_audio.py · The engine's takes are kept until they are stored (v2.49.2) {#engine-takes}
+
+- refers-to: native_audio.py :: `_rec`, `_ended`, `_drain`, `_header`, `_store`, `_discard`, `_end_left`, `record_start`, `record_levels`, `record_stop`, `WATCHED_SECONDS`, `UNWATCHED_SECONDS`, `HEADER_BYTES`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- A take is written to captures/<date and time> in the data folder, one WAV a track, and not to the system's temporary folder, which on many Linux systems is memory. The header is written first and reads as unfinished until the end, so the files open as they are if nothing gets to finish them; ending a take fills in the header and moves the file into the store, with no second copy to find room for.
+- What the disk will not take waits in memory, in order, and is written once there is room: `_drain` puts each block at the place its frame count gives, so a block written halfway is written again in the same place.
+- `record_stop` answers for one take by its id, as often as it is asked: a store that failed says where the files are and goes on from there the next time, and an answer the page never got is not a take lost.
+- One take runs at a time, and it had no owner: a page that went away left it running until FormWav was restarted, with every later take refused. The page names itself by asking for the levels; 90 seconds without that (a hidden window's timers run once a minute) and the next start ends the old take first and stores it. A take no one watches (the MCP server's, ten minutes at most) has 15 minutes. A window that is recording is never ended by another one.
+- `record_levels` also gives the frames held at that moment, why the input stopped and why the disk refuses.
+- Checked against a stand-in device: every sample in order over four channels; a disk that fills up with a write cut in half, then room again, and nothing missing; a second window refused; a take left behind stored by the next start.
 
 ## services/secrets.py, routers/cloud.py, main.py, requirements*.txt · Keys and cloud sign-ins are never in plain text (v2.49.0) {#sealed-keys}
 
