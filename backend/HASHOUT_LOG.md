@@ -80,6 +80,7 @@ backend/
 
 ## Table of contents
 
+- [The Drive folder follows the account (v2.49.2)](#drive-folder)
 - [An AAF's clips sit where its editor had them (v2.49.2)](#aaf-places)
 - [Files of hours: streamed in, stored without a copy in memory (v2.49.2)](#long-files)
 - [WAVs that were never finished, and 8-bit ones, read as the core reads them (v2.49.2)](#unfinished-wavs)
@@ -186,6 +187,13 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## routers/cloud.py · The Drive folder follows the account (v2.49.2) {#drive-folder}
+
+- refers-to: routers/cloud.py :: `_google_folder`, `disconnect`; tests/test_cloud.py (the stand-in Drive answers for its folder)
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- The folder's id was kept beside the account and outlived it, so after connecting another account, or deleting the folder in Drive, every upload failed with "File not found", and nothing in the window could clear it. With the folder in Drive's bin the upload succeeded into the bin. Disconnecting forgets the folder, and each upload asks for the known folder first: gone or in the bin, a new one is made. Any other failure is reported as it is, so a passing fault never makes a second folder.
 
 ## services/aaf.py · An AAF's clips sit where its editor had them (v2.49.2) {#aaf-places}
 

@@ -54,6 +54,8 @@ class Fake(BaseHTTPRequestHandler):
                 {"id": "d1", "name": "Shoot", "mimeType": cloud.GOOGLE_FOLDER},
             ]
             self._reply({"files": files, "nextPageToken": "p2"})
+        elif url.path == "/google/api/drive/v3/files/folder1":
+            self._reply({"id": "folder1", "trashed": False})
         else:
             self._reply(raw=state.get("download") or _tone())
 

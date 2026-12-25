@@ -288,7 +288,10 @@ def _google_folder() -> str:
     data = _read()
     known = data.get("google", {}).get("folder")
     if known:
-        return known
+        # one deleted, in the bin or another account's is made anew: an upload into the bin goes with it after 30 days
+        found = httpx.get(f"{_google_api()}/drive/v3/files/{known}", params={"fields": "id,trashed"}, headers=_auth("google"), timeout=30.0)
+        if found.status_code != 404 and not _checked(found, "Finding the formwav folder").json().get("trashed"):
+            return known
     body = {"name": FOLDER, "mimeType": GOOGLE_FOLDER}
     sent = httpx.post(f"{_google_api()}/drive/v3/files", json=body, headers=_auth("google"), timeout=30.0)
     made = _checked(sent, "Making the formwav folder").json()
@@ -457,6 +460,7 @@ def disconnect(name: str) -> dict:
     _provider(name)
     data = _read()
     data.get(name, {}).pop("account", None)
+    data.get(name, {}).pop("folder", None)
     _write(data)
     _session.pop(name, None)
     _forget(name, "refresh", "access")
