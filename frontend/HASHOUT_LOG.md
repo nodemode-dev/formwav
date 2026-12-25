@@ -117,6 +117,7 @@ frontend/
 
 ## Table of contents
 
+- [A rate change and a stretch convert everything a clip keeps (v2.49.2)](#convert-all)
 - [A cut or processed warped clip keeps its sound (v2.49.2)](#warp-cut)
 - [Duplicate and range copy carry mute, trim and send lines (v2.49.2)](#copy-lanes)
 - [Insert time and Cut time move every lane; a cleared send keeps its switches (v2.49.2)](#time-every-lane)
@@ -256,6 +257,16 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## engine/document.ts, ui/resample.ts · A rate change and a stretch convert everything a clip keeps (v2.49.2) {#convert-all}
+
+- refers-to: engine/document.ts :: `inMedia`, `clipMedia`, `mediaInUse`, `applyCommand` (`resample-session`, `set-clip-media`, `set-clip-notes`, `place-sung`); ui/resample.ts :: `staleMedia`
+- kind: fix
+- logged: v2.49.2 · 2026-12-24
+- `resample-session` listed the fields it converts, and later ones never joined the list: the time track, filter automation, surround paths, the picture's start, the other playlists, warps, and the ids of pitch renders and originals. Track lanes now go through `mapLanes` and the session's through `mapSessionLanes`, so a lane added there is converted too, and every playlist's clips go through the same function as the ones that play.
+- The converted file replaced the old one in the media list even where something else still named it, and Save then refused the session. `mediaInUse` answers what the session needs (clips in every playlist, launcher slots, sampler instruments); only what nobody names is removed, here and where a new rendering replaces a note clip's or a sung track's. A sampler keeps its file at its own rate, since its loop points and offsets are counted in it.
+- ui/resample.ts still starts only for media that plays, and then converts what the other playlists name as well, so a clip never holds media of two rates.
+- `set-clip-media` re-timed the trim, fades and volume line but not the takes, notes, controllers and sung pitch, so another take of a stretched loop started at the wrong place. Both commands use `inMedia`.
 
 ## engine/document.ts, engine/editing.ts, ui/lanes.ts, ui/inspector-pane.ts, i18n/added/warp-baked (25 files) · A cut or processed warped clip keeps its sound (v2.49.2) {#warp-cut}
 
