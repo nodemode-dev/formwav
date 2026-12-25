@@ -115,6 +115,7 @@ frontend/
 
 ## Table of contents
 
+- [A change to a part of a pitched clip is heard at its pitch (v2.49.2)](#range-pitch)
 - [The browser's right-click menu, one rule for every page (v2.49.1)](#browser-menu)
 - [Refresh, Back and closing during a take (v2.49.1)](#recording-guard)
 - [The family pass: menu bar, lists, Preferences, the dock's tour, Home (v2.49.0)](#family-pass)
@@ -243,6 +244,15 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## engine/document.ts, engine/catalogue.ts, ui/inspector-pane.ts · A change to a part of a pitched clip is heard at its pitch (v2.49.2) {#range-pitch}
+
+- refers-to: engine/document.ts :: `set-range-media` (`pitchMedia`); engine/catalogue.ts (the same); ui/inspector-pane.ts :: `renderPitch`, `atClipPitch`, `healSelection`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- A pitched clip plays a render of its media. An effect on a range put new media in the middle piece and left it the old render, so nothing changed to the ear. The new media is now rendered at the clip's pitch and goes in with it. The callers are the effect, the chain, EQ match and Restore the original.
+- Without `pitchMedia` (an agent's own command) the piece plays its new media unpitched, as `set-clip-media` has always done for a whole clip.
+- Heal selection replaces the whole clip's media, which dropped its pitch; it sets the pitch again in the same step.
 
 ## ui/browser-menu.ts (new), main.ts, ui/context-menu.ts, ui/latency-probe.ts, ../public/splash.html · The browser's right-click menu, one rule for every page (v2.49.1) {#browser-menu}
 

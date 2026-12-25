@@ -440,6 +440,15 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
         .filter((i) => !/^p\d+$/.test(i.dataset.param ?? "") || i.dataset.touched === "1")
         .map((i) => [i.dataset.param, Number(i.value)]),
     );
+  const renderPitch = async (mediaId: string, semitones: number): Promise<MediaRef> => {
+    const params = encodeURIComponent(JSON.stringify({ semitones }));
+    const res = await fetch(`/api/media/${mediaId}/effect?name=pitch-up-semitone&params=${params}`, { method: "POST" });
+    const out = (await res.json().catch(() => ({}))) as { detail?: unknown };
+    if (!res.ok) throw new Error(typeof out.detail === "string" ? out.detail : `the engine answered ${res.status}`);
+    return out as unknown as MediaRef;
+  };
+  /** A pitched clip plays a render of its media, so media put into a part of it comes with a render of its own. */
+  const atClipPitch = async (clip: Clip, media: MediaRef): Promise<{ pitchMedia?: MediaRef }> => (clip.pitch && clip.pitchMediaId ? { pitchMedia: await renderPitch(media.id, clip.pitch) } : {});
   const retiming = new Set<string>();
   const learnsNoise = new Set<string>();
   let learnedNoise: { mediaId: string; start: number; end: number } | null = null;
@@ -1709,7 +1718,7 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
         const rate = engine.get("document").sampleRate;
         const featherMs = Math.max(0, Math.min(500, Number(body.querySelector<HTMLInputElement>("[data-feather]")?.value) || 0));
         const feather = Math.round((featherMs / 1000) * rate);
-        engine.dispatch({ type: "set-range-media", trackId: target.track.id, clipId: target.clip.id, start: inRange.start, end: inRange.end, media: out as unknown as MediaRef, ...(feather ? { feather } : {}) });
+        engine.dispatch({ type: "set-range-media", trackId: target.track.id, clipId: target.clip.id, start: inRange.start, end: inRange.end, media: out as unknown as MediaRef, ...(await atClipPitch(target.clip, out as unknown as MediaRef)), ...(feather ? { feather } : {}) });
         setText(notice, `Applied ${label} to ${((Math.min(inRange.end, target.clip.start + target.clip.length) - Math.max(inRange.start, target.clip.start)) / rate).toFixed(2)} s of the clip${feather ? `, feathered ${featherMs} ms` : ""}${withNoise}`);
       } else {
         engine.dispatch({ type: "set-clip-media", trackId: target.track.id, clipId: target.clip.id, media: out as unknown as MediaRef });
@@ -2051,8 +2060,14 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
         setText(notice, "This clip still has its original audio");
         return;
       }
-      if (r) engine.dispatch({ type: "set-range-media", trackId: track.id, clipId: clip.id, start: r.start, end: r.end, media: original });
-      else engine.dispatch({ type: "set-clip-media", trackId: track.id, clipId: clip.id, media: original });
+      if (r) {
+        try {
+          engine.dispatch({ type: "set-range-media", trackId: track.id, clipId: clip.id, start: r.start, end: r.end, media: original, ...(await atClipPitch(clip, original)) });
+        } catch (err) {
+          setText(notice, `Could not restore the original audio: ${err instanceof Error ? err.message : String(err)}`);
+          return;
+        }
+      } else engine.dispatch({ type: "set-clip-media", trackId: track.id, clipId: clip.id, media: original });
       setText(notice, r ? "Restored the original audio in the range" : "Restored the clip's original audio");
       return;
     }
@@ -2102,7 +2117,7 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
         last = out as unknown as MediaRef;
         mediaId = last.id;
       }
-      if (last && inRange) engine.dispatch({ type: "set-range-media", trackId: target.track.id, clipId: target.clip.id, start: inRange.start, end: inRange.end, media: last });
+      if (last && inRange) engine.dispatch({ type: "set-range-media", trackId: target.track.id, clipId: target.clip.id, start: inRange.start, end: inRange.end, media: last, ...(await atClipPitch(target.clip, last)) });
       else if (last) engine.dispatch({ type: "set-clip-media", trackId: target.track.id, clipId: target.clip.id, media: last });
       setText(notice, `Applied a chain of ${chain.length} effect${chain.length === 1 ? "" : "s"}${inRange ? " to the range" : " to the clip"}`);
     } catch (err) {
@@ -2160,7 +2175,9 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
       const res = await fetch(`/api/media/${clip.mediaId}/heal-painted`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ boxes: steps }) });
       const out = (await res.json().catch(() => ({}))) as { detail?: unknown };
       if (!res.ok) throw new Error(typeof out.detail === "string" ? out.detail : `the engine answered ${res.status}`);
-      engine.dispatch({ type: "set-clip-media", trackId: track.id, clipId: clip.id, media: out as unknown as MediaRef });
+      const healed = { type: "set-clip-media" as const, trackId: track.id, clipId: clip.id, media: out as unknown as MediaRef };
+      const { pitchMedia } = await atClipPitch(clip, healed.media);
+      engine.dispatch(pitchMedia ? { type: "batch", commands: [healed, { type: "set-clip-pitch", trackId: track.id, clipId: clip.id, semitones: clip.pitch ?? 0, media: pitchMedia }] } : healed);
       setText(notice, `Healed the selection: ${steps.length} patch${steps.length === 1 ? "" : "es"}`);
     } catch (err) {
       setText(notice, `Could not heal the selection: ${err instanceof Error ? err.message : String(err)}`);
@@ -2607,13 +2624,10 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
     }
     setText(notice, `Pitching the clip ${label(st)}...`);
     try {
-      const params = encodeURIComponent(JSON.stringify({ semitones: st }));
-      const res = await fetch(`/api/media/${hit.clip.mediaId}/effect?name=pitch-up-semitone&params=${params}`, { method: "POST" });
-      const out = (await res.json().catch(() => ({}))) as { detail?: unknown };
-      if (!res.ok) throw new Error(typeof out.detail === "string" ? out.detail : `the engine answered ${res.status}`);
+      const out = await renderPitch(hit.clip.mediaId, st);
       const now = find(engine.get("document"));
       if (!now || now.clip.id !== hit.clip.id) return; // the selection moved on while rendering; do not pitch another clip
-      engine.dispatch({ type: "set-clip-pitch", trackId: hit.track.id, clipId: hit.clip.id, semitones: st, media: out as unknown as MediaRef });
+      engine.dispatch({ type: "set-clip-pitch", trackId: hit.track.id, clipId: hit.clip.id, semitones: st, media: out });
       setText(notice, `Pitched ${label(st)}; the original is kept`);
     } catch (err) {
       setText(notice, `Could not pitch the clip: ${err instanceof Error ? err.message : String(err)}`);
@@ -2744,9 +2758,10 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
       const res = await fetch(`/api/media/${target.clip.mediaId}/eq-match?${q}`, { method: "POST" });
       const out = (await res.json().catch(() => ({}))) as { detail?: unknown };
       if (!res.ok) throw new Error(typeof out.detail === "string" ? out.detail : `the engine answered ${res.status}`);
+      const pitched = on ? await atClipPitch(target.clip, out as unknown as MediaRef) : {};
       const still = engine.get("document").tracks.find((t) => t.id === target.track.id)?.clips.some((c) => c.id === target.clip.id);
       if (!still) return; // the clip changed while matching
-      if (on) engine.dispatch({ type: "set-range-media", trackId: target.track.id, clipId: target.clip.id, start: on.from, end: on.to, media: out as unknown as MediaRef });
+      if (on) engine.dispatch({ type: "set-range-media", trackId: target.track.id, clipId: target.clip.id, start: on.from, end: on.to, media: out as unknown as MediaRef, ...pitched });
       else engine.dispatch({ type: "set-clip-media", trackId: target.track.id, clipId: target.clip.id, media: out as unknown as MediaRef });
       setText(notice, on ? "EQ matched in the range; undo to go back" : "EQ matched to the reference; undo to go back");
     } catch (err) {

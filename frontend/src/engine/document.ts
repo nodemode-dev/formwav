@@ -1041,7 +1041,7 @@ export type Command =
   | { type: "set-singer"; singer: string }
   | { type: "add-singer"; id: string; name: string; permission: { at: string; media: string } }
   | { type: "clear-ranges"; trackIds: string[]; ranges: { start: number; end: number }[]; ripple: boolean; smooth?: number; follow?: "tracks" | "session" }
-  | { type: "set-range-media"; trackId: string; clipId: string; start: number; end: number; media: MediaRef; feather?: number }
+  | { type: "set-range-media"; trackId: string; clipId: string; start: number; end: number; media: MediaRef; feather?: number; pitchMedia?: MediaRef }
   | { type: "remove-marker"; markerId: string }
   | { type: "set-marker"; markerId: string; at?: number; label?: string; number?: number; comment?: string; color?: string }
   | { type: "set-region"; regionId: string; start?: number; end?: number; label?: string; number?: number; comment?: string; color?: string }
@@ -1497,12 +1497,13 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
           const fl = hasLeft ? f : 0;
           const fr = hasRight ? f : 0;
           if (hasLeft) out.push({ ...piece(c.start, from, c.id, c.mediaId), ...(fl ? { fadeOut: fl } : {}) });
-          out.push({ ...piece(from - fl, to + fr, hasLeft ? newId() : c.id, cmd.media.id), ...(fl ? { fadeIn: fl } : {}), ...(fr ? { fadeOut: fr } : {}) });
+          const { pitch, pitchMediaId: _old, ...middle } = piece(from - fl, to + fr, hasLeft ? newId() : c.id, cmd.media.id);
+          out.push({ ...middle, ...(pitch && cmd.pitchMedia ? { pitch, pitchMediaId: cmd.pitchMedia.id } : {}), ...(fl ? { fadeIn: fl } : {}), ...(fr ? { fadeOut: fr } : {}) });
           if (hasRight) out.push({ ...piece(to, end, newId(), c.mediaId), ...(fr ? { fadeIn: fr } : {}) });
           return out;
         }),
       }));
-      return changed ? { ...next, media: { ...doc.media, [cmd.media.id]: cmd.media } } : doc;
+      return changed ? { ...next, media: { ...doc.media, [cmd.media.id]: cmd.media, ...(cmd.pitchMedia ? { [cmd.pitchMedia.id]: cmd.pitchMedia } : {}) } } : doc;
     }
     case "set-clip-notes": {
       // the notes are the truth and the media their rendering: both change at once, and the clip (untrimmed, as the
