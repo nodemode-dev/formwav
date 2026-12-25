@@ -253,7 +253,7 @@ def open_project(name: str, near: list[Path] | None = None) -> dict:
                 raise ProjectError("a media file is missing from the session") from err
             if hashlib.sha256(data).hexdigest() != mid:
                 raise ProjectError("a media file inside the session is damaged")
-            media.import_wav(doc["media"][mid].get("name", f"{mid}.wav"), data)
+            media.import_wav(doc["media"][mid].get("name", f"{mid}.wav"), data, doc["media"][mid])
     # PLAN_v13 S15: the picture is kept by reference; one gone from the store is looked for by name and size beside the
     # sessions, in the folders next to them and where the file was opened from, and named as missing when not found
     missing = []
@@ -313,7 +313,7 @@ def unpack_clips(data: bytes) -> dict:
                 raise ProjectError("a media file is missing from the clips file") from err
             if hashlib.sha256(wav).hexdigest() != mid:
                 raise ProjectError("a media file inside the clips file is damaged")
-            media.import_wav(doc["media"][mid].get("name", f"{mid}.wav"), wav)
+            media.import_wav(doc["media"][mid].get("name", f"{mid}.wav"), wav, doc["media"][mid])
     return doc
 
 

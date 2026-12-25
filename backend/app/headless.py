@@ -44,7 +44,7 @@ def load(path: Path) -> dict:
         raise SystemExit(f"formwav: {path}: {err}") from err
     with z:
         for mid in projects._media_ids(doc):
-            media.import_wav(doc["media"][mid].get("name", f"{mid}.wav"), z.read(f"media/{mid}.wav"))
+            media.import_wav(doc["media"][mid].get("name", f"{mid}.wav"), z.read(f"media/{mid}.wav"), doc["media"][mid])
     return doc
 
 

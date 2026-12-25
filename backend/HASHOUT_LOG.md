@@ -82,6 +82,7 @@ backend/
 
 - [Files of hours: streamed in, stored without a copy in memory (v2.49.2)](#long-files)
 - [WAVs that were never finished, and 8-bit ones, read as the core reads them (v2.49.2)](#unfinished-wavs)
+- [A media record keeps what its WAV does not say (v2.49.2)](#record-kept)
 - [Keys and cloud sign-ins are never in plain text (v2.49.0)](#sealed-keys)
 - [One command for the MCP server, answered with FormWav closed (v2.49.0)](#run-mcp)
 - [The window's pipe is kept apart from everything the engine loads or starts (v2.49.0)](#own-stdin)
@@ -204,6 +205,16 @@ backend/
 - A recorder that lost its power leaves a data size of 0, a program writing to a pipe 0xFFFFFFFF. The core takes what is there; `_wav_view` believed the header, so such a file showed its waveform and its length, played silence once it was longer than a minute, and gave every numeric effect nothing. It now follows the core's rule, RF64 included.
 - 8-bit samples are unsigned around 128, so `_Scaled` takes a middle to subtract.
 - Checked: sizes 0, 0xFFFFFFFF and too large, 8-bit, and an RF64 file from ffmpeg, imported and read back through /pcm.
+
+## services/media.py, services/projects.py, headless.py, services/share.py · A media record keeps what its WAV does not say (v2.49.2) {#record-kept}
+
+- refers-to: media.py :: `_record`, `_carried`, `VIDEO_SUFFIX`, `resample_media`; projects.py :: `open_project`, `unpack_clips`; headless.py :: `load`; share.py :: `into_video`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- Opening a session imports its WAVs again, and the record was rebuilt from the WAV alone: the video a sound came from, and the timecode, tape, scene and take of a recorder file that had been converted, were gone, while the session still showed them. A record is now the one there was with the WAV's own facts over it. Media that is new to this computer takes those fields from the session's entry.
+- `video` becomes part of a file name, so from a session it is taken only as a plain suffix.
+- A recorder file converted on its way in, not only later, keeps its timecode too.
+- The movie is not in the .fmw. On a computer without it, writing the sound back says that, where it said the sound had not come from a video.
 
 ## services/secrets.py, routers/cloud.py, main.py, requirements*.txt · Keys and cloud sign-ins are never in plain text (v2.49.0) {#sealed-keys}
 
