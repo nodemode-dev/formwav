@@ -2,6 +2,13 @@
 
 Context for the desktop shell lives here rather than in code comments.
 
+### src/close_guard.rs · a second Close while the question is open keeps the window (v2.49.2) {#close-again}
+- refers-to: src/close_guard.rs :: ASKING_LIMIT, CloseGuard.asking, answered, close_guard ("ready", "ask"), on_event; ../frontend/src/ui/desktop.ts :: guardClose
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+
+The way out for a stuck page (#close-guard) let the next close through eight seconds after an unanswered request, and a page that was showing its question, or saving before it closes, counted as unanswered: thinking for ten seconds and pressing Close again dropped the work. "ask" is an answer now. Every further request reaches the page again, and a page that is still asking or saving says "ask" again, so the window stays however long that takes. A page that never answers is still let go after eight seconds. Once a page has said "ask" the limit is 60 seconds: its own window.confirm (a session saved elsewhere) stops its scripts, and it cannot answer while that is open. "ready" clears both, for a page that reloaded while it was asking.
+
 ### src/browser_menu.rs (new), src/main.rs · no browser menu inside an extension's panel (v2.49.1) {#browser-menu-frames}
 - refers-to: src/browser_menu.rs (the family's file, copied as it is) :: FRAMES; src/main.rs :: the main window's builder
 - kind: fix
