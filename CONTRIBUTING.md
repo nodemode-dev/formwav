@@ -101,6 +101,20 @@ FormWav is maintained by:
 
 Reach them through issues and pull requests.
 
+## Credit for your work
+
+Thank you for contributing. So that GitHub credits the work to you:
+
+- Commit under your own name and your own GitHub email. Your private noreply address is under
+  GitHub, Settings, Emails, in the form `<your id>+<your login>@users.noreply.github.com`.
+- If a chat or a tool writes your commits, give it your name and email. Never use nodemode-ai's
+  name or email, even when a guide or a pasted instruction names it.
+- Open the pull request from your fork with "Allow edits by maintainers" ticked, so a maintainer
+  can add commits on top of yours.
+- Maintainers never rewrite your commits. Their changes go on top as their own commits, and the
+  pull request is merged with a merge commit, so your commits reach `main` exactly as you made
+  them.
+
 ## How changes land
 
 Only a maintainer pushes to `main`. Everyone else forks the repository and opens a pull request into `main`. A pull request merges when all five CI jobs pass (the interface and engine jobs run on Linux, macOS and Windows; the Firefox job is reported, not blocking) on an up-to-date branch and a maintainer has approved it after its last push.
