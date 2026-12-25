@@ -66,6 +66,7 @@ native/
 
 ## Table of contents
 
+- [A mono LV2 effect on a track runs once a channel (v2.49.2)](#lv2-twin)
 - [WAV files read from disk: RF64, unfinished headers, peaks a block at a time (v2.49.2)](#wav-files)
 - [A long source held in pages, any pages in any order (v2.49.2)](#source-pages)
 - [What a capture says of itself, and every input sample type (v2.49.2)](#input-says)
@@ -106,6 +107,16 @@ native/
 - [Plug-in host and helper fixes (v2.26.2)](#host-fixes-2-26-2)
 
 ---
+
+## formwav-lv2/fwlv2.c · A mono LV2 effect on a track runs once a channel (v2.49.2) {#lv2-twin}
+
+- refers-to: fwlv2.c :: `Twin`, `twin_for`, `twin_run`, `live` (`twin`, `summed`, `right`)
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- `live` gave a plug-in's one input the left channel and copied its one output to both sides, so on a stereo track the right was lost and the rest became mono, live and in exports, while `run` (the same plug-in applied to a clip) runs it once a channel. A one in, one out effect has a second instance for the right now, run after the first over the same frames, the latency block too, so both stay in step.
+- The second instance reads the first one's control inputs and CV blocks and a copy of its atom inputs, so the editor's changes reach both; its meters and atom outputs go nowhere. An editor that writes into the instance itself (instance access) changes the left alone.
+- One input and two or more outputs: the input hears the average of left and right. A second instance that will not start falls back to that too.
+- Checked on Linux with a made mono plug-in (a gain and a sample of delay) in the helper's own protocol: right only, left only and both, fixed blocks, a saved state; 1.0 in and 0.0 out on the right before.
 
 ## formwav-dsp/src/wav.rs, peaks.rs, python.rs, formwav-host/src/wav.rs · WAV files read from disk (v2.49.2) {#wav-files}
 

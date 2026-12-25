@@ -820,7 +820,8 @@ static char *save_state(PortCtx *c, LilvInstance *inst) {
 
 /* v2.39.0: a plugin hosted live for the engine, block by block over standard input and output (the protocol is in
    native/HASHOUT_LOG.md, #live-helper): an effect's first two audio inputs take the block, an instrument's first atom
-   input takes its MIDI events, and its first two audio outputs (one spread to both) answer. */
+   input takes its MIDI events, and its first two audio outputs (one spread to both) answer. A mono effect runs twice,
+   once a channel, as `run` applies one to a clip. */
 /* v2.48.0, issue #59: the plugin's own editor opened on this live instance (Linux and the BSDs; defined with the X11
    editor below), turned between blocks; the engine's control messages open and close it. */
 #define LIVE_CONTROL 0xFFFFFF00u
@@ -903,6 +904,49 @@ static void live_run(LilvInstance *inst, uint8_t **atoms, const Kind *kinds, uin
     lilv_instance_run(inst, frames);
     worker_after_run();
     live_ui_after();
+}
+
+/* v2.49.2: a mono effect's second instance, for the right channel: the first one's control and CV inputs, so what is set
+   on that one is heard on both, and buffers of its own for the rest. */
+typedef struct {
+    LilvInstance *inst;
+    float *controls, *out;
+    uint8_t **atoms;
+} Twin;
+
+static Twin twin_for(const LilvPlugin *p, int rate, const LV2_Feature *const *feats, int block, float *controls, const Kind *kinds, uint32_t n, float *in) {
+    Twin t = {lilv_plugin_instantiate(p, rate, feats), calloc(n, sizeof(float)), calloc(block, sizeof(float)), calloc(n, sizeof(uint8_t *))};
+    if (!t.inst) return t;
+    for (uint32_t i = 0; i < n; ++i) {
+        void *to = NULL;
+        switch (kinds[i]) {
+            case CONTROL_IN: to = &controls[i]; break;
+            case CONTROL_OUT: to = &t.controls[i]; break;
+            case AUDIO_IN: to = in; break;
+            case AUDIO_OUT: to = t.out; break;
+            case ATOM_IN:
+            case ATOM_OUT: to = t.atoms[i] = calloc(1, ATOM_CAPACITY); break;
+            case CV_IN: to = cv_inputs[i]; break;
+            case CV_OUT: to = cv_block(block, 0.0f); break;
+            default: break;
+        }
+        lilv_instance_connect_port(t.inst, i, to);
+    }
+    return t;
+}
+
+/* The second instance's run, after the first one's: the same events, the editor's among them. */
+static void twin_run(Twin *t, uint8_t **atoms, const Kind *kinds, uint32_t n, uint32_t frames, const LV2_URID *types) {
+    if (!t->inst) return;
+    for (uint32_t i = 0; i < n; ++i) {
+        if (!atoms[i]) continue;
+        LV2_Atom *atom = (LV2_Atom *)t->atoms[i];
+        if (kinds[i] == ATOM_IN) memcpy(atom, atoms[i], sizeof(LV2_Atom) + ((LV2_Atom *)atoms[i])->size);
+        else *atom = (LV2_Atom){ATOM_CAPACITY - sizeof(LV2_Atom), types[1]};
+    }
+    worker_for(t->inst);
+    lilv_instance_run(t->inst, frames);
+    worker_after_run();
 }
 
 static int live(int argc, char **argv) {
@@ -1004,10 +1048,16 @@ static int live(int argc, char **argv) {
                 lilv_instance_connect_port(inst, i, NULL);
         }
     }
-    (void)n_in;
     PortCtx ctx = {world, p, controls, kinds, n, map_uri(NULL, LV2_ATOM__Float)};
     if (state_file && !restore_state(&ctx, inst, state_file)) return fail("the saved state would not load", state_file);
+    Twin twin = {0};
+    if (!as_instrument && n_in == 1 && n_out == 1) twin = twin_for(p, rate, feats, block, controls, kinds, n, in[1]);
+    if (twin.inst && state_file) restore_state(&ctx, twin.inst, state_file);
+    const bool summed = !as_instrument && n_in == 1 && !twin.inst; /* one input hears both channels, at half each */
+    float *const right = twin.inst ? twin.out : outs[n_out > 1 ? 1 : 0];
     lilv_instance_activate(inst);
+    if (twin.inst) lilv_instance_activate(twin.inst);
+    const LV2_URID types[3] = {atom_sequence, atom_chunk, midi_event};
     int32_t latency = 0;
     if (lilv_plugin_has_latency(p)) {
         /* a plugin reports its latency on a control output once it has run */
@@ -1023,6 +1073,7 @@ static int live(int argc, char **argv) {
         worker_for(inst);
         lilv_instance_run(inst, fixed ? LIVE_FIXED : 64);
         worker_after_run();
+        twin_run(&twin, atoms, kinds, n, fixed ? LIVE_FIXED : 64, types);
         if (li < n && controls[li] > 0) latency = (int32_t)llround(controls[li]);
     }
     if (fixed) latency += LIVE_FIXED;
@@ -1030,7 +1081,6 @@ static int live(int argc, char **argv) {
     fflush(stdout);
     uint8_t head[8], raw[8 * 1024];
     float *audio = calloc((size_t)block * 2, sizeof(float));
-    const LV2_URID types[3] = {atom_sequence, atom_chunk, midi_event};
     static LiveEvent given[1024], pending[LIVE_PENDING], due[LIVE_PENDING];
     uint32_t held = 0;
     const size_t F = sizeof(float), room = (size_t)block + LIVE_FIXED;
@@ -1094,9 +1144,11 @@ static int live(int argc, char **argv) {
         if (!fixed) {
             memcpy(in[0], audio, frames * F);
             memcpy(in[1], audio + frames, frames * F);
+            for (uint32_t f = 0; summed && f < frames; ++f) in[0][f] = 0.5f * (in[0][f] + in[1][f]);
             live_run(inst, atoms, kinds, n, midi_port, given, count, frames, types);
+            twin_run(&twin, atoms, kinds, n, frames, types);
             memcpy(audio, outs[0], frames * F);
-            memcpy(audio + frames, outs[n_out > 1 ? 1 : 0], frames * F);
+            memcpy(audio + frames, right, frames * F);
         } else {
             /* a plugin that runs fixed blocks: what arrives is queued and run a whole block at a time, and the answer
                comes one block later (the latency said at the start) */
@@ -1120,9 +1172,11 @@ static int live(int argc, char **argv) {
                     }
                 }
                 held = kept;
+                for (uint32_t f = 0; summed && f < LIVE_FIXED; ++f) in[0][f] = 0.5f * (in[0][f] + in[1][f]);
                 live_run(inst, atoms, kinds, n, midi_port, due, now, LIVE_FIXED, types);
+                twin_run(&twin, atoms, kinds, n, LIVE_FIXED, types);
                 memcpy(queue_out[0] + have_out, outs[0], LIVE_FIXED * F);
-                memcpy(queue_out[1] + have_out, outs[n_out > 1 ? 1 : 0], LIVE_FIXED * F);
+                memcpy(queue_out[1] + have_out, right, LIVE_FIXED * F);
                 have_out += LIVE_FIXED;
                 have_in -= LIVE_FIXED;
                 memmove(queue_in[0], queue_in[0] + LIVE_FIXED, have_in * F);
@@ -1136,6 +1190,10 @@ static int live(int argc, char **argv) {
         }
         if (fwrite(audio, sizeof(float), (size_t)frames * 2, stdout) != (size_t)frames * 2) break;
         fflush(stdout);
+    }
+    if (twin.inst) {
+        lilv_instance_deactivate(twin.inst);
+        lilv_instance_free(twin.inst);
     }
     lilv_instance_deactivate(inst);
     lilv_instance_free(inst);
