@@ -361,8 +361,8 @@ export function mountRecord(host: HTMLElement, engine: Engine, player: Player): 
   const beganAt = (t: Take, rec: Recording, job: Job, at: PlayClock | null): number => {
     const frame = t.startFrame ?? -1;
     const ratio = t.sampleRate / job.rate;
-    if (at && at.frame >= 0 && frame >= 0) return Math.round(at.position - (at.frame - frame) / ratio);
-    if (at && typeof t.began === "number") return Math.round(at.position + ((t.began - at.at) / 1000) * job.rate);
+    if (at && at.frame >= 0 && frame >= 0) return Math.round(at.heard - (at.frame - frame) * (at.pace || at.speed / ratio));
+    if (at && typeof t.began === "number") return Math.round(at.position + ((t.began - at.at) / 1000) * job.rate * at.speed);
     return rec.startPosition + (job.first !== null && frame >= 0 ? Math.round((frame - job.first) / ratio) : 0);
   };
 

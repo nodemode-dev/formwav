@@ -748,12 +748,16 @@ async function loadInto(node: AudioWorkletNode, sources: Map<string, number>, me
   sources.set(mediaId, id);
 }
 
-/** One moment of a playback: the session sample `position` plays at `at` on the page's clock (performance.now()) and as
- *  frame `frame` of the audio context (-1 with native output, which plays outside it). */
+/** Where a playback stands: the session sample `position` plays at `at` on the page's clock (performance.now()), and
+ *  `heard` as frame `frame` of the audio context (-1 with native output, which plays outside it). It goes on by `pace`
+ *  session samples a frame (0 while unknown), `speed` times as fast as at normal speed. */
 export interface PlayClock {
   position: number;
   at: number;
   frame: number;
+  heard: number;
+  pace: number;
+  speed: number;
 }
 const CLOCK_REPORTS = 48;
 const CLOCK_MS = 2500;
@@ -1173,7 +1177,13 @@ export class Player {
     const position = reply.heard ?? reply.position;
     const at = performance.now();
     const began = (c: { position: number; at: number }) => c.at - (c.position / ((this.sessionRate || 48000) * this.speed)) * 1000;
-    if (!wait.best || began({ position, at }) < began(wait.best)) wait.best = { position, at, frame: reply.frame ?? -1 };
+    const frame = reply.frame ?? -1;
+    if (!wait.best) wait.best = { position, at, frame, heard: position, pace: 0, speed: this.speed };
+    else {
+      const best = wait.best;
+      if (began({ position, at }) < began(best)) Object.assign(best, { position, at });
+      if (!best.pace && best.frame >= 0 && frame > best.frame && position > best.heard) best.pace = (position - best.heard) / (frame - best.frame);
+    }
     if (--wait.left <= 0) wait.done();
   }
 
