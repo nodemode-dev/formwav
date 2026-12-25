@@ -13,7 +13,7 @@ How work on FormWav is done, checked and merged. The branch model, PR flow and t
 - **Versions** are written with dots, `v2.48.1`; a release moves every version site together.
 - **Names.** No competing product is named anywhere in the repository (code, strings in every language, logs, docs, commits); describe a feature by what it does. Licence notices of vendored code and the model providers the engine calls are kept.
 - **Declined for patent risk:** content-aware scale and skin protection, in any form (see `NOTICE`).
-- **Commits** have one author and committer, `nodemode-ai <mackin@nodemode.ai>`, with no attribution trailers; `.claude/settings.json` keeps Claude Code's attribution off.
+- **Commits** of nodemode-ai's own work have one author and committer, `nodemode-ai <mackin@nodemode.ai>`. A contributor, and any chat or agent working for one, commits under the contributor's own name and GitHub email; nobody re-authors, re-signs, squashes or rebases another person's commits. No attribution trailers; `.claude/settings.json` keeps Claude Code's attribution off.
 - **Markdown:** no em dash; times in US Eastern.
 
 ## The checks CI runs
