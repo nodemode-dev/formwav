@@ -81,6 +81,7 @@ backend/
 ## Table of contents
 
 - [Files of hours: streamed in, stored without a copy in memory (v2.49.2)](#long-files)
+- [WAVs that were never finished, and 8-bit ones, read as the core reads them (v2.49.2)](#unfinished-wavs)
 - [Keys and cloud sign-ins are never in plain text (v2.49.0)](#sealed-keys)
 - [One command for the MCP server, answered with FormWav closed (v2.49.0)](#run-mcp)
 - [The window's pipe is kept apart from everything the engine loads or starts (v2.49.0)](#own-stdin)
@@ -194,6 +195,15 @@ backend/
 - `stats`, which Normalize asks for the peak, held the file as 64-bit floats, 5.5 GB for two hours. It goes through a minute at a time; its figures are the same.
 - Past 4 GB a WAV is RF64, from ffmpeg (`-rf64 auto`) and from `_wav_bytes`, which now shares render.py's writer. Effects done in numpy still hold the whole file.
 - Checked: a two hour stereo MP3 over HTTP (120.0 minutes stored, the engine's peak 86 MB, 154 MB after its peaks), its last seconds read back, Normalize on it, and a two hour take of 2.8 GB stored in 13 s.
+
+## services/tools.py · WAVs that were never finished, and 8-bit ones (v2.49.2) {#unfinished-wavs}
+
+- refers-to: tools.py :: `_wav_view`, `_Scaled` (`middle`)
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- A recorder that lost its power leaves a data size of 0, a program writing to a pipe 0xFFFFFFFF. The core takes what is there; `_wav_view` believed the header, so such a file showed its waveform and its length, played silence once it was longer than a minute, and gave every numeric effect nothing. It now follows the core's rule, RF64 included.
+- 8-bit samples are unsigned around 128, so `_Scaled` takes a middle to subtract.
+- Checked: sizes 0, 0xFFFFFFFF and too large, 8-bit, and an RF64 file from ffmpeg, imported and read back through /pcm.
 
 ## services/secrets.py, routers/cloud.py, main.py, requirements*.txt · Keys and cloud sign-ins are never in plain text (v2.49.0) {#sealed-keys}
 

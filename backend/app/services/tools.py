@@ -223,9 +223,10 @@ def _wav_view(media_id: str):
     media.media_info(media_id)
     path = media_dir() / f"{media_id}.wav"
     fmt = None
+    long = 0
     with open(path, "rb") as f:
         head = f.read(12)
-        if head[:4] != b"RIFF" or head[8:12] != b"WAVE":
+        if head[:4] not in (b"RIFF", b"RF64") or head[8:12] != b"WAVE":
             raise media.MediaError("the stored media is not a WAV file")
         while True:
             chunk = f.read(8)
@@ -239,8 +240,15 @@ def _wav_view(media_id: str):
                 if tag == 0xFFFE and size >= 26:
                     tag = struct.unpack("<H", body[24:26])[0]
                 fmt = (tag, channels, rate, bits)
+            elif cid == b"ds64":
+                long = struct.unpack("<Q", f.read(size + (size % 2))[8:16])[0]
             elif cid == b"data":
                 offset = f.tell()
+                available = path.stat().st_size - offset
+                if size == 0xFFFFFFFF:
+                    size = long
+                if size == 0 or size > available:
+                    size = available
                 break
             else:
                 f.seek(size + (size % 2), 1)
@@ -253,33 +261,34 @@ def _wav_view(media_id: str):
         return np.memmap(path, dtype="<f4", mode="r", offset=offset, shape=(frames, channels)), rate
     if tag == 3 and bits == 64:
         return _Scaled(np.memmap(path, dtype="<f8", mode="r", offset=offset, shape=(frames, channels)), 1.0), rate
+    if tag == 1 and bits == 8:
+        return _Scaled(np.memmap(path, dtype="u1", mode="r", offset=offset, shape=(frames, channels)), 1.0 / 128.0, 128.0), rate
     if tag == 1 and bits == 16:
         return _Scaled(np.memmap(path, dtype="<i2", mode="r", offset=offset, shape=(frames, channels)), 1.0 / 32768.0), rate
     if tag == 1 and bits == 24:
         return _Packed24(np.memmap(path, dtype="u1", mode="r", offset=offset, shape=(frames, channels, 3))), rate
     if tag == 1 and bits == 32:
         return _Scaled(np.memmap(path, dtype="<i4", mode="r", offset=offset, shape=(frames, channels)), 1.0 / 2147483648.0), rate
-    raise media.MediaError(f"the stored WAV is format {tag} at {bits} bits; formwav reads 16, 24 and 32-bit integer and 32 and 64-bit float WAVs")
+    raise media.MediaError(f"the stored WAV is format {tag} at {bits} bits; formwav reads 8, 16, 24 and 32-bit integer and 32 and 64-bit float WAVs")
 
 
 class _Scaled:
     """A 16-bit WAV mapped from disk that reads as float32 slice by slice: indexing converts only what it returns, so a
     window of a long file costs the window (converting the whole file per read cost hundreds of megabytes a request)."""
 
-    def __init__(self, raw, scale: float):
+    def __init__(self, raw, scale: float, middle: float = 0.0):
         self.raw = raw
         self.scale = scale
+        self.middle = middle
         self.shape = raw.shape
 
     def __getitem__(self, key):
         import numpy as np
 
-        return np.asarray(self.raw[key], dtype=np.float32) * np.float32(self.scale)
+        return (np.asarray(self.raw[key], dtype=np.float32) - np.float32(self.middle)) * np.float32(self.scale)
 
     def __array__(self, dtype=None, copy=None):
-        import numpy as np
-
-        whole = np.asarray(self.raw, dtype=np.float32) * np.float32(self.scale)
+        whole = self[:]
         return whole if dtype is None else whole.astype(dtype, copy=False)
 
 
