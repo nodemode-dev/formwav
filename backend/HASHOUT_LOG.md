@@ -80,6 +80,7 @@ backend/
 
 ## Table of contents
 
+- [File names keep their letters in every script (v2.49.2)](#names-any-script)
 - [The engine answers while a file is imported (v2.49.2)](#imports-in-threads)
 - [The Drive folder follows the account (v2.49.2)](#drive-folder)
 - [An AAF's clips sit where its editor had them (v2.49.2)](#aaf-places)
@@ -188,6 +189,15 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## services/projects.py, routers/projects.py, routers/midi.py, ../frontend/src/ui/import.ts · File names keep their letters in every script (v2.49.2) {#names-any-script}
+
+- refers-to: services/projects.py :: `_is_mark`, `_path`, `adopt`; routers/projects.py :: `upload_project`, `import_aup`; routers/midi.py :: `import_midi`; ../frontend/src/ui/import.ts :: `importOne` (`headerName`)
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- `adopt` kept ASCII letters only, so an accented name lost its letters and a Cyrillic, Greek or Japanese one became "Session". It keeps what a session name may hold (`NAME`), composed (NFC), since macOS hands names over decomposed.
+- `NAME` has no place for a combining mark, so a Thai name with a vowel sign could not even be typed and saved. Marks (Mn, Mc) are passed over before the name is matched; the length counts them.
+- The three uploads that sent the raw name in a header (../frontend/HASHOUT_LOG.md#fix-x-filename) send it percent-encoded like the others, and their routes decode it.
 
 ## routers/media.py, projects.py, room.py, midi.py, services/projects.py, services/transcript.py · The engine answers while a file is imported (v2.49.2) {#imports-in-threads}
 

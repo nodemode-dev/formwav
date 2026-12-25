@@ -1,6 +1,7 @@
 import asyncio
 import re
 from pathlib import Path
+from urllib.parse import unquote
 
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import FileResponse, Response
@@ -17,7 +18,7 @@ async def import_aup(request: Request) -> dict:
         raise HTTPException(400, "the request carried no file")
     try:
         if data.startswith(b"SQLite format 3\x00"):  # AU-33: an .aup3 project
-            return await asyncio.to_thread(aup_project.import_aup3, data, request.headers.get("x-filename", "Imported project.aup3").rsplit("/", 1)[-1].rsplit(".", 1)[0])
+            return await asyncio.to_thread(aup_project.import_aup3, data, unquote(request.headers.get("x-filename", "Imported project.aup3")).rsplit("/", 1)[-1].rsplit(".", 1)[0])
         return await asyncio.to_thread(aup_project.import_aup_zip, data)
     except media.MediaError as err:
         raise HTTPException(422, str(err)) from err
@@ -253,7 +254,7 @@ async def upload_project(request: Request) -> dict:
     the sessions (projects.adopt); its name, which the interface then opens the way it opens any saved session."""
     import uuid
 
-    title = Path(request.headers.get("x-filename", "Session.fmw")).name
+    title = Path(unquote(request.headers.get("x-filename", "Session.fmw"))).name
     if not title.lower().endswith(".fmw"):
         raise HTTPException(400, "send a .fmw session file")
     part = projects.projects_dir() / f".upload-{uuid.uuid4().hex}.part"

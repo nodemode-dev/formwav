@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import unicodedata
 import zipfile
 from pathlib import Path
 
@@ -49,9 +50,14 @@ def projects_dir() -> Path:
     return path
 
 
+def _is_mark(ch: str) -> bool:
+    """A vowel sign or accent that stands as a character of its own (Thai, Hindi): part of a word, though not a letter."""
+    return unicodedata.category(ch) in ("Mn", "Mc")
+
+
 def _path(name: str) -> Path:
     clean = name.strip()
-    if not NAME.match(clean):
+    if len(clean) > 80 or not NAME.match("".join(ch for ch in clean if not _is_mark(ch))):
         raise ProjectError("a session name is 1 to 80 letters, digits, spaces or . , ' ( ) - _ and starts with a letter or digit")
     return projects_dir() / f"{clean}.fmw"
 
@@ -346,7 +352,7 @@ def adopt(source: Path, title: str, move: bool = False) -> str:
         z.close()
     except zipfile.BadZipFile as err:
         raise ProjectError("the file is damaged or is not a formwav session") from err
-    stem = re.sub(r"[^A-Za-z0-9 .,'()\-_]", "", title).strip()[:72] or "Session"
+    stem = "".join(ch for ch in unicodedata.normalize("NFC", title) if re.match(r"[\w .,'()-]", ch) or _is_mark(ch)).strip()[:72] or "Session"
     if not stem[0].isalnum():
         stem = f"Session {stem}"[:72]
     size, digest = source.stat().st_size, None
