@@ -26,7 +26,6 @@ The Home side panel can be dragged to any width.
 | Cloud… | Open from or save to Google Drive or Dropbox (sign in once in Preferences, File Handling) |
 | Import… | Adds any audio or video file, or opens a project from another editor |
 | Export… (Cmd or Ctrl Shift E) | The export dialog, below |
-| Share this session | Shared editing with paired devices (appears once Settings > Devices on this network… is on) |
 
 **Autosave.** While a session has changes that are not saved, FormWav keeps its latest state. If the app closes without saving, the next start offers it back: Recover, Discard, or Cancel to be asked again later. FormWav keeps the open session every 30 seconds; Preferences, File Handling, Autosave shows its state.
 

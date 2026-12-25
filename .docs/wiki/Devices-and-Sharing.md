@@ -1,6 +1,6 @@
 # Devices and Sharing
 
-Three features reach FormWav from another device, and all three are off until the person turns them on in the window. Paired devices on the local network open the recording room and record on their own microphone. A guest link through the person's own cloudflared tunnel admits the same pairing and recording room from anywhere. Shared editing lets several editors change one open session at the same time, with the engine as the hub that orders their commands. Everything else (sessions, effects, code, providers, models) stays the desktop window's.
+Two features reach FormWav from another device, and both are off until the person turns them on in the window. Paired devices on the local network open the recording room and record on their own microphone. A guest link through the person's own cloudflared tunnel admits the same pairing and recording room from anywhere. Shared editing, several editors changing one open session with the engine ordering their commands, is not in the window at present: a paired device reaches the recording room only, so nobody could join. Everything else (sessions, effects, code, providers, models) stays the desktop window's.
 
 ## Layout
 
@@ -11,7 +11,7 @@ Three features reach FormWav from another device, and all three are off until th
 | `backend/app/routers/share.py` | Shared editing: the document when sharing began and every command since, numbered in arrival order |
 | `backend/app/services/tunnel.py` | The guest link through the person's cloudflared |
 | `backend/app/core/window_key.py` | Requests from the device listener reach `remote.DEVICE_PATHS` and nothing else |
-| `frontend/src/ui/room.ts`, `frontend/src/ui/share.ts` | The window's side of the room and of shared editing |
+| `frontend/src/ui/room.ts`, `frontend/src/ui/share.ts` | The window's side of the room, and of shared editing (kept, not mounted) |
 | `frontend/src/engine/index.ts` | `setShareHooks` and `applyShared` |
 | `backend/tests/test_remote.py`, `test_room.py`, `test_device_reach.py` | Tests for pairing, the room and what a device can reach |
 
@@ -21,7 +21,7 @@ Three features reach FormWav from another device, and all three are off until th
 
 **Recording room.** Paired devices join a room. The desktop starts and stops a take; each guest records its own microphone (lossless, the browser's processing off) and sends the take when the desktop stops. Every answer carries the engine's clock, so a guest knows within its local round trip when its first sample was taken, and the desktop places each take on its own track at that offset. The room is in memory and lasts as long as the engine runs.
 
-**Shared editing.** formwav's edits are commands applied by one pure reducer, so editors that apply the same commands in the same order hold the same session. The engine keeps the document from when sharing began and numbers every command as it arrives; a late joiner takes that document and replays the commands. Each command carries an op id that seeds the ids it creates, so every editor makes the same ones. While shared, each editor's undo is its own. Media needs no copying, because every editor works through this engine. Saving stays the desktop's.
+**Shared editing (not in the window at present).** formwav's edits are commands applied by one pure reducer, so editors that apply the same commands in the same order hold the same session. The engine keeps the document from when sharing began and numbers every command as it arrives; a late joiner takes that document and replays the commands. Each command carries an op id that seeds the ids it creates, so every editor makes the same ones. While shared, each editor's undo is its own. Media needs no copying, because every editor works through this engine. Saving stays the desktop's.
 
 ## The contract
 

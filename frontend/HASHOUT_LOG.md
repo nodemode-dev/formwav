@@ -117,6 +117,8 @@ frontend/
 
 ## Table of contents
 
+- [Share this session is out of the window (v2.49.2)](#share-out)
+- [The room is asked while guests can come in by the link (v2.49.2)](#room-link)
 - [An export stops when a note clip could not be rendered (v2.49.2)](#notes-not-rendered)
 - [A rate change and a stretch convert everything a clip keeps (v2.49.2)](#convert-all)
 - [A cut or processed warped clip keeps its sound (v2.49.2)](#warp-cut)
@@ -258,6 +260,21 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## main.ts, ui/share.ts · Share this session is out of the window (v2.49.2) {#share-out}
+
+- refers-to: main.ts (the `mountShare` call and import); ui/share.ts (kept, not mounted); ../.docs/wiki/Devices-and-Sharing.md
+- kind: removal
+- logged: v2.49.2 · 2026-12-24
+- Owner decision: File > Share this session leaves the menu. Since a paired device reaches the recording room only (`remote.DEVICE_PATHS`, which stays as narrow as it is), nobody could join, while starting it cleared the undo steps. ui/share.ts, the engine's share hooks and routers/share.py stay for the day there is a safe way in; its strings stay in the tables, which are not edited once written.
+
+## ui/room.ts · The room is asked while guests can come in by the link (v2.49.2) {#room-link}
+
+- refers-to: ui/room.ts :: `syncPolling`, `poll`, `place`
+- kind: fix
+- logged: v2.49.2 · 2026-12-24
+- The window asked the room for takes only while the network switch was on. With the guest link alone a take was sent and never placed until the Room panel was opened again. `syncPolling` polls while the network switch or the link is on, or the panel is open, and is called wherever one of the three changes and at the start.
+- One question at a time, and each arrival is placed once: a slow answer, or a "placed" call that failed, no longer puts the same take on a second track.
 
 ## audio/notes.ts, ui/export.ts, ui/editing.ts, ui/normalize.ts, engine/document.ts, ../backend/app/headless.py, i18n/added/notes-not-rendered (25 files) · An export stops when a note clip could not be rendered (v2.49.2) {#notes-not-rendered}
 

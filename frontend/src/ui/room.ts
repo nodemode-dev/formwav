@@ -50,11 +50,13 @@ export function mountRoom(host: HTMLElement, engine: Engine): void {
     setText(d("url"), t.url ? `${t.url}/pair` : "");
     setText(d("link"), t.url ? "Guests open this link, enter a pairing code, and reach the recording room only:" : t.error ? t.error : t.running ? "Starting the link..." : t.installed ? "Off: guests must be on this network." : "Needs cloudflared installed on this computer (on a Mac: brew install cloudflared).");
     d<HTMLButtonElement>("pair").disabled = !lanOn && !linked;
+    syncPolling();
     window.clearInterval(linkTimer);
     if (t.running && !t.url && !t.error) linkTimer = window.setInterval(() => void call<TunnelState>("/api/remote/tunnel").then(drawLink, () => undefined), 500);
   };
   const draw = (st: RemoteState) => {
     lanOn = st.enabled;
+    syncPolling();
     d<HTMLInputElement>("on").checked = st.enabled;
     setText(d("where"), !st.enabled ? "Off: the engine answers this computer only." : st.addresses.length ? `On the device, open ${st.addresses.map((a) => `http://${a}:${st.port}/pair`).join(" or ")}` : "On, but no network address was found.");
     d<HTMLButtonElement>("pair").disabled = !st.enabled && !linked;
@@ -137,12 +139,19 @@ export function mountRoom(host: HTMLElement, engine: Engine): void {
   const note = (t: string) => setText(pop.querySelector(".fw-room-note"), t);
   let startAt: number | null = null;
   let polling = 0;
+  let asking = false;
+  const placed = new Set<string>();
   const place = async (st: RoomState) => {
     if (!st.arrived.length) return;
     const doc = engine.get("document");
     const rate = doc.sampleRate || 48000;
     const base = startAt ?? engine.get("transport").positionSamples;
-    for (const a of st.arrived) engine.dispatch({ type: "import-media", media: a.media, at: Math.max(0, base + Math.round(a.offset * rate)) });
+    for (const a of st.arrived) {
+      const key = `${a.take}:${a.device}:${a.media.id}`;
+      if (placed.has(key)) continue;
+      placed.add(key);
+      engine.dispatch({ type: "import-media", media: a.media, at: Math.max(0, base + Math.round(a.offset * rate)) });
+    }
     await call("/api/room/placed", "POST", { media: st.arrived.map((a) => a.media.id) });
     note(`Placed ${st.arrived.map((a) => a.name).join(", ")} on ${st.arrived.length === 1 ? "its own track" : "their own tracks"}.`);
   };
@@ -165,17 +174,23 @@ export function mountRoom(host: HTMLElement, engine: Engine): void {
     else if (live) note("Recording: each guest is taking its own microphone.");
   };
   const poll = async () => {
+    if (asking) return;
+    asking = true;
     try {
       const st = await call<RoomState>("/api/room");
       drawRoom(st);
       await place(st);
     } catch {
       /* the engine is away; the next poll tries again */
+    } finally {
+      asking = false;
     }
   };
-  const ensurePolling = (on: boolean) => {
+  const syncPolling = () => {
+    const on = lanOn || linked || pop.matches(":popover-open");
+    if (on === polling > 0) return;
     window.clearInterval(polling);
-    if (on) polling = window.setInterval(() => void poll(), 1500);
+    polling = on ? window.setInterval(() => void poll(), 1500) : 0;
   };
   pop.addEventListener("click", async (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-r]");
@@ -189,8 +204,16 @@ export function mountRoom(host: HTMLElement, engine: Engine): void {
       note(err instanceof Error ? err.message : String(err));
     }
   });
-  // Poll while the listener is on, so takes are placed even with the popover closed
-  void call<RemoteState>("/api/remote").then((st) => ensurePolling(st.enabled), () => undefined);
-  devices.addEventListener("change", () => window.setTimeout(() => void call<RemoteState>("/api/remote").then((st) => ensurePolling(st.enabled)), 300));
-  pop.addEventListener("toggle", () => void poll());
+  // Poll while guests can come in, on this network or through the link, so takes are placed even with the popover closed
+  void call<RemoteState>("/api/remote").then((st) => {
+    lanOn = st.enabled;
+    syncPolling();
+  }, () => undefined);
+  void call<TunnelState>("/api/remote/tunnel").then((t) => {
+    if (t.running) drawLink(t);
+  }, () => undefined);
+  pop.addEventListener("toggle", () => {
+    syncPolling();
+    void poll();
+  });
 }
