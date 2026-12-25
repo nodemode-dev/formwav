@@ -115,7 +115,8 @@ export function mountExport(host: HTMLElement, engine: Engine): void {
     );
     try {
       // v2.41.0: note clips changed since their bounce are rendered first, so the export mixes what plays
-      const soloed = engine.get("document").tracks.some((t) => t.solo);
+      // (stems, a channel per track and ADM objects render each track by itself, whatever is soloed)
+      const soloed = !["stems", "multichannel", "adm"].includes(choice.what) && engine.get("document").tracks.some((t) => t.solo && !t.inactive);
       await notesRendered(engine, (t, c) => !t.inactive && !t.mute && !c.mute && (!soloed || t.solo || t.soloSafe === true));
       const doc = engine.get("document");
       if (choice.what === "preview") {

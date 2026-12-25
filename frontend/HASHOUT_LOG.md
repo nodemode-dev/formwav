@@ -282,7 +282,7 @@ frontend/
 - kind: fix
 - logged: v2.49.2 · 2026-12-24
 - One failed rendering ended `bounceNow` with a line in the console: the clips after it were not tried, and the export mixed the audio from before the edit and said "Exported". A failed clip is now passed over (tried again when it changes or at the next bounce) and `bounceNow` returns what is still stale. `notesRendered` turns that into an error that names the clips. The engine's reason goes to the console only: in the sentence it would keep the whole notice in English, since a table cannot hold it.
-- Only what the export would sound stops it: not an inactive or muted track, a muted clip, or a track silenced by another's solo. Consolidate and Commit look at their own track. The AAF, OMF and OpenTimelineIO exports did not wait for the bounce at all; they do now. Loudness waits for it before it measures.
+- Only what the export would sound stops it: not an inactive or muted track, a muted clip, or a track silenced by another's solo. Stems, a channel per track and ADM objects render every track by itself, so there a solo silences nothing. Consolidate and Commit look at their own track. The AAF, OMF and OpenTimelineIO exports did not wait for the bounce at all; they do now. Loudness waits for it before it measures.
 - An edit-locked clip refused its own new rendering, so a clip locked right after an edit stayed stale. The lock lets a rendering of the notes it already holds through.
 - The headless command line has no instruments to render with, so it says on standard error which clips bounce as they were.
 
@@ -298,11 +298,12 @@ frontend/
 
 ## engine/document.ts, engine/editing.ts, ui/lanes.ts, ui/inspector-pane.ts, i18n/added/warp-baked (25 files) · A cut or processed warped clip keeps its sound (v2.49.2) {#warp-cut}
 
-- refers-to: engine/document.ts :: `unwarped`, `warpHolds`, `applyCommand` (`split-clip`, `clear-range`, `set-clip-bounds`, `set-range-media`, `set-clip-media`, `comp-range`, `set-clip-warp`); engine/editing.ts :: `clipPiece`; ui/lanes.ts :: `renderWarp`, `warpedClips`; ui/inspector-pane.ts :: the Warp buttons
+- refers-to: engine/document.ts :: `unwarped`, `warpHolds`, `applyCommand` (`split-clip`, `clear-range`, `set-clip-bounds`, `set-range-media`, `set-clip-media`, `set-clip-take`, `comp-range`, `set-clip-warp`); engine/editing.ts :: `clipPiece`; ui/lanes.ts :: `renderWarp`, `warpedClips`; ui/inspector-pane.ts :: the Warp buttons
 - kind: fix
 - logged: v2.49.2 · 2026-12-24
 - `warp` describes the whole clip as it was at its first marker, so Clear on one half of a split clip brought the whole original back over what follows, and a marker dragged after an effect rendered from the audio before the effect. A command that cuts the clip or replaces its audio now drops `warp`: the warped audio stays as the clip's media, the markers go, and the notice says so. Undo brings both back. Moving a clip, or copying it whole, keeps its warp.
 - `warpHolds` finds the halves that older versions saved with a warp that no longer fits: Clear, Add and a dragged marker take only the markers off them.
+- A warped clip's other takes lie in the warp's source and not in the warped audio, so choosing one played silence. It now goes back to the source with that take, unwarped; a clip whose warp became part of its audio has no other takes left to choose.
 - `set-clip-warp` changes the audio, so it drops a pitch render made from the audio before, as `set-clip-media` does; the old render kept playing and the warp was not heard.
 
 ## engine/document.ts, engine/editing.ts · Duplicate and range copy carry mute, trim and send lines (v2.49.2) {#copy-lanes}

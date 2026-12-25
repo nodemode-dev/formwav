@@ -1136,11 +1136,14 @@ export function sessionLength(media: MediaRef, sessionRate: number): number {
 const lastNoteEnd = (notes: readonly NoteEvent[] | undefined) => (notes ?? []).reduce((m, n) => Math.max(m, n.at + n.length), 0);
 
 /** A clip whose warp has become part of its audio: `warp` describes the whole clip as it was first marked, so a clip
- *  that is cut or gets other media keeps its sound and loses the markers. */
-export function unwarped<C extends Pick<Clip, "warp">>(clip: C): C {
+ *  that is cut or gets other media keeps its sound and loses the markers, and with them its other takes, which only the
+ *  warp's source holds. */
+export function unwarped<C extends Pick<Clip, "warp" | "mediaId" | "takes" | "take">>(clip: C): C {
   if (!clip.warp) return clip;
-  const { warp: _part, ...rest } = clip;
-  return rest as C;
+  const { warp, ...rest } = clip;
+  if (clip.mediaId === warp.source) return rest as C;
+  const { takes: _takes, take: _take, ...sound } = rest;
+  return sound as C;
 }
 
 /** What a clip keeps at positions in its media (its takes, volume line, notes, controllers and sung pitch), each
@@ -1168,7 +1171,7 @@ function mediaInUse(doc: SessionDoc): Set<string> {
   return ids;
 }
 
-/** Whether a clip still is what its warp describes:the marked span itself, or the whole of its rendering. */
+/** Whether a clip still is what its warp describes: the marked span itself, or the whole of its rendering. */
 export function warpHolds(doc: SessionDoc, clip: Clip): boolean {
   const w = clip.warp;
   if (!w) return false;
@@ -1176,7 +1179,7 @@ export function warpHolds(doc: SessionDoc, clip: Clip): boolean {
   return clip.sourceIn === 0 && Math.abs(clip.length - (doc.media[clip.mediaId]?.frames ?? 0)) <= 2;
 }
 
-/** Whether a note clip gets longer to hold `notes`:never while it hides notes past its end, and one cut short of its
+/** Whether a note clip gets longer to hold `notes`: never while it hides notes past its end, and one cut short of its
  *  rendering only for a note that passes its end. */
 function growsWithNotes(doc: SessionDoc, clip: Clip, notes: readonly NoteEvent[]): boolean {
   const media = doc.media[clip.mediaId];
@@ -1753,7 +1756,7 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
           if (Math.abs(r - 1) < 1e-9) return { ...base, original: c.original ?? c.mediaId, mediaId: cmd.media.id };
           delete (base as { original?: string }).original; // re-timed media no longer lines up with the original
           const scale = (n: number | undefined) => (n === undefined ? undefined : Math.max(0, Math.round(n * r)));
-          return { ...base, mediaId: cmd.media.id, sourceIn: scale(c.sourceIn) ?? 0, length: Math.max(1, scale(c.length) ?? c.length), fadeIn: scale(c.fadeIn), fadeOut: scale(c.fadeOut), ...inMedia(c, (n) => scale(n) ?? 0) };
+          return { ...base, mediaId: cmd.media.id, sourceIn: scale(c.sourceIn) ?? 0, length: Math.max(1, scale(c.length) ?? c.length), fadeIn: scale(c.fadeIn), fadeOut: scale(c.fadeOut), ...inMedia(unwarped(c), (n) => scale(n) ?? 0) };
         }),
       }));
       return changed ? { ...next, media: { ...doc.media, [cmd.media.id]: cmd.media } } : doc;
@@ -2278,6 +2281,13 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
         const clips = t.clips.map((c) => {
           if (c.id !== cmd.clipId || !c.takes || !c.takes.length) return c;
           const take = ((Math.round(cmd.take) % c.takes.length) + c.takes.length) % c.takes.length;
+          if (c.warp && c.mediaId !== c.warp.source) {
+            // the warped audio is one take's: another one plays from the source, unwarped
+            if (take === (c.take ?? c.takes.length - 1)) return c;
+            changed = true;
+            const { warp, pitch: _p, pitchMediaId: _pm, ...rest } = c;
+            return { ...rest, take, mediaId: warp.source, sourceIn: c.takes[take], length: warp.sourceLength };
+          }
           if (take === (c.take ?? c.takes.length - 1) && c.sourceIn === c.takes[take]) return c;
           changed = true;
           return { ...c, take, sourceIn: c.takes[take] };
