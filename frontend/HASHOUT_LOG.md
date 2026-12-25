@@ -117,6 +117,7 @@ frontend/
 
 ## Table of contents
 
+- [A session file opened with the app, and Refresh, ask about unsaved changes (v2.49.2)](#given-file)
 - [Every start of the page keeps its own autosave (v2.49.2)](#autosave-slots)
 - [One question before a session is replaced (v2.49.2)](#one-open)
 - [Takes: from the right input, in the right place, held until they are in the session (v2.49.2)](#takes-kept)
@@ -250,6 +251,14 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## ui/projects.ts, ui/desktop.ts, i18n/added/given-file (25 files) · A session file opened with the app, and Refresh, ask about unsaved changes (v2.49.2) {#given-file}
+
+- refers-to: ui/projects.ts :: `openGivenFile`, `giveFile`, `given`, the `beforeunload` listener; ui/desktop.ts :: `guardClose` (listens for `fw-open-file`); ../src-tauri/HASHOUT_LOG.md#open-asks
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- `giveFile` opens a path the shell hands over, at the start (`?open=`) and while the page runs, through the question File > Open asks. A file that comes while a save or another open runs waits for it (the last one wins, as when each navigated). During a take nothing is opened, since the take is not in the document yet and would be lost.
+- Refresh and Back with unsaved changes ask through `beforeunload`. The keys are not held as they are during a take (#recording-guard): an unsaved session can be days old, and Refresh must still be possible.
 
 ## ui/autosave-slot.ts (new), ui/autosave.ts, ui/projects.ts, ui/prefs.ts, ../backend/app/routers/projects.py · Every start of the page keeps its own autosave (v2.49.2) {#autosave-slots}
 

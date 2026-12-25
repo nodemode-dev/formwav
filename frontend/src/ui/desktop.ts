@@ -4,7 +4,7 @@
 
 import { mountMenu } from "./file-menu";
 import { t } from "./i18n";
-import { confirmClose } from "./projects";
+import { confirmClose, openGivenFile } from "./projects";
 import { toast } from "./toast";
 
 type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -196,7 +196,8 @@ export function mountDesktop(host: HTMLElement): void {
 }
 
 /** Issue #48: every close of the window (its button, Alt F4, the window manager) is held by the shell and asked here
- *  first; the page answers close or stay. Armed once the listener is in place, so a page that cannot ask never traps it. */
+ *  first; the page answers close or stay. Armed once the listeners are in place, so a page that cannot ask never traps it;
+ *  an armed page also hears of a .fmw opened with the app (fw-open-file) and asks, where the shell would replace it. */
 function guardClose(): void {
   const shell = internals();
   if (!shell) return;
@@ -212,7 +213,8 @@ function guardClose(): void {
         asking = false;
       });
   });
-  void Promise.resolve(shell.invoke("plugin:event|listen", { event: "fw-close-requested", target: { kind: "Any" }, handler }))
+  const listen = (event: string, to: number) => shell.invoke("plugin:event|listen", { event, target: { kind: "Any" }, handler: to });
+  void Promise.all([listen("fw-close-requested", handler), listen("fw-open-file", shell.transformCallback((event) => openGivenFile(String(event.payload))))])
     .then(() => call("close_guard", { action: "ready" }))
     .catch(() => undefined);
 }

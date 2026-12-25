@@ -104,7 +104,10 @@ fn open_session(handle: &tauri::AppHandle, path: String) {
     let base = handle.state::<Session>().base.lock().unwrap().clone();
     match (base, handle.get_webview_window("main")) {
         (Some(base), Some(window)) => {
-            let _ = window.navigate(with_open(&base, Some(&path)));
+            if !close_guard::hand_over(handle, &path) {
+                let _ = window.navigate(with_open(&base, Some(&path)));
+            }
+            let _ = window.unminimize();
             let _ = window.set_focus();
         }
         _ => {

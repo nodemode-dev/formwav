@@ -68,6 +68,12 @@ pub fn quit<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// Gives a session file opened with the app to the page, which asks about unsaved changes before it opens it; false when
+/// no page listens yet.
+pub fn hand_over(app: &AppHandle, path: &str) -> bool {
+    *app.state::<CloseGuard>().armed.lock().unwrap() && app.emit_to("main", "fw-open-file", path).is_ok()
+}
+
 /// Called for every window event: holds the main window's close while the page decides.
 pub fn on_event(window: &Window, event: &WindowEvent) {
     let WindowEvent::CloseRequested { api, .. } = event else { return };

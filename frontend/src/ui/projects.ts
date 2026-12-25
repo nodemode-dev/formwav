@@ -28,6 +28,10 @@ export const savedSessionName = (): string | null => savedSession();
 let guardClose: (asks: () => void) => Promise<boolean> = async () => true;
 export const confirmClose = (asks: () => void): Promise<boolean> => guardClose(asks);
 
+/** A .fmw the desktop app was asked to open while this page runs, by its path; unsaved changes are asked about first. */
+let giveFile: (path: string) => void = () => undefined;
+export const openGivenFile = (path: string): void => giveFile(path);
+
 export function mountProjects(host: HTMLElement, engine: Engine, player: Player): void {
   const nameField = host.querySelector<HTMLInputElement>("input.fw-session-name");
   const saveButton = host.querySelector<HTMLButtonElement>('[data-action="save"]');
@@ -55,6 +59,7 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
   let lastSaved: SessionDoc = engine.get("document");
   let known: { name: string; revision: number } | null = null;
   let busy = false;
+  let given: string | null = null;
   const sessionName = () => nameField?.value.trim() || "Untitled session";
   const unsaved = () => {
     const doc = engine.get("document");
@@ -82,6 +87,9 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
       if (!shown) setText(notice, final);
       busy = false;
     }
+    const next = given;
+    given = null;
+    if (next) giveFile(next);
   };
 
   const save = () =>
@@ -436,16 +444,21 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
     }
   });
 
-  // The desktop app hands over a .fmw the user opened with it as ?open=<path> (src-tauri main.rs); the address is
-  // cleaned first so a reload does not open it again.
-  const handed = new URLSearchParams(location.search).get("open");
-  if (handed) {
-    history.replaceState(null, "", location.pathname);
+  // The desktop app hands over a .fmw the user opened with it (src-tauri main.rs): as ?open=<path> when it starts, the
+  // address cleaned first so a reload does not open it again, and as an event while this page runs (ui/desktop.ts).
+  giveFile = (path) => {
+    if (busy) {
+      given = path;
+      return;
+    }
+    if (takeHeld()) return setText(notice, "A take is being recorded: stop it, then open the file again");
+    const file = path.split(/[\\/]/).pop();
+    if (unsaved() && !window.confirm(`Open "${file}"? Unsaved changes to the current session will be lost.`)) return;
     const before = engine.get("document");
-    void withNotice(`Opening ${handed.split(/[\\/]/).pop()}`, async () => {
-      const res = await fetch("/api/projects/open-file", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: handed }) });
+    void withNotice(`Opening ${file}`, async () => {
+      const res = await fetch("/api/projects/open-file", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path }) });
       const out = await res.json().catch(() => ({}));
-      if (!res.ok) return `Could not open ${handed}: ${typeof out.detail === "string" ? out.detail : res.status}`;
+      if (!res.ok) return `Could not open ${path}: ${typeof out.detail === "string" ? out.detail : res.status}`;
       if (!mayReplace(engine, before)) return KEPT_SESSION;
       player.stop();
       engine.loadDocument(out.document);
@@ -457,5 +470,14 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
       if (nameField && nameField.value !== out.name) nameField.value = out.name;
       return `Opened ${out.name}`;
     });
+  };
+  const handed = new URLSearchParams(location.search).get("open");
+  if (handed) {
+    history.replaceState(null, "", location.pathname);
+    giveFile(handed);
   }
+  // Refresh, Back and any other way of leaving the page; the window's Close asks through guardClose
+  window.addEventListener("beforeunload", (e) => {
+    if (unsaved()) e.preventDefault();
+  });
 }
