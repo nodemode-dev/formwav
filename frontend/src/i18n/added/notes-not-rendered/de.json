@@ -2,5 +2,8 @@
   "These note clips could not be rendered": "Diese Noten-Clips konnten nicht gerendert werden",
   "Could not export": "Export nicht möglich",
   "Could not consolidate": "Konsolidieren nicht möglich",
-  "Could not commit": "Commit nicht möglich"
+  "Could not commit": "Commit nicht möglich",
+  "These note clips could not be rendered: {a}": "Diese Noten-Clips konnten nicht gerendert werden: {a}",
+  "These note clips could not be rendered: {a}, {b}": "Diese Noten-Clips konnten nicht gerendert werden: {a}, {b}",
+  "These note clips could not be rendered: {a}, {b}, {c}": "Diese Noten-Clips konnten nicht gerendert werden: {a}, {b}, {c}"
 }

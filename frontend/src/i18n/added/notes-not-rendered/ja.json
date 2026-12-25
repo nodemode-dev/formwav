@@ -2,5 +2,8 @@
   "These note clips could not be rendered": "次のノートクリップをレンダリングできませんでした",
   "Could not export": "書き出せませんでした",
   "Could not consolidate": "統合できませんでした",
-  "Could not commit": "コミットできませんでした"
+  "Could not commit": "コミットできませんでした",
+  "These note clips could not be rendered: {a}": "次のノートクリップをレンダリングできませんでした：{a}",
+  "These note clips could not be rendered: {a}, {b}": "次のノートクリップをレンダリングできませんでした：{a}、{b}",
+  "These note clips could not be rendered: {a}, {b}, {c}": "次のノートクリップをレンダリングできませんでした：{a}、{b}、{c}"
 }

@@ -2,5 +2,8 @@
   "These note clips could not be rendered": "เรนเดอร์คลิปโน้ตเหล่านี้ไม่ได้",
   "Could not export": "ส่งออกไม่ได้",
   "Could not consolidate": "รวมคลิปไม่ได้",
-  "Could not commit": "คอมมิตไม่ได้"
+  "Could not commit": "คอมมิตไม่ได้",
+  "These note clips could not be rendered: {a}": "เรนเดอร์คลิปโน้ตเหล่านี้ไม่ได้: {a}",
+  "These note clips could not be rendered: {a}, {b}": "เรนเดอร์คลิปโน้ตเหล่านี้ไม่ได้: {a}, {b}",
+  "These note clips could not be rendered: {a}, {b}, {c}": "เรนเดอร์คลิปโน้ตเหล่านี้ไม่ได้: {a}, {b}, {c}"
 }

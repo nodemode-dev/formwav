@@ -2,5 +2,8 @@
   "These note clips could not be rendered": "No se pudieron renderizar estos clips de notas",
   "Could not export": "No se pudo exportar",
   "Could not consolidate": "No se pudo consolidar",
-  "Could not commit": "No se pudo hacer commit"
+  "Could not commit": "No se pudo hacer commit",
+  "These note clips could not be rendered: {a}": "No se pudieron renderizar estos clips de notas: {a}",
+  "These note clips could not be rendered: {a}, {b}": "No se pudieron renderizar estos clips de notas: {a}, {b}",
+  "These note clips could not be rendered: {a}, {b}, {c}": "No se pudieron renderizar estos clips de notas: {a}, {b}, {c}"
 }

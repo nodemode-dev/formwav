@@ -2,5 +2,8 @@
   "These note clips could not be rendered": "Không thể render các clip nốt này",
   "Could not export": "Không thể xuất",
   "Could not consolidate": "Không thể hợp nhất",
-  "Could not commit": "Không thể commit"
+  "Could not commit": "Không thể commit",
+  "These note clips could not be rendered: {a}": "Không thể render các clip nốt này: {a}",
+  "These note clips could not be rendered: {a}, {b}": "Không thể render các clip nốt này: {a}, {b}",
+  "These note clips could not be rendered: {a}, {b}, {c}": "Không thể render các clip nốt này: {a}, {b}, {c}"
 }

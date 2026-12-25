@@ -2,5 +2,8 @@
   "These note clips could not be rendered": "Bu nota klipleri render edilemedi",
   "Could not export": "Dışa aktarılamadı",
   "Could not consolidate": "Consolidate yapılamadı",
-  "Could not commit": "Commit edilemedi"
+  "Could not commit": "Commit edilemedi",
+  "These note clips could not be rendered: {a}": "Bu nota klipleri render edilemedi: {a}",
+  "These note clips could not be rendered: {a}, {b}": "Bu nota klipleri render edilemedi: {a}, {b}",
+  "These note clips could not be rendered: {a}, {b}, {c}": "Bu nota klipleri render edilemedi: {a}, {b}, {c}"
 }

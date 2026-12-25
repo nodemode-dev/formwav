@@ -2,5 +2,8 @@
   "These note clips could not be rendered": "無法算繪這些音符片段",
   "Could not export": "無法匯出",
   "Could not consolidate": "無法合併",
-  "Could not commit": "無法提交"
+  "Could not commit": "無法提交",
+  "These note clips could not be rendered: {a}": "無法算繪這些音符片段：{a}",
+  "These note clips could not be rendered: {a}, {b}": "無法算繪這些音符片段：{a}、{b}",
+  "These note clips could not be rendered: {a}, {b}, {c}": "無法算繪這些音符片段：{a}、{b}、{c}"
 }

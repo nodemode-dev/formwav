@@ -2,5 +2,8 @@
   "These note clips could not be rendered": "Disse nodeklip kunne ikke renderes",
   "Could not export": "Kunne ikke eksportere",
   "Could not consolidate": "Kunne ikke konsolidere",
-  "Could not commit": "Kunne ikke committe"
+  "Could not commit": "Kunne ikke committe",
+  "These note clips could not be rendered: {a}": "Disse nodeklip kunne ikke renderes: {a}",
+  "These note clips could not be rendered: {a}, {b}": "Disse nodeklip kunne ikke renderes: {a}, {b}",
+  "These note clips could not be rendered: {a}, {b}, {c}": "Disse nodeklip kunne ikke renderes: {a}, {b}, {c}"
 }

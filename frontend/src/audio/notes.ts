@@ -160,11 +160,10 @@ export async function renderNotes(engine: Engine, trackId: string, clipId: strin
 let bounceTimer = 0;
 let bouncing: Promise<Unrendered[]> | null = null;
 
-/** A note clip still playing an older rendering than its notes, and why, where the engine said. */
+/** A note clip whose media is still an older rendering than its notes. */
 export interface Unrendered {
   track: Track;
   clip: Clip;
-  reason: string;
 }
 export function scheduleBounce(engine: Engine, ms = 1500): void {
   window.clearTimeout(bounceTimer);
@@ -176,9 +175,9 @@ export function bounceNow(engine: Engine): Promise<Unrendered[]> {
   window.clearTimeout(bounceTimer);
   const stale = () => engine.get("document").tracks.flatMap((track) => track.clips.filter((c) => c.stale && c.notes).map((clip) => ({ track, clip })));
   const run = async () => {
-    const failed = new Map<string, { clip: Clip; reason: string }>();
+    const failed = new Set<Clip>();
     for (let pass = 0, most = 500 + stale().length; pass < most; pass++) {
-      const hit = stale().find(({ clip }) => failed.get(clip.id)?.clip !== clip);
+      const hit = stale().find(({ clip }) => !failed.has(clip));
       if (!hit) break;
       const { track, clip } = hit;
       const notes = clip.notes ?? [];
@@ -186,17 +185,16 @@ export function bounceNow(engine: Engine): Promise<Unrendered[]> {
       try {
         media = await renderNoteMedia(engine, track.id, clip.id, notes);
       } catch (err) {
-        const reason = err instanceof Error ? err.message : String(err);
-        console.warn("formwav bounce:", reason);
-        failed.set(clip.id, { clip, reason });
+        console.warn("formwav bounce:", err instanceof Error ? err.message : String(err));
+        failed.add(clip);
         continue;
       }
       const now = engine.get("document").tracks.find((t) => t.id === track.id)?.clips.find((c) => c.id === clip.id);
       if (!now?.stale) continue;
       if (JSON.stringify(now.notes ?? []) !== JSON.stringify(notes)) continue;
-      if (!engine.dispatchQuiet({ type: "set-clip-notes", trackId: track.id, clipId: clip.id, notes, media })) failed.set(clip.id, { clip, reason: "" });
+      if (!engine.dispatchQuiet({ type: "set-clip-notes", trackId: track.id, clipId: clip.id, notes, media })) failed.add(clip);
     }
-    return stale().map(({ track, clip }) => ({ track, clip, reason: failed.get(clip.id)?.reason ?? "" }));
+    return stale();
   };
   const mine = (bouncing ?? Promise.resolve()).then(run, run).finally(() => {
     if (bouncing === mine) bouncing = null;
@@ -206,12 +204,10 @@ export function bounceNow(engine: Engine): Promise<Unrendered[]> {
 }
 
 /** What an export waits for, so what it writes is what plays: every stale note clip rendered, or an error naming those
- *  in `heard` that could not be. */
+ *  in `heard` that could not be (by the clip's own name, else its track's). */
 export async function notesRendered(engine: Engine, heard: (track: Track, clip: Clip) => boolean): Promise<void> {
   const left = (await bounceNow(engine)).filter(({ track, clip }) => heard(track, clip));
   if (!left.length) return;
-  const { media } = engine.get("document");
-  const names = [...new Set(left.map(({ track, clip }) => clip.name ?? media[clip.mediaId]?.name.replace(/\.wav$/i, "") ?? track.name))];
-  const reason = left.find((x) => x.reason)?.reason;
-  throw new Error(`These note clips could not be rendered: ${names.join(", ")}${reason ? ` (${reason})` : ""}`);
+  const names = [...new Set(left.map(({ track, clip }) => clip.name ?? track.name))];
+  throw new Error(`These note clips could not be rendered: ${names.join(", ")}`);
 }
