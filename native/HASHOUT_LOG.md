@@ -66,6 +66,7 @@ native/
 
 ## Table of contents
 
+- [The scan prints each file as it is done (v2.49.2)](#scan-lines)
 - [A render ends when one of its plug-ins stops (v2.49.2)](#render-stops)
 - [The core lets other threads run while it works (v2.49.2)](#detached-core)
 - [A mono LV2 effect on a track runs once a channel (v2.49.2)](#lv2-twin)
@@ -109,6 +110,14 @@ native/
 - [Plug-in host and helper fixes (v2.26.2)](#host-fixes-2-26-2)
 
 ---
+
+## formwav-host/src/offline.rs, main.rs · The scan prints each file as it is done (v2.49.2) {#scan-lines}
+
+- refers-to: formwav-host/src/offline.rs :: `scan`, `stamp`; main.rs :: the `scan` command; ../backend/HASHOUT_LOG.md#scan-lines
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- `fwhost scan` printed its array at the end, so an engine that stopped waiting got nothing. It prints one entry a line, flushed after each file, with the separators at the line starts, so the whole is still one JSON array and every line is complete when it arrives. A file with no plug-ins gives an empty line, which tells the reader that the scan goes on.
+- With FWHOST_SCAN_KNOWN (a file of stamps, one a line) each file is told first as `{"file": stamp, "known": ...}` and a known one is not read. The stamp of a bundle counts the files in its own folder, in Contents and in Contents' folders but Resources, since a folder's own date does not move when a binary inside it is replaced.
 
 ## formwav-dsp/src/fx.rs, helper.rs, plugin.rs, render.rs, python.rs · A render ends when one of its plug-ins stops (v2.49.2) {#render-stops}
 

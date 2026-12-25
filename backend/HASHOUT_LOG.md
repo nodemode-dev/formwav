@@ -80,6 +80,8 @@ backend/
 
 ## Table of contents
 
+- [A slow plug-in scan keeps what it found (v2.49.2)](#scan-lines)
+- [Helpers never wait on their own output, and saved states sit in the data folder (v2.49.2)](#helper-pipes)
 - [Surround and object exports past 4 GB, and markers under a time track (v2.49.2)](#wide-surround)
 - [Exports and measurements of hours work in blocks (v2.49.2)](#long-exports)
 - [A session file opened from a folder is saved there (v2.49.2)](#open-in-place)
@@ -192,6 +194,24 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## services/plugins.py, ../native/formwav-host/src/offline.rs, main.rs · A slow plug-in scan keeps what it found (v2.49.2) {#scan-lines}
+
+- refers-to: services/plugins.py :: `scan`, `_host_scan`, `_kept_scan`, `_worth_keeping`, `SCAN_SILENCE`; ../native/HASHOUT_LOG.md#scan-lines
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- The CLAP, VST3 and LADSPA scan had 180 seconds in all, and one file may take 30, so a few hanging modules or some hundred slow ones emptied the whole list for the run. fwhost prints each file's entries as they are read; the limit is now on the time between lines (45 s, above the 30 fwhost gives a file), what came before stays, and an entry says where the scan stopped.
+- With no limit on the whole, a big collection would make every start slow, so `plugin-scan.json` in the data folder keeps each file's entries by fwhost's stamp (format, size, date and path) and this version. Kept: files that were read, and files that hung, which are what makes a scan slow. Any other failure is tried at each start, as it is quick and may be cured from outside. Scan again reads every failed file and every file that needs an executable stack once more.
+- A host from before this change prints one array and no stamps; it is read the same way and nothing is kept.
+
+## services/plugins.py · Helpers never wait on their own output, and saved states sit in the data folder (v2.49.2) {#helper-pipes}
+
+- refers-to: services/plugins.py :: `_Tail`, `_play_live`, `HELPER_SILENCE`, `edit`, `_state_file`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- A plug-in that prints in every block fills a pipe nobody reads in about 64 KB, and then its helper stops inside the print: an editor froze until its hour was up, and a rendering never ended. `_Tail` reads each such pipe on a thread and keeps the end of it for the reason. After the last block the helper also writes the plug-in's state; that is read and dropped, where a large one made each rendering ten seconds longer.
+- A helper that takes more than 120 seconds to start or to answer a block is ended, and the message names it; reads had no limit.
+- Saved states were written to one folder in the system's temporary folder, so on a shared computer the second user could not write there and every plug-in with a saved state failed. They are in `plugin-states` in the data folder, written whole and readable by the user alone; one not used for a day goes when a later engine first writes there.
 
 ## services/surround.py, services/adm.py, services/render.py, routers/render.py · Surround and object exports past 4 GB, and markers under a time track (v2.49.2) {#wide-surround}
 

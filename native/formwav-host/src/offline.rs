@@ -287,10 +287,45 @@ pub(crate) unsafe fn vst3_class(factory: &ComPtr<IPluginFactory>, path: &Path, i
     }
 }
 
-/// Every plugin found under `dirs`, one JSON object each: format, path, id and name, or the reason it could not be read.
+/// A plug-in file as it is now: its format, size, date (ms) and path. A bundle counts the files in its own folder, in
+/// Contents and in Contents' folders but Resources, so a new binary inside it is a new stamp.
+fn stamp(format: &str, path: &Path) -> String {
+    fn count(dir: &Path, depth: usize, size: &mut u64, newest: &mut u128) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                let inside = if depth == 0 { entry.file_name() == "Contents" } else { depth == 1 && entry.file_name() != "Resources" };
+                if inside {
+                    count(&path, depth + 1, size, newest);
+                }
+            } else {
+                add(&path, size, newest);
+            }
+        }
+    }
+    fn add(path: &Path, size: &mut u64, newest: &mut u128) {
+        let Ok(meta) = std::fs::metadata(path) else { return };
+        *size += meta.len();
+        let date = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis());
+        *newest = date.max(*newest);
+    }
+    let (mut size, mut newest) = (0, 0);
+    if path.is_dir() {
+        count(path, 0, &mut size, &mut newest);
+    } else {
+        add(path, &mut size, &mut newest);
+    }
+    format!("{format} {size} {newest} {}", path.to_string_lossy())
+}
+
+/// Every plugin found under `dirs`, one JSON object each: format, path, id and name, or the reason it could not be read,
+/// given to `tell` as each file is done, so a reader that stops waiting keeps what came before.
 /// Each file is read by a process of its own (`fwhost scan-one`), so one plug-in that crashes or hangs while it is
 /// read is listed with that reason and every other plug-in is still found; the same file reached twice is read once.
-pub fn scan(dirs: &[PathBuf]) -> Vec<String> {
+/// With `known`, the stamps of files read before, each file is first told as `{"file": its stamp, "known": whether it is
+/// among them}`, and a known one is not read again.
+pub fn scan(dirs: &[PathBuf], known: Option<&std::collections::HashSet<String>>, tell: &mut dyn FnMut(&[String])) {
     let mut found = Vec::new();
     for dir in dirs {
         find(dir, &mut found, 0);
@@ -298,22 +333,29 @@ pub fn scan(dirs: &[PathBuf]) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
     found.retain(|(_, path)| seen.insert(std::fs::canonicalize(path).unwrap_or_else(|_| path.clone())));
     let me = std::env::current_exe().ok();
-    let mut out = Vec::new();
     for (format, path) in found {
+        if let Some(known) = known {
+            let stamp = stamp(format, &path);
+            let read = known.contains(&stamp);
+            tell(&[format!("{{\"file\": \"{}\", \"known\": {read}}}", json(&stamp))]);
+            if read {
+                continue;
+            }
+        }
         match &me {
             Some(exe) if std::env::var_os("FWHOST_SCAN_INLINE").is_none() => {
                 let got = scan_isolated(exe, format, &path, false);
                 if cfg!(target_os = "linux") && got.iter().any(|e| e.contains(EXECSTACK_REFUSED)) {
-                    out.extend(execstack_retry(exe, format, &path));
+                    tell(&execstack_retry(exe, format, &path));
                 } else {
-                    out.extend(got);
+                    tell(&got);
                 }
             }
-            _ => out.extend(scan_one(format, &path)),
+            _ => tell(&scan_one(format, &path)),
         }
     }
-    out.extend(crate::au::list().into_iter().map(|(id, name)| format!("{{\"format\": \"au\", \"path\": \"{}\", \"id\": \"{}\", \"name\": \"{}\"}}", json(&id), json(&id), json(&name))));
-    out
+    let units: Vec<String> = crate::au::list().into_iter().map(|(id, name)| format!("{{\"format\": \"au\", \"path\": \"{}\", \"id\": \"{}\", \"name\": \"{}\"}}", json(&id), json(&id), json(&name))).collect();
+    tell(&units);
 }
 
 /// How the system's dynamic loader words its refusal of a library that asks for an executable stack (glibc 2.41 and
