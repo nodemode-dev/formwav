@@ -140,13 +140,16 @@ export type WorkletReply =
   | { type: "error"; message: string }
   | { type: "loaded"; id: number; frames: number }
   | { type: "stats"; bytes: number }
-  | { type: "position"; position: number; playing: boolean; peakLeft: number; peakRight: number; correlation?: number | null; trackPeaks: number[]; loudness: number[]; busPeaks: number[]; surroundPeaks?: number[]; reductions?: number[] }
+  /** while playing, `heard` is the session sample that the audio context's frame `frame` plays, exact to the sample */
+  | { type: "position"; position: number; playing: boolean; frame?: number; heard?: number; peakLeft: number; peakRight: number; correlation?: number | null; trackPeaks: number[]; loudness: number[]; busPeaks: number[]; surroundPeaks?: number[]; reductions?: number[] }
   | { type: "ended"; position: number }
   /** S17, native output only: a track's hosted plug-in that could not be made */
   | { type: "plugin-error"; message: string };
 
 /** The AudioWorkletGlobalScope's context sample rate. */
 declare const sampleRate: number;
+/** The context's frame counter, which the recorder's worklet reads as well. */
+declare const currentFrame: number;
 const MAX_FRAMES = 4096;
 const MAX_METERED_TRACKS = 256;
 const MAX_METERED_BUSES = 64;
@@ -208,7 +211,8 @@ class PlayerProcessor extends AudioWorkletProcessor {
     this.port.postMessage(message);
   }
 
-  private report(): void {
+  /** `played`: the frames of the block just rendered, when the report comes from playing it. */
+  private report(played = 0): void {
     const core = this.core;
     if (!core) return;
     core.fw_take_peaks(this.player, this.peaks);
@@ -224,6 +228,7 @@ class PlayerProcessor extends AudioWorkletProcessor {
       type: "position",
       position: core.fw_position(this.player),
       playing: this.playing,
+      ...(played ? { frame: currentFrame + played, heard: core.fw_position(this.player) - this.bufLen + this.readPos } : {}),
       peakLeft: peaks[0],
       peakRight: peaks[1],
       correlation: Number.isNaN(correlation) ? null : correlation,
@@ -538,7 +543,7 @@ class PlayerProcessor extends AudioWorkletProcessor {
       this.playing = false;
       this.reply({ type: "ended", position });
     } else if (this.quanta % REPORT_EVERY === 0) {
-      this.report();
+      this.report(frames);
     }
     return true;
   }

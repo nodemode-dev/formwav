@@ -7,9 +7,11 @@ export interface PeakData {
   data: Float32Array;
 }
 
-/** Imports any audio (or a video's audio), converted to `rate` when the session has one. */
-export async function importFile(file: File, rate?: number): Promise<MediaRef> {
-  const res = await fetch(`/api/media${rate ? `?rate=${rate}` : ""}`, {
+/** Imports any audio (or a video's audio), converted to `rate` when the session has one; `take` marks a recording made
+ *  here, which no import limit turns away. */
+export async function importFile(file: File, rate?: number, take = false): Promise<MediaRef> {
+  const query = new URLSearchParams({ ...(rate ? { rate: String(rate) } : {}), ...(take ? { take: "1" } : {}) }).toString();
+  const res = await fetch(`/api/media${query ? `?${query}` : ""}`, {
     method: "POST",
     body: file,
     headers: { "X-Filename": encodeURIComponent(file.name), "Content-Type": "application/octet-stream" },

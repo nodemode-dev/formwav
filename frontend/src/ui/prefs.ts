@@ -10,7 +10,7 @@ import { desktopEntry, isLinuxDesktop, setDesktopEntry, type DesktopEntryStatus 
 import { ANDROID_PLUGINS, isAndroid, onTermux, probeTermux, startInTermux } from "./platform";
 import { language, LANGUAGES, onLanguage, setLanguage } from "./i18n";
 import { readScale, setScale, UI_SCALE_EVENT, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from "./ui-scale";
-import { inputDevices, onInputsChanged, refreshInputs, setTrackInput, trackInput } from "./inputs";
+import { inputDevices, onInputsChanged, refreshInputs, setTrackInput, shownInput } from "./inputs";
 import { INPUT_QUANTIZE_KEY } from "./midi-input";
 import { MIXER_LAYOUTS, mixerLayout, setMixerLayout } from "./mixer-prefs";
 import { aboutMarkup, mountAbout } from "./prefs-about";
@@ -426,7 +426,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     }
     const track = inputTarget();
     if (select.disabled !== !track) select.disabled = !track;
-    set("input", track ? trackInput(track) : "");
+    set("input", track ? shownInput(select, track) : "");
   };
   const syncQuantize = (set: Setter) => {
     const q = stored(INPUT_QUANTIZE_KEY) as { grid?: string; strength?: number; swing?: number; ends?: boolean } | null;

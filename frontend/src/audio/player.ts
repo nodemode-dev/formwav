@@ -748,6 +748,16 @@ async function loadInto(node: AudioWorkletNode, sources: Map<string, number>, me
   sources.set(mediaId, id);
 }
 
+/** One moment of a playback: the session sample `position` plays at `at` on the page's clock (performance.now()) and as
+ *  frame `frame` of the audio context (-1 with native output, which plays outside it). */
+export interface PlayClock {
+  position: number;
+  at: number;
+  frame: number;
+}
+const CLOCK_REPORTS = 48;
+const CLOCK_MS = 2500;
+
 /** AU-22: where playback goes on this machine: the output device ("" the system default), its rate (0 the session's)
  *  and the device channels the player's left and right go to (counted from 0). */
 export interface OutputChoice {
@@ -1117,6 +1127,7 @@ export class Player {
   private onReply = (e: MessageEvent<WorkletReply>): void => {
     const reply = e.data;
     if (reply.type === "position") {
+      this.markClock(reply);
       this.latestPosition = reply;
       if (this.positionTimer === null) {
         this.positionTimer = setTimeout(() => {
@@ -1134,6 +1145,37 @@ export class Player {
     // S17: native output could not make a track's hosted plug-in (the track plays without it); the Inspector says so
     else if (reply.type === "plugin-error") window.dispatchEvent(new CustomEvent("fw-plugin-error", { detail: reply.message }));
   };
+
+  private clockWait: { best: PlayClock | null; left: number; done: () => void } | null = null;
+
+  /** Where the running playback stands against the clocks a recording has, from its next reports; null when none comes. */
+  clock(): Promise<PlayClock | null> {
+    this.clockWait?.done();
+    return new Promise((resolve) => {
+      const wait = {
+        best: null as PlayClock | null,
+        left: CLOCK_REPORTS,
+        done: () => {
+          clearTimeout(timer);
+          if (this.clockWait === wait) this.clockWait = null;
+          resolve(wait.best);
+        },
+      };
+      const timer = setTimeout(wait.done, CLOCK_MS);
+      this.clockWait = wait;
+    });
+  }
+
+  /** A report reaches the page late, never early, so the one that puts the playback's start earliest is the truest. */
+  private markClock(reply: Extract<WorkletReply, { type: "position" }>): void {
+    const wait = this.clockWait;
+    if (!wait || !reply.playing) return;
+    const position = reply.heard ?? reply.position;
+    const at = performance.now();
+    const began = (c: { position: number; at: number }) => c.at - (c.position / ((this.sessionRate || 48000) * this.speed)) * 1000;
+    if (!wait.best || began({ position, at }) < began(wait.best)) wait.best = { position, at, frame: reply.frame ?? -1 };
+    if (--wait.left <= 0) wait.done();
+  }
 
   private starting: Promise<AudioWorkletNode> | null = null;
 
@@ -1300,7 +1342,8 @@ export class Player {
     if (this.node && Number.isFinite(depth)) this.sendLiveMessage(this.node, { type: "live-modulation", depth: Math.max(0, Math.min(1, depth)) });
   }
 
-  async play(open = false): Promise<void> {
+  /** `before` runs in the same turn as the start, just ahead of it: a recorder it starts misses nothing that plays. */
+  async play(open = false, before?: () => void): Promise<void> {
     const seq = ++this.playSeq;
     this.playLoading = true;
     try {
@@ -1322,6 +1365,7 @@ export class Player {
       }
       await focusAll(node, doc, at);
       if (seq !== this.playSeq) return;
+      before?.();
       send(node, { type: "seek", position: at });
       send(node, { type: "play" });
       this.engine.setTransport({ playing: true });
@@ -1334,6 +1378,7 @@ export class Player {
     this.playSeq++;
     this.playLoading = false;
     this.open = false;
+    this.clockWait?.done();
     if (this.node) send(this.node, { type: "stop" });
     this.emitLevel(0, 0, [], null);
     this.engine.setTransport({ playing: false });

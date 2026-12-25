@@ -100,7 +100,7 @@ frontend/
     │   ├── player-worklet.ts    AudioWorklet hosting the wasm player (public/core, built at install)
     │   ├── notes.ts             note clips rendered through the engine with the session's synth (renderNoteMedia)
     │   ├── windows.ts           which pieces of a long file the session plays next, and the media a clip plays
-    │   ├── recorder.ts          microphone into the player's context, take assembly, float32 WAV encoder
+    │   ├── recorder.ts          microphone into the player's context, takes as blocks, float32 WAV files; the engine's takes
     │   └── recorder-worklet.ts  AudioWorklet capturing input chunks and peak levels
     ├── styles/
     │   ├── shell.css            formwav shell, tokens only, no z-index
@@ -116,6 +116,7 @@ frontend/
 
 ## Table of contents
 
+- [Takes: from the right input, in the right place, held until they are in the session (v2.49.2)](#takes-kept)
 - [Long files are held by what plays next (v2.49.2)](#window-pieces)
 - [A change to a part of a pitched clip is heard at its pitch (v2.49.2)](#range-pitch)
 - [The browser's right-click menu, one rule for every page (v2.49.1)](#browser-menu)
@@ -246,6 +247,24 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## ui/record.ts, audio/recorder.ts, audio/recorder-worklet.ts, audio/player.ts, audio/player-worklet.ts, ui/inputs.ts, ui/inspector-pane.ts, ui/prefs.ts, io/media-client.ts, i18n/added/takes-kept (25 files) · Takes: the right input, the right place, held until placed (v2.49.2) {#takes-kept}
+
+- refers-to: ui/record.ts :: `Held`, `Job`, `begin`, `finish`, `settle`, `place`, `beganAt`, `askKept`, `kept`, `absentInput`, `lockedIn`, `end`; audio/recorder.ts :: `Take`, `takeFile`, `wavHeader`, `startRecording`, `startNativeRecordings`, `engineRecordings`, `leftRecordings`, `Lost`; audio/recorder-worklet.ts :: `gap`, `late`; audio/player.ts :: `clock`, `markClock`, `PlayClock`, `play` (`before`); audio/player-worklet.ts :: `report` (`frame`, `heard`); ui/inputs.ts :: `missingInput`, `inputsHidden`, `shownInput`, `met`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- Held: a take lived in `finish` alone, and any failure on the way to the session dropped it. A stopped recording is now a job: each track's take is stopped, stored and placed, each step once, and one that fails stays in `kept` with the reason. A dialog offers to try again, to save a WAV file, or to discard it; Cancel leaves it, Record brings the question back, and `takeHeld` counts it, so leaving the page asks first. A saved file does not let it go by itself, since the page cannot know that the file was written. The choice is never remembered (`text: true`), or Discard could come up as the next default.
+- Each track stands alone: an empty take or a failed one no longer takes the others with it. What could be placed goes in as one step.
+- A take is kept in the blocks it came in, interleaved, and its file is made of those blocks (RF64 past 4 GB), so two hours of stereo is never one array, or two.
+- Place: a take was laid at the playhead as if it had begun there. The player's worklet now says which sample of the session a frame of the context plays, and the recorder's says which frame it began at: the difference is exact. The recorder starts in the same turn as playback, just ahead of it, and what it has from before the playhead is cut off. The input's first block comes some blocks late (19 ms in Chromium): that wait is silence in the take, so it still begins at the playhead.
+- An engine take has no frame of the context. Both ends are set against `performance.now()`: a position report is late, never early, so the earliest of the first 48 is the truest; each answer of /record/levels was true at some moment between its question and its arrival, so all of them together leave a narrow span. Ten takes in a row were within 2.5 ms, one within 7.4, on two cores under a load of ten; the Latency field takes out what is constant. An engine take is placed as it is in the store, not fetched, decoded and sent back.
+- `place` counts in samples of the session. A take comes at the output's rate, which Playback can set to another one: slicing it by session samples kept seconds 9 to 10 of a punch from 10 to 12.
+- The punch and the loop's takes clear their range with `clear-range`, the command the editor uses. The clip was rebuilt by hand before, and lost its pitch, effects, line, mute and name after the punch. An edit-locked clip refuses that command, so a locked clip in the range is said before the take starts.
+- The right input: a track whose interface is not there recorded the system's default microphone without a word. It now does not start, and names the interface; Monitor input does the same. Names are hidden until the microphone is allowed, so that is asked first. Both input selects show the missing one, as an option that cannot be picked. `met` keeps the names of inputs that have gone, or the sentence naming one would find no translation.
+- An input that ends (the track's `ended` event, or what the engine says once a second) ends the take, places what there is and says why; the system's own words go to the notice's tooltip. Silence stands in for blocks without input, where they were skipped and the rest moved forward.
+- A failed start gives back everything it opened, the engine's take included. Two interfaces through the engine are refused before either starts, since it records one at a time. Stop pressed while a take is still starting ends it once it has.
+- A window loaded again in the middle of an engine take ends it by the id it kept in sessionStorage and offers to place it.
+- Checked in Chromium with its stand-in microphone and a stand-in interface in the engine: one and two tracks, punch at 48 and 96 kHz, a loop of three takes at 96 kHz with 50 ms of latency, a store refused once and then for good, the engine away, a file saved, an input ended, a missing one, an engine take beside a browser one, two interfaces, a failed start, a reload during an engine take, and a second window.
 
 ## audio/windows.ts (new), audio/player.ts, audio/player-worklet.ts · Long files are held by what plays next (v2.49.2) {#window-pieces}
 

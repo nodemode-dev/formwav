@@ -28,7 +28,7 @@ const INSTRUMENT_FIELDS = (Object.keys(INSTRUMENT_PARAMS) as InstrumentKind[])
   .join("");
 import { loadPresets, savePresets, type Preset } from "../io/presets-client";
 import { setText } from "../vendor/nodemode/dom-stable";
-import { inputDevices, inputSignature, onInputsChanged, refreshInputs, setTrackChannels, setTrackInput, setTrackMonitor, trackChannels, trackInput, trackMonitor } from "./inputs";
+import { inputDevices, inputSignature, onInputsChanged, refreshInputs, setTrackChannels, setTrackInput, setTrackMonitor, shownInput, trackChannels, trackMonitor } from "./inputs";
 import { setMonitorLevel } from "../audio/recorder";
 import { loadOutput, mixBusFor } from "../audio/player";
 import { mountCurveEditor } from "./curve-editor";
@@ -2379,7 +2379,7 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
       inputSelect.replaceChildren(new Option("System default", ""), ...inputDevices().map((d) => new Option(d.label, d.id)));
     }
     const hit = find(engine.get("document"));
-    const want = hit ? trackInput(hit.track.id) : "";
+    const want = hit ? shownInput(inputSelect, hit.track.id) : "";
     if (inputSelect.value !== want) inputSelect.value = want;
     const chSelect = body.querySelector<HTMLSelectElement>("[data-track-inch]");
     const chWant = hit ? (trackChannels(hit.track.id) ?? []).join(",") : "";
