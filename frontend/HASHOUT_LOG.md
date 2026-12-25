@@ -117,6 +117,8 @@ frontend/
 
 ## Table of contents
 
+- [A cut or processed warped clip keeps its sound (v2.49.2)](#warp-cut)
+- [Duplicate and range copy carry mute, trim and send lines (v2.49.2)](#copy-lanes)
 - [Insert time and Cut time move every lane; a cleared send keeps its switches (v2.49.2)](#time-every-lane)
 - [A split or trimmed note clip keeps its place when its notes change (v2.49.2)](#note-clip-trim)
 - [Save writes the file that was opened (v2.49.2)](#opened-file)
@@ -254,6 +256,24 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## engine/document.ts, engine/editing.ts, ui/lanes.ts, ui/inspector-pane.ts, i18n/added/warp-baked (25 files) · A cut or processed warped clip keeps its sound (v2.49.2) {#warp-cut}
+
+- refers-to: engine/document.ts :: `unwarped`, `warpHolds`, `applyCommand` (`split-clip`, `clear-range`, `set-clip-bounds`, `set-range-media`, `set-clip-media`, `comp-range`, `set-clip-warp`); engine/editing.ts :: `clipPiece`; ui/lanes.ts :: `renderWarp`, `warpedClips`; ui/inspector-pane.ts :: the Warp buttons
+- kind: fix
+- logged: v2.49.2 · 2026-12-24
+- `warp` describes the whole clip as it was at its first marker, so Clear on one half of a split clip brought the whole original back over what follows, and a marker dragged after an effect rendered from the audio before the effect. A command that cuts the clip or replaces its audio now drops `warp`: the warped audio stays as the clip's media, the markers go, and the notice says so. Undo brings both back. Moving a clip, or copying it whole, keeps its warp.
+- `warpHolds` finds the halves that older versions saved with a warp that no longer fits: Clear, Add and a dragged marker take only the markers off them.
+- `set-clip-warp` changes the audio, so it drops a pitch render made from the audio before, as `set-clip-media` does; the old render kept playing and the warp was not heard.
+
+## engine/document.ts, engine/editing.ts · Duplicate and range copy carry mute, trim and send lines (v2.49.2) {#copy-lanes}
+
+- refers-to: engine/editing.ts :: `repeatSpan`, `RangeClip`, `copyRange`, `pasteRange`; engine/document.ts :: `mapHeld`, `heldSteps`, `mapLanes`
+- kind: fix
+- logged: v2.49.2 · 2026-12-24
+- `repeatSpan` worked out every lane and wrote volume, pan and the filters' only. It writes mute, trim, each send's lane and the surround path too (a path that would pass 512 points stays as it was, since the command keeps the first 512). A copied range carries mute and trim; a send belongs to its track's routing and stays there.
+- Mute holds its value to the next point, but the lane helpers read ramps: time opened or cut between an unmuted and a muted point muted the stretch before the step. `mapHeld` gives each step its foot one sample earlier and takes the repeats out after.
+- Trim goes through in gain, as the core plays it.
 
 ## engine/document.ts, ui/editing.ts, i18n/added/time-picture (25 files) · Insert time and Cut time move every lane; a cleared send keeps its switches (v2.49.2) {#time-every-lane}
 

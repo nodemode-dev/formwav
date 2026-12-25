@@ -1135,7 +1135,23 @@ export function sessionLength(media: MediaRef, sessionRate: number): number {
 
 const lastNoteEnd = (notes: readonly NoteEvent[] | undefined) => (notes ?? []).reduce((m, n) => Math.max(m, n.at + n.length), 0);
 
-/** Whether a note clip gets longer to hold `notes`: never while it hides notes past its end, and one cut short of its
+/** A clip whose warp has become part of its audio: `warp` describes the whole clip as it was first marked, so a clip
+ *  that is cut or gets other media keeps its sound and loses the markers. */
+export function unwarped<C extends Pick<Clip, "warp">>(clip: C): C {
+  if (!clip.warp) return clip;
+  const { warp: _part, ...rest } = clip;
+  return rest as C;
+}
+
+/** Whether a clip still is what its warp describes: the marked span itself, or the whole of its rendering. */
+export function warpHolds(doc: SessionDoc, clip: Clip): boolean {
+  const w = clip.warp;
+  if (!w) return false;
+  if (clip.mediaId === w.source) return clip.sourceIn === w.sourceIn && clip.length === w.sourceLength;
+  return clip.sourceIn === 0 && clip.length === doc.media[clip.mediaId]?.frames;
+}
+
+/** Whether a note clip gets longer to hold `notes`:never while it hides notes past its end, and one cut short of its
  *  rendering only for a note that passes its end. */
 function growsWithNotes(doc: SessionDoc, clip: Clip, notes: readonly NoteEvent[]): boolean {
   const media = doc.media[clip.mediaId];
@@ -1371,20 +1387,31 @@ function refusedByLock(doc: SessionDoc, cmd: Command): boolean {
   }
 }
 
-/** A track with each automation lane (volume in gain, pan and the filters' parameters as they are) passed through
- *  `fn`; the same track comes back when no lane changed. */
+/** A held lane (mute: each value kept until the next point) passed through `fn`, which reads a lane as ramps: each step
+ *  is given its foot one sample earlier, and points that repeat the value before them are left out after. */
+export function mapHeld(points: readonly AutoPoint[], fn: (steps: readonly AutoPoint[]) => AutoPoint[]): AutoPoint[] {
+  const steps = heldSteps(points);
+  const next = fn(steps);
+  return sameLane(next, steps) ? [...points] : next.filter((p, i) => i === 0 || p.value !== next[i - 1].value);
+}
+
+export function heldSteps(points: readonly AutoPoint[]): AutoPoint[] {
+  return points.flatMap((p, i) => (i > 0 && points[i - 1].value !== p.value && p.time - 1 > points[i - 1].time ? [{ time: p.time - 1, value: points[i - 1].value }, p] : [p]));
+}
+
+/** A track with each automation lane (volume and trim in gain, mute held, pan and the filters' parameters as they are)
+ *  passed through `fn`; the same track comes back when no lane changed. */
 export function mapLanes(track: Track, fn: (points: readonly AutoPoint[], gain: boolean) => AutoPoint[]): Track {
   let changed = false;
-  const lane = <T extends readonly AutoPoint[] | undefined>(points: T, gain: boolean): T => {
+  const lane = <T extends readonly AutoPoint[] | undefined>(points: T, gain: boolean, held = false): T => {
     if (!points?.length) return points;
-    const next = fn(points, gain);
+    const next = held ? mapHeld(points, (steps) => fn(steps, gain)) : fn(points, gain);
     if (next.length === points.length && next.every((p, i) => p.time === points[i].time && p.value === points[i].value)) return points;
     changed = true;
     return next as unknown as T;
   };
-  const stepped = (points: AutoPoint[] | undefined) => points?.map((p) => (p.value === 0 || p.value === 1 ? p : { ...p, value: p.value >= 0.5 ? 1 : 0 }));
   const automation = track.automation
-    ? { ...track.automation, volume: lane(track.automation.volume, true), pan: lane(track.automation.pan, false), mute: stepped(lane(track.automation.mute, false)), trim: lane(track.automation.trim, false) }
+    ? { ...track.automation, volume: lane(track.automation.volume, true), pan: lane(track.automation.pan, false), mute: lane(track.automation.mute, false, true), trim: lane(track.automation.trim, true) }
     : undefined;
   const sends = track.sends?.map((s) => {
     const next = lane(s.automation, true);
@@ -1400,6 +1427,7 @@ export function mapLanes(track: Track, fn: (points: readonly AutoPoint[], gain: 
   return changed ? { ...track, ...(automation ? { automation } : {}), ...(fx ? { fx } : {}), ...(sends ? { sends } : {}), ...(surround ? { surround } : {}) } : track;
 }
 
+export const MAX_PATH = 512;
 type LaneMap = (points: readonly AutoPoint[], gain: boolean) => AutoPoint[];
 type SurroundPath = NonNullable<NonNullable<Track["surround"]>["path"]>;
 
@@ -1534,7 +1562,7 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
           const piece = (a: number, b: number, id: string, mediaId: string): Clip => {
             const offset = Math.round((a - c.start) * ratio);
             return {
-              ...c,
+              ...unwarped(c),
               id,
               mediaId,
               original: c.original ?? c.mediaId,
@@ -1690,7 +1718,7 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
           // were, cutting a slowed clip short and leaving a sped-up one running past its audio).
           const before = old(c);
           // A pitch render was made from the old media, so new media leaves the clip unpitched (set the pitch again).
-          const { pitch: _p, pitchMediaId: _pm, ...base } = c;
+          const { pitch: _p, pitchMediaId: _pm, ...base } = unwarped(c);
           const r = before && before.frames > 0 && cmd.media.frames > 0 ? cmd.media.frames / before.frames : 1;
           if (Math.abs(r - 1) < 1e-9) return { ...base, original: c.original ?? c.mediaId, mediaId: cmd.media.id };
           delete (base as { original?: string }).original; // re-timed media no longer lines up with the original
@@ -1804,13 +1832,13 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
             continue;
           }
           changed = true;
-          if (c.start < from) clips.push({ ...c, length: from - c.start, fadeIn: Math.min(c.fadeIn ?? 0, from - c.start), fadeOut: 0 });
+          if (c.start < from) clips.push({ ...unwarped(c), length: from - c.start, fadeIn: Math.min(c.fadeIn ?? 0, from - c.start), fadeOut: 0 });
           if (end > to) {
             const media = doc.media[c.mediaId];
             const ratio = media ? media.sampleRate / doc.sampleRate : 1;
             const offset = Math.round((to - c.start) * ratio);
             clips.push({
-              ...c,
+              ...unwarped(c),
               id: c.start < from ? newId() : c.id,
               start: cmd.ripple ? from : to,
               sourceIn: c.sourceIn + offset,
@@ -1950,7 +1978,7 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
         const centre = s.centre !== undefined && Number.isFinite(s.centre) && s.centre < 100 ? { centre: clamp(s.centre, 0, 100) } : {};
         // L2: a path's points held in the room, in order, at most 512; the bed flag kept only when set
         const path = Array.isArray(s.path) && s.path.length
-          ? { path: s.path.filter((p) => Number.isFinite(p.at) && p.at >= 0).slice(0, 512).map((p) => ({ at: Math.round(p.at), x: clamp(p.x, -1, 1), y: clamp(p.y, -1, 1), ...(p.el ? { el: clamp(p.el, -90, 90) } : {}) })).sort((a, b) => a.at - b.at) }
+          ? { path: s.path.filter((p) => Number.isFinite(p.at) && p.at >= 0).slice(0, MAX_PATH).map((p) => ({ at: Math.round(p.at), x: clamp(p.x, -1, 1), y: clamp(p.y, -1, 1), ...(p.el ? { el: clamp(p.el, -90, 90) } : {}) })).sort((a, b) => a.at - b.at) }
           : {};
         return { ...rest, surround: { x: clamp(s.x, -1, 1), y: clamp(s.y, -1, 1), ...lfe, ...el, ...div, ...centre, ...path, ...(s.bed ? { bed: true } : {}) } };
       });
@@ -2197,7 +2225,7 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
     case "comp-range":
       return mapTrack(doc, cmd.trackId, (t) => {
         const index = t.clips.findIndex((c) => c.id === cmd.clipId);
-        const c = t.clips[index];
+        const c = t.clips[index] && unwarped(t.clips[index]);
         if (!c || !c.takes || c.takes.length < 2) return t;
         const takes = c.takes;
         const end = c.start + c.length;
@@ -2619,7 +2647,7 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
       return mapTrack(doc, cmd.trackId, (t) => {
         const index = t.clips.findIndex((c) => c.id === cmd.clipId);
         if (index < 0) return t;
-        const c = t.clips[index];
+        const c = unwarped(t.clips[index]);
         const offset = Math.round(cmd.at) - c.start;
         if (offset <= 0 || offset >= c.length) return t;
         const media = doc.media[c.mediaId];
@@ -2658,7 +2686,8 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
           if (takes && takes.some((t) => t < 0 || t + length > mediaLength)) return c;
           changed = true;
           const fadeIn = Math.min(c.fadeIn ?? 0, length);
-          return { ...c, start, sourceIn, length, fadeIn, fadeOut: Math.min(c.fadeOut ?? 0, length - fadeIn), ...(takes ? { takes } : {}), ...(past ? { stale: true } : {}) };
+          const kept = sourceIn === c.sourceIn && length === c.length ? c : unwarped(c);
+          return { ...kept, start, sourceIn, length, fadeIn, fadeOut: Math.min(c.fadeOut ?? 0, length - fadeIn), ...(takes ? { takes } : {}), ...(past ? { stale: true } : {}) };
         });
         return changed ? { ...t, clips } : t;
       });
@@ -2880,7 +2909,13 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
         ...t,
         clips: t.clips.map((c) => {
           if (c.id !== cmd.clipId) return c;
-          const { warp: old, ...base } = c;
+          const { warp: old, ...rest } = c;
+          if (old && !warpHolds(doc, c)) {
+            changed = true;
+            return rest;
+          }
+          const { pitch: _p, pitchMediaId: _pm, ...unpitched } = rest;
+          const base = (cmd.warp ? cmd.media?.id ?? c.mediaId : old?.source) === c.mediaId ? rest : unpitched;
           if (!cmd.warp) {
             if (!old) return c;
             changed = true;

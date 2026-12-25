@@ -1,5 +1,5 @@
 import type { Clip, Engine, MediaRef, SessionDoc, Track } from "../engine";
-import { documentLength, fadeCurve, groupPeers, nextFadeShape, sessionLength, type AutoPoint, type SessionView } from "../engine/document";
+import { documentLength, fadeCurve, groupPeers, nextFadeShape, sessionLength, warpHolds, type AutoPoint, type SessionView } from "../engine/document";
 import { copyRange, pasteRange, type RangeClip } from "../engine/editing";
 import { renderNotes } from "../audio/notes";
 import { icon as fcIcon } from "../vendor/formcut/icons";
@@ -1323,7 +1323,7 @@ export function mountLanes(host: HTMLElement, engine: Engine): void {
     const clip = doc.tracks.find((t) => t.id === trackId)?.clips.find((c) => c.id === clipId);
     const w = clip?.warp;
     if (!clip || !w) return;
-    if (!markers.length) {
+    if (!markers.length || !warpHolds(doc, clip)) {
       engine.dispatch({ type: "set-clip-warp", trackId, clipId, warp: null });
       return;
     }
@@ -1343,6 +1343,13 @@ export function mountLanes(host: HTMLElement, engine: Engine): void {
       setText(notice, `Could not warp: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
+  let warpedClips = new Map<string, string>();
+  engine.subscribe("document", (doc) => {
+    const before = warpedClips;
+    const clips = doc.tracks.flatMap((t) => t.clips);
+    warpedClips = new Map(clips.flatMap((c) => (c.warp && c.mediaId !== c.warp.source ? [[c.id, c.warp.source] as const] : [])));
+    if (before.size && clips.some((c) => !c.warp && before.has(c.id) && before.get(c.id) !== c.mediaId)) setText(host.querySelector<HTMLElement>(".fw-notice"), "The warp is now part of the clip's audio; Undo brings its markers back");
+  });
   const warpTarget = (el: HTMLElement) => {
     const node = el.closest<HTMLElement>(".fw-clip");
     const trackId = node?.closest<HTMLElement>(".fw-lane")?.dataset.key;

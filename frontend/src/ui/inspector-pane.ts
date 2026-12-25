@@ -3,7 +3,7 @@ import type { FadeShape, Instrument, MidiFx, TrackFx } from "../engine/document"
 import { renderNotes } from "../audio/notes";
 import { importFile } from "../io/media-client";
 import { formatClock, parseTimecodeSeconds, timecodeRate } from "./shell";
-import { EDITABLE_PLUGIN, LIVE_PLUGIN, PALETTE, SPATIAL_FORMATS, type SpatialFormat } from "../engine/document";
+import { EDITABLE_PLUGIN, LIVE_PLUGIN, PALETTE, SPATIAL_FORMATS, warpHolds, type SpatialFormat } from "../engine/document";
 import { ARP_MODE_NAMES, ARP_MODES, ARP_TIMING_NAMES, ARP_TIMINGS, CHORD_IDS, CHORD_SHAPES } from "../engine/midi";
 import { midiOutputs } from "./midi-ports";
 import { LAYOUT_IDS, layoutTable, type LayoutRow } from "../audio/surround";
@@ -699,6 +699,10 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
       return;
     }
     const { track, clip } = hit;
+    if (clip.warp && !warpHolds(doc, clip)) {
+      engine.dispatch({ type: "set-clip-warp", trackId: track.id, clipId: clip.id, warp: null });
+      return;
+    }
     if (action === "clear") {
       if (clip.warp) engine.dispatch({ type: "set-clip-warp", trackId: track.id, clipId: clip.id, warp: null });
       setText(notice, clip.warp ? "Cleared the warp: the clip plays its original timing" : "This clip has no warp markers");
