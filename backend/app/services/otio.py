@@ -90,7 +90,7 @@ def timeline(doc: dict, name: str = "formwav session") -> tuple[dict, list[str]]
                 "kind": "Audio",
             })
     markers = []
-    points = [(m, m.get("at"), m.get("at")) for m in doc.get("markers") or []] + [(r, r.get("start"), r.get("end")) for r in doc.get("regions") or []]
+    points = [(m, m.get("at"), m.get("end")) for m in doc.get("markers") or []] + [(r, r.get("start"), r.get("end")) for r in doc.get("regions") or []]
     for m, first, last in points:
         at = int(first or 0)
         end = int(last or at)
