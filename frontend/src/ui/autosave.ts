@@ -1,15 +1,17 @@
 import type { Engine } from "../engine";
 import type { SessionDoc } from "../engine/document";
 import { setText } from "../vendor/nodemode/dom-stable";
+import { dropWork, keepWork } from "./autosave-slot";
 import { KEPT_SESSION, mayReplace } from "./replace-guard";
 
 /**
  * PLAN_v14 W4: work that a crash, a closed window or a lost power cut cannot take. Every 30 s, while the session has
- * changes not saved, the window hands the engine its latest state (/api/autosave); a save clears it. On the next start
- * an autosave with clips in it is offered back through the editing dialog: Recover it, Discard it, or Cancel to be asked
- * again next time.
+ * changes not saved, the window hands the engine its latest state (/api/autosave, a file of its own for each start of
+ * the page: ui/autosave-slot.ts); a save clears it. On the next start every autosave with clips in it is offered back
+ * through the editing dialog, newest first: Recover it, Discard it, or Cancel to be asked again next time.
  */
 type Field = { key: string; label: string; value: string; options: [string, string][] };
+type Kept = { run: string; name?: string; savedAt?: number; tracks?: number; clips?: number };
 
 export function mountAutosave(host: HTMLElement, engine: Engine): void {
   const nameField = host.querySelector<HTMLInputElement>("input.fw-session-name");
@@ -17,25 +19,28 @@ export function mountAutosave(host: HTMLElement, engine: Engine): void {
   let last: SessionDoc = engine.get("document");
   let saved: SessionDoc = last;
   let busy = false;
-  const send = (method: string, body?: unknown) => fetch("/api/autosave", { method, headers: { "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const keep = (doc: SessionDoc) =>
+    keepWork({ name: nameField?.value.trim() || "Untitled session", document: doc }).then((ok) => {
+      if (ok) last = doc;
+      return ok;
+    });
 
-  host.addEventListener("fw-saved", () => {
-    saved = engine.get("document");
+  host.addEventListener("fw-saved", (e) => {
+    saved = (e as CustomEvent<{ doc: SessionDoc }>).detail.doc;
+    if (engine.get("document") !== saved) return;
     last = saved;
-    void send("DELETE").catch(() => undefined);
+    void dropWork().catch(() => undefined);
   });
   host.addEventListener("fw-opened", () => {
     saved = engine.get("document");
     last = saved;
+    void dropWork().catch(() => undefined);
   });
   window.setInterval(() => {
     const doc = engine.get("document");
     if (busy || doc === last || doc === saved || !doc.tracks.length) return;
     busy = true;
-    void send("PUT", { name: nameField?.value.trim() || "Untitled session", document: doc })
-      .then((res) => {
-        if (res.ok) last = doc;
-      })
+    void keep(doc)
       .catch(() => undefined)
       .finally(() => {
         busy = false;
@@ -56,38 +61,44 @@ export function mountAutosave(host: HTMLElement, engine: Engine): void {
     });
   void (async () => {
     try {
-      const res = await fetch("/api/autosave");
-      const found = (await res.json()) as { exists: boolean; name?: string; savedAt?: number; tracks?: number; clips?: number };
-      if (!found.exists || !found.clips || engine.get("document").tracks.length) return;
-      const when = new Date((found.savedAt ?? 0) * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+      const found = (await (await fetch("/api/autosave")).json()) as { kept?: Kept[] };
+      const offers = (found.kept ?? []).filter((k) => k.clips);
+      if (!offers.length) return;
       await revealed();
       await document.fonts.ready;
-      const answer = await ask(
-        "Recover unsaved work",
-        `formwav closed with unsaved changes to "${found.name}" (${found.tracks} track${found.tracks === 1 ? "" : "s"}, ${found.clips} clip${found.clips === 1 ? "" : "s"}), kept at ${when}. Cancel asks again next time.`,
-        [{ key: "what", label: "This work", value: "recover", options: [["recover", "Recover it"], ["discard", "Discard it"]] }],
-        "Continue",
-      );
-      if (!answer) return;
-      if (answer.what === "discard") {
-        await send("DELETE");
-        setText(notice, "Discarded the unsaved work");
+      for (const kept of offers) {
+        const when = new Date((kept.savedAt ?? 0) * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+        const answer = await ask(
+          "Recover unsaved work",
+          `formwav closed with unsaved changes to "${kept.name}" (${kept.tracks} track${kept.tracks === 1 ? "" : "s"}, ${kept.clips} clip${kept.clips === 1 ? "" : "s"}), kept at ${when}. Cancel asks again next time.`,
+          [{ key: kept.run, label: "This work", value: "recover", options: [["recover", "Recover it"], ["discard", "Discard it"]] }],
+          "Continue",
+        );
+        if (!answer) {
+          if (host.querySelector("dialog.fw-ask-dialog[open]")) return;
+          continue;
+        }
+        if (answer[kept.run] === "discard") {
+          await dropWork(kept.run);
+          setText(notice, "Discarded the unsaved work");
+          continue;
+        }
+        const full = (await (await fetch(`/api/autosave?run=${kept.run}&full=1`)).json()) as { name?: string; document?: SessionDoc };
+        if (!full.document) return;
+        if (!mayReplace(engine, saved)) {
+          setText(notice, KEPT_SESSION);
+          return;
+        }
+        engine.loadDocument(full.document);
+        host.dispatchEvent(new CustomEvent("fw-recovered"));
+        if (nameField && full.name && nameField.value !== full.name) {
+          nameField.value = full.name;
+          nameField.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        setText(notice, `Recovered ${full.name ?? "the unsaved session"}: save it to keep it`);
+        if (await keep(engine.get("document"))) await dropWork(kept.run);
         return;
       }
-      const before = engine.get("document");
-      const full = (await (await fetch("/api/autosave?full=1")).json()) as { name?: string; document?: SessionDoc };
-      if (!full.document) return;
-      if (!mayReplace(engine, before)) {
-        setText(notice, KEPT_SESSION);
-        return;
-      }
-      engine.loadDocument(full.document);
-      last = engine.get("document");
-      if (nameField && full.name && nameField.value !== full.name) {
-        nameField.value = full.name;
-        nameField.dispatchEvent(new Event("input", { bubbles: true }));
-      }
-      setText(notice, `Recovered ${full.name ?? "the unsaved session"}: save it to keep it`);
     } catch {
       // nothing kept, or the engine not reachable yet: nothing to offer
     }

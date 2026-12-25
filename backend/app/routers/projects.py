@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 from fastapi import APIRouter, Body, HTTPException, Request
@@ -113,18 +114,21 @@ def export_otio(document: dict = Body(...), name: str = "formwav session") -> Re
     return Response(content=data, media_type="application/zip", headers={"Content-Disposition": 'attachment; filename="formwav-session.otioz"'})
 
 
-def _autosave_file():
+def _autosave_file(run: str = "session") -> Path:
     from ..core.paths import data_dir
 
+    if not re.fullmatch(r"[A-Za-z0-9]{1,64}", run):
+        raise HTTPException(400, "an autosave is named by letters and digits")
     folder = data_dir() / "autosave"
     folder.mkdir(parents=True, exist_ok=True)
-    return folder / "session.json"
+    return folder / f"{run}.json"
 
 
 @router.put("/autosave")
-def put_autosave(body: dict = Body(...)) -> dict:
+def put_autosave(body: dict = Body(...), run: str = "session") -> dict:
     """PLAN_v14 W4: the open session's latest unsaved state, kept by the window every half minute while it has unsaved
-    changes, written whole to a temporary file and renamed so a crash mid-write leaves the last good copy."""
+    changes, written whole to a temporary file and renamed so a crash mid-write leaves the last good copy. Each start of
+    the page keeps its own (`run`), so new work never replaces what an earlier one left."""
     import json
     import os
     import time
@@ -132,7 +136,7 @@ def put_autosave(body: dict = Body(...)) -> dict:
     doc = body.get("document")
     if not isinstance(doc, dict) or not isinstance(doc.get("tracks"), list):
         raise HTTPException(400, "document must be a session")
-    path = _autosave_file()
+    path = _autosave_file(run)
     tmp = path.with_suffix(".tmp")
     record = {"name": str(body.get("name") or "Untitled session")[:200], "savedAt": time.time(), "document": doc}
     tmp.write_text(json.dumps(record))
@@ -140,26 +144,35 @@ def put_autosave(body: dict = Body(...)) -> dict:
     return {"savedAt": record["savedAt"]}
 
 
+def _autosaves(run: str | None) -> list[Path]:
+    return [_autosave_file(run)] if run else list(_autosave_file().parent.glob("*.json"))
+
+
 @router.get("/autosave")
-def get_autosave(full: bool = False) -> dict:
+def get_autosave(full: bool = False, run: str | None = None) -> dict:
+    """The newest autosave kept, or the one of `run`, and in "kept" the summary of each, newest first."""
     import json
 
-    path = _autosave_file()
-    try:
-        record = json.loads(path.read_text())
-    except (OSError, ValueError):
+    found = []
+    for path in _autosaves(run):
+        try:
+            record = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        doc = record.get("document") or {}
+        found.append(({"run": path.stem, "name": record.get("name"), "savedAt": record.get("savedAt"), "tracks": len(doc.get("tracks") or []), "clips": sum(len(t.get("clips") or []) for t in doc.get("tracks") or [])}, doc))
+    if not found:
         return {"exists": False}
-    doc = record.get("document") or {}
-    summary = {"exists": True, "name": record.get("name"), "savedAt": record.get("savedAt"), "tracks": len(doc.get("tracks") or []), "clips": sum(len(t.get("clips") or []) for t in doc.get("tracks") or [])}
+    found.sort(key=lambda f: f[0]["savedAt"] or 0, reverse=True)
+    newest, doc = found[0]
+    summary = {"exists": True, **newest, "kept": [kept for kept, _ in found]}
     return {**summary, "document": doc} if full else summary
 
 
 @router.delete("/autosave")
-def delete_autosave() -> dict:
-    try:
-        _autosave_file().unlink()
-    except FileNotFoundError:
-        pass
+def delete_autosave(run: str | None = None) -> dict:
+    for path in _autosaves(run):
+        path.unlink(missing_ok=True)
     return {"ok": True}
 
 

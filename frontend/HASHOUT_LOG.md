@@ -72,6 +72,7 @@ frontend/
     │   ├── workspace-layout.ts  the browser and agent columns' widths and visibility, kept between visits
     │   ├── browser-menu.ts      the family's file: the browser's own right-click menu only where text is typed
     │   ├── reload-guard.ts      the family's file: Refresh and Back keys held, and leaving asked about, while a take is held
+    │   ├── autosave-slot.ts     this start of the page's own autosave file: kept and dropped, one request at a time
     │   ├── session.ts           wires lanes, import, undo and redo buttons, shortcuts
     │   ├── lanes.ts             keyed track lanes, clip boxes, canvas waveforms
     │   ├── import.ts            Import button, file picker, drop on the stage, notice line
@@ -116,6 +117,7 @@ frontend/
 
 ## Table of contents
 
+- [Every start of the page keeps its own autosave (v2.49.2)](#autosave-slots)
 - [One question before a session is replaced (v2.49.2)](#one-open)
 - [Takes: from the right input, in the right place, held until they are in the session (v2.49.2)](#takes-kept)
 - [Long files are held by what plays next (v2.49.2)](#window-pieces)
@@ -248,6 +250,17 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## ui/autosave-slot.ts (new), ui/autosave.ts, ui/projects.ts, ui/prefs.ts, ../backend/app/routers/projects.py · Every start of the page keeps its own autosave (v2.49.2) {#autosave-slots}
+
+- refers-to: ui/autosave-slot.ts :: `RUN`, `inTurn`, `keepWork`, `dropWork`; ui/autosave.ts :: `keep`, the `fw-saved` and `fw-opened` listeners, the offers; ui/projects.ts :: `save` (`fw-saved` carries the document sent), `guardClose`, `fw-recovered`, the `?open=` hand-over (`fw-opened`); ui/prefs.ts :: `keptRun`; ../backend/app/routers/projects.py :: `_autosave_file`, `_autosaves`, `put_autosave`, `get_autosave`, `delete_autosave`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- There was one file for every autosave. After Cancel at "Recover unsaved work" the next autosave of anything else replaced the kept work, and any save deleted it, though the question promises to ask again. A session opened by double click did it within 30 s without an edit, since that path never raised `fw-opened`.
+- Each start of the page has a random `run` and writes `autosave/<run>.json`. It only ever deletes its own file: when that session is saved, closed without saving, or replaced after the person agreed. A file from an earlier start goes only when it is discarded, or once the recovered work is kept under the new run. `session.json` from older versions is listed like any other.
+- The offers come one after another, newest first, also when a session was opened by double click. The field's key is the run, because the dialog fills in the last answer given under the same title and key, and Discard must not become the default for the next one. An answer of null with the dialog still open means another module took the dialog over (the window's close), so the offers stop there.
+- Saving takes seconds, and an edit made meanwhile counted as saved here: the listener took the document as it was when the save ended. It takes the document that was sent now, and the kept copy goes only when nothing changed since. PUT and DELETE wait for each other, so an autosave on its way cannot land after the delete.
+- `GET /api/autosave` still answers the newest one at the top level, with all of them in `kept`; `DELETE` without a run clears all.
 
 ## ui/projects.ts · One question before a session is replaced (v2.49.2) {#one-open}
 

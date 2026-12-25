@@ -4,6 +4,7 @@ import { listProjects, openDemo, openProject, RevisionConflict, saveProject, typ
 import { templateOf } from "../engine/template";
 import { emptyDocument } from "../engine/document";
 import { delayedIndicator, patchList, setText } from "../vendor/nodemode/dom-stable";
+import { dropWork } from "./autosave-slot";
 import { currentView } from "./lanes";
 import { takeHeld } from "./record";
 import { KEPT_SESSION, mayReplace } from "./replace-guard";
@@ -96,7 +97,7 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
           lastSaved = doc;
           savedAt = new Date();
           writeState();
-          host.dispatchEvent(new CustomEvent("fw-saved", { detail: name }));
+          host.dispatchEvent(new CustomEvent("fw-saved", { detail: { name, doc } }));
           return `Saved ${name}`;
         } catch (err) {
           if (!(err instanceof RevisionConflict) || attempt > 0) return `Could not save: ${reason(err)}`;
@@ -291,7 +292,7 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
       await save();
       return !unsaved();
     }
-    await fetch("/api/autosave", { method: "DELETE" }).catch(() => undefined);
+    await dropWork().catch(() => undefined);
     return true;
   };
   const docState = host.querySelector<HTMLElement>(".fw-doc-state");
@@ -311,6 +312,12 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
   nameField?.addEventListener("input", writeTitle);
   engine.subscribe("document", writeState);
   writeState();
+  // recovered work (ui/autosave.ts) is a session not saved yet: Save asks before it replaces one of the same name
+  host.addEventListener("fw-recovered", () => {
+    known = null;
+    savedAt = null;
+    writeState();
+  });
 
   // The home screen of recent projects: the empty timeline lists the latest saved sessions.
   const emptyStage = host.querySelector<HTMLElement>(".fw-empty");
@@ -443,6 +450,7 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
       player.stop();
       engine.loadDocument(out.document);
       lastSaved = engine.get("document");
+      host.dispatchEvent(new CustomEvent("fw-opened", { detail: out.name }));
       known = { name: out.name, revision: out.revision };
       savedAt = null;
       writeState();
