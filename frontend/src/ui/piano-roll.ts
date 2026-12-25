@@ -413,8 +413,11 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine, player?: Playe
     for (const t of doc.tracks) for (const c of t.clips) if (ids.includes(c.id) && c.notes) found.push({ trackId: t.id, clipId: c.id });
     return found;
   };
+  const savedNotes = () => JSON.stringify(wanted.map((w) => engine.get("document").tracks.find((t) => t.id === w.trackId)?.clips.find((c) => c.id === w.clipId)?.notes ?? null));
+  let loadedNotes = "";
   const load = () => {
     const doc = engine.get("document");
+    loadedNotes = savedNotes();
     targets = [];
     owner = [];
     notes = [];
@@ -1209,7 +1212,10 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine, player?: Playe
   const stepLength = () => snapFrames() || gridStepOf(engine.get("document"), { kind: "note", quarters: 0.25, dotted: false, triplet: false }, fpsOf(engine.get("document")));
   const stepCommit = () => {
     window.clearTimeout(stepTimer);
-    stepTimer = window.setTimeout(() => void commit("Step input"), ARROW_COMMIT_MS * 2);
+    stepTimer = window.setTimeout(() => {
+      stepTimer = 0;
+      void commit("Step input");
+    }, ARROW_COMMIT_MS * 2);
   };
   const addStep = (pitch: number, velocity: number, played = false) => {
     if (!target || pitch < 0 || pitch > 127) return;
@@ -1264,6 +1270,7 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine, player?: Playe
       setText(state, target ? "Step input: play notes, Space for a rest, Backspace to step back" : "Step input needs a note clip: Event > New note clip");
     } else {
       window.clearTimeout(stepTimer);
+      stepTimer = 0;
       void commit("Step input");
     }
     draw();
@@ -1337,7 +1344,8 @@ export function mountPianoRoll(host: HTMLElement, engine: Engine, player?: Playe
     notify();
   });
   engine.subscribe("document", () => {
-    if (dragging) return;
+    // steps not committed yet stay when the change is not one of these notes, such as their own new rendering
+    if (dragging || (stepTimer && savedNotes() === loadedNotes)) return;
     load();
     selected = new Set([...selected].filter((i) => i < notes.length));
     draw();

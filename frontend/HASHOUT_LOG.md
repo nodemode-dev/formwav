@@ -117,6 +117,7 @@ frontend/
 
 ## Table of contents
 
+- [Steps played while a note clip is rendered again are kept (v2.49.2)](#steps-kept)
 - [Share this session is out of the window (v2.49.2)](#share-out)
 - [The room is asked while guests can come in by the link (v2.49.2)](#room-link)
 - [An export stops when a note clip could not be rendered (v2.49.2)](#notes-not-rendered)
@@ -260,6 +261,13 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## ui/piano-roll.ts · Steps played while a note clip is rendered again are kept (v2.49.2) {#steps-kept}
+
+- refers-to: ui/piano-roll.ts :: `savedNotes`, `loadedNotes`, `stepCommit`, the document subscription
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- Step input commits 1.2 s after the last step, and the clip's new rendering lands 1.5 s and its own time after a commit. The rendering is a document change, and on every one the editor read its notes again: a step played just before it was gone, unasked. While steps wait for their commit, a change that leaves the clips' notes as they were loaded is passed over; one that changes them (Undo) is taken as before.
 
 ## main.ts, ui/share.ts · Share this session is out of the window (v2.49.2) {#share-out}
 
