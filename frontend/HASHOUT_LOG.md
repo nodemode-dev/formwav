@@ -116,6 +116,7 @@ frontend/
 
 ## Table of contents
 
+- [One question before a session is replaced (v2.49.2)](#one-open)
 - [Takes: from the right input, in the right place, held until they are in the session (v2.49.2)](#takes-kept)
 - [Long files are held by what plays next (v2.49.2)](#window-pieces)
 - [A change to a part of a pitched clip is heard at its pitch (v2.49.2)](#range-pitch)
@@ -247,6 +248,13 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## ui/projects.ts · One question before a session is replaced (v2.49.2) {#one-open}
+
+- refers-to: ui/projects.ts :: the `fw-open-project` listener
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- `fw-open-project` had two listeners, one written for the cloud and one for Home, so with unsaved changes the same question came twice, and Cancel followed by OK opened the session after all. One listener is left, for Home, the cloud and a dropped .fmw.
 
 ## ui/record.ts, audio/recorder.ts, audio/recorder-worklet.ts, audio/player.ts, audio/player-worklet.ts, ui/inputs.ts, ui/inspector-pane.ts, ui/prefs.ts, io/media-client.ts, i18n/added/takes-kept (25 files) · Takes: the right input, the right place, held until placed (v2.49.2) {#takes-kept}
 

@@ -198,8 +198,12 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
       return `Opened ${opened.name}`;
     });
   };
-  // The cloud (ui/cloud.ts) opens a session it brought in through the same path, unsaved-changes guard included
-  host.addEventListener("fw-open-project", (e) => open((e as CustomEvent<string>).detail));
+  // Home (ui/home.ts), the cloud (ui/cloud.ts) and a dropped .fmw (ui/import.ts) open a session through the same path,
+  // unsaved-changes guard included
+  host.addEventListener("fw-open-project", (e) => {
+    const name = (e as CustomEvent<string>).detail;
+    if (name) open(name);
+  });
   // PLAN_v13 S12: File > Open the demo session, a new unsaved session the engine makes in code
   host.querySelector('[data-action="demo"]')?.addEventListener("click", () => {
     if (unsaved() && !window.confirm("Open the demo session? Unsaved changes to the current session will be lost.")) return;
@@ -356,11 +360,6 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
   recent.addEventListener("click", (e) => {
     const row = (e.target as HTMLElement).closest<HTMLElement>(".fw-recent-row");
     if (row?.dataset.name) open(row.dataset.name);
-  });
-  // the Home screen (ui/home.ts) opens a saved session through the same path, unsaved-changes guard included
-  host.addEventListener("fw-open-project", (e) => {
-    const name = (e as CustomEvent<string>).detail;
-    if (name) void open(name);
   });
   let wasEmpty = true;
   engine.subscribe("document", (doc) => {
