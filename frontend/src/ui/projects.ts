@@ -239,8 +239,9 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
   // session through the same path, unsaved-changes guard included
   host.addEventListener("fw-open-project", (e) => {
     const asked = (e as CustomEvent<string | { copy: string }>).detail;
-    if (typeof asked === "object") open(asked.copy, true);
-    else if (asked) open(asked);
+    if (!asked) return;
+    if (typeof asked === "string") open(asked);
+    else open(asked.copy, true);
   });
   // PLAN_v13 S12: File > Open the demo session, a new unsaved session the engine makes in code
   host.querySelector('[data-action="demo"]')?.addEventListener("click", () => {
