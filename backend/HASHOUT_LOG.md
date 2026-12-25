@@ -80,6 +80,7 @@ backend/
 
 ## Table of contents
 
+- [Surround and object exports past 4 GB, and markers under a time track (v2.49.2)](#wide-surround)
 - [Exports and measurements of hours work in blocks (v2.49.2)](#long-exports)
 - [A session file opened from a folder is saved there (v2.49.2)](#open-in-place)
 - [File names keep their letters in every script (v2.49.2)](#names-any-script)
@@ -191,6 +192,15 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## services/surround.py, services/adm.py, services/render.py, routers/render.py · Surround and object exports past 4 GB, and markers under a time track (v2.49.2) {#wide-surround}
+
+- refers-to: services/surround.py :: `wav_float`, `_bus`; services/adm.py :: `_pcm24`, `export_session`, `write_bwf`; services/render.py :: `wav_head`, `output_frames`; routers/render.py :: `_with_cues`; ../frontend/src/ui/inspector-pane.ts (the time track's notice), i18n/added/time-track-export (25 files)
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- The surround and ADM writers packed the size in 32 bits, which six channels pass at 62 minutes, after the whole render. `wav_head` writes every WAV's head now: RIFF as before, RF64 (EBU Tech 3306) past what it holds, BW64 (ITU-R BS.2088) for ADM. Files under 4 GB are byte for byte what they were.
+- The surround formats left the time track out while the stereo mix followed it, and an ADM file mixed the two: its objects came from the stereo path and its bed did not. `_bus` follows it, and the object paths' times go through `output_frames`.
+- Cue points and regions in an exported WAV stood at session positions while the audio had moved. `_with_cues` puts them through the same map before a range is applied. The notice for a set time track said that exports are not affected, which had not been true since AU-36.
 
 ## services/render.py, services/export.py, services/tools.py, routers/render.py · Exports and measurements of hours work in blocks (v2.49.2) {#long-exports}
 

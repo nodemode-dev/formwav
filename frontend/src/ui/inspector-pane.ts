@@ -2994,7 +2994,7 @@ export function mountInspector(host: HTMLElement, engine: Engine): void {
     const from = Math.min(400, Math.max(25, Number(ttFrom?.value) || 100)) / 100;
     const to = Math.min(400, Math.max(25, Number(ttTo?.value) || 100)) / 100;
     engine.dispatch({ type: "set-time-track", points: [{ at: 0, speed: from }, { at: end, speed: to }] });
-    setText(notice, `Time track: playback from ${Math.round(from * 100)}% at the start to ${Math.round(to * 100)}% at ${(end / doc.sampleRate).toFixed(2)} s, pitch following; exports are not affected`);
+    setText(notice, `Time track: playback from ${Math.round(from * 100)}% at the start to ${Math.round(to * 100)}% at ${(end / doc.sampleRate).toFixed(2)} s, pitch following; exports follow it`);
   });
   // AU-36: a drawn time track, five points of (place in the session %, speed %), linear or logarithmic between them
   const ttCurve = body.querySelector<HTMLElement>("[data-tt-curve]");

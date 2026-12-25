@@ -114,7 +114,7 @@ def _with_cues(wav: bytes, document: dict, start: int = 0, frames: int | None = 
 
     spans = [(int(m.get("at", 0)), int(m.get("at", 0)), str(m.get("label") or "")) for m in (document.get("markers") or [])]
     spans += [(int(r.get("start", 0)), max(int(r.get("start", 0)), int(r.get("end", 0))), str(r.get("label") or "")) for r in (document.get("regions") or [])]
-    places = [p for first, last, _ in spans for p in (first, last)]
+    places = render.output_frames(document, [p for first, last, _ in spans for p in (first, last)])
     points = [(first, label, last - first) for (_, _, label), first, last in zip(spans, places[::2], places[1::2])]
     if start or frames is not None:
         limit = frames if frames is not None else 1 << 62

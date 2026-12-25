@@ -79,13 +79,13 @@ def bus_places_for(doc: dict, own_buses: list[tuple[int, int]]) -> list[tuple[in
 
 
 def wav_float(channels: np.ndarray, rate: int, mask: int) -> bytes:
-    """Channels (frames by channels) as a 32-bit float WAVE_FORMAT_EXTENSIBLE file with the given speaker mask."""
+    """Channels (frames by channels) as a 32-bit float WAVE_FORMAT_EXTENSIBLE file with the given speaker mask, as RF64
+    where its size passes what a RIFF header holds."""
     n = channels.shape[1]
-    data = channels.astype("<f4").tobytes()
+    data = render.as_bytes(channels)
     guid = struct.pack("<IHH8s", 0x00000003, 0x0000, 0x0010, bytes([0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71]))  # IEEE float
     fmt = struct.pack("<HHIIHHHHI", 0xFFFE, n, rate, rate * 4 * n, 4 * n, 32, 22, 32, mask) + guid
-    body = b"WAVE" + b"fmt " + struct.pack("<I", len(fmt)) + fmt + b"data" + struct.pack("<I", len(data)) + data
-    return b"RIFF" + struct.pack("<I", len(body)) + body
+    return render.wav_head(b"fmt " + struct.pack("<I", len(fmt)) + fmt, len(data), len(channels)) + data
 
 
 def wav_51(channels: np.ndarray, rate: int) -> bytes:
@@ -115,7 +115,7 @@ def render_layout(doc: dict, layout: int, start: int = 0, stop: int | None = Non
     row = table.get(layout) or table[0]
     out, rate = _bus(doc, row["id"], start, stop)
     names = [c["name"] for c in row["channels"]]
-    levels = {name: round(20 * math.log10(max(1e-12, float(np.abs(out[:, k]).max()))), 2) for k, name in enumerate(names)}
+    levels = {name: round(20 * math.log10(max(1e-12, render.peak_of(out[:, k]))), 2) for k, name in enumerate(names)}
     return {"wav": wav_float(out, rate, row["mask"]), "frames": len(out), "sampleRate": rate, "levels": levels, "names": names, "mask": row["mask"], "layout": row["name"]}
 
 
@@ -127,7 +127,7 @@ def render_foa(doc: dict, start: int = 0, stop: int | None = None) -> dict:
     ambisonics through the same bus, each placed track encoded by its direction and elevation, unplaced ones ahead."""
     out, rate = _bus(doc, 1, start, stop)
     foa = out[:, :4]
-    levels = {name: round(20 * math.log10(max(1e-12, float(np.abs(foa[:, k]).max()))), 2) for k, name in enumerate(FOA_CHANNELS)}
+    levels = {name: round(20 * math.log10(max(1e-12, render.peak_of(foa[:, k]))), 2) for k, name in enumerate(FOA_CHANNELS)}
     return {"wav": wav_foa(foa, rate), "frames": len(foa), "sampleRate": rate, "levels": levels}
 
 
@@ -160,14 +160,15 @@ def _bus(doc: dict, fmt: int, start: int = 0, stop: int | None = None) -> tuple[
         places = [(len(clips), [0.0, 1.0, 0.0, 100.0, 0.0, -120.0])]  # nothing placed on a clip: still the bus
     chains, processors = render.native_chains(chains)
     chains, hosted = render.native_plugins(chains)
-    if start < 0 or (stop is not None and stop <= start):
-        raise render.RenderError("the range must start at 0 or later and end after it starts")
-    length = max(1, end) if stop is None else max(1, end, int(stop))
+    render.check_range(start, stop)
+    length = max(1, end) if stop is None or doc.get("timeTrack") else max(1, end, int(stop))
     master_db, master_pts = render.master_lane(doc)
     if master_pts:
         envelopes.append((master_pts, True))
     interleaved, _, _ = render.core_mix(native, hosted, loaded, clips, length, buses, envelopes, master_db, float(rate), fx, [], chains, fx_auto, comps, places, False, fmt, processors, bus_auto, render.PAN_LAWS.get(doc.get("panLaw"), 0), len(envelopes) if master_pts else 0, render.bus_outs(doc) + routes, on_buses, hosted, keys)
-    out = np.frombuffer(bytes(interleaved), dtype="<f4").reshape(-1, native.surround_channels(fmt)).astype(np.float64)
+    out = render.follow_time_track(doc, np.frombuffer(bytes(interleaved), dtype="<f4").reshape(-1, native.surround_channels(fmt)))
     if start >= len(out):
         raise render.RenderError("the range starts after the session ends")
+    if stop is not None and int(stop) > len(out):
+        out = np.concatenate([out, np.zeros((int(stop) - len(out), out.shape[1]), dtype="<f4")])
     return out[start : len(out) if stop is None else int(stop)], rate
