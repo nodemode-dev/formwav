@@ -5,6 +5,8 @@ clip's truth in the document; after an edit they are rendered again through /api
 
 from __future__ import annotations
 
+import asyncio
+
 import numpy as np
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -283,7 +285,7 @@ async def load_soundfont(request: Request, preset: int | None = None) -> dict:
     data = await request.body()
     label = unquote(request.headers.get("x-filename", "SoundFont.sf2")).rsplit("/", 1)[-1].rsplit(".", 1)[0][:80] or "SoundFont"
     try:
-        return soundfont.load_sf2(data, preset, label)
+        return await asyncio.to_thread(soundfont.load_sf2, data, preset, label)
     except soundfont.SoundFontError as err:
         raise HTTPException(status_code=422, detail=str(err)) from err
     except media.MediaError as err:
@@ -409,14 +411,14 @@ async def import_midi(request: Request, rate: int = 48000) -> dict:
     track's, as before."""
     data = await request.body()
     try:
-        song = midi.read_song(data)
+        song = await asyncio.to_thread(midi.read_song, data)
     except midi.MidiError as err:
         raise HTTPException(status_code=422, detail=str(err)) from err
     if not song["tracks"]:
         raise HTTPException(status_code=422, detail="the file has no notes")
     base = (request.headers.get("x-filename") or "notes.mid").rsplit(".", 1)[0]
     for track in song["tracks"]:
-        track["media"] = _render(track["notes"], rate, Patch(), track["name"] if len(song["tracks"]) > 1 else base)
+        track["media"] = await asyncio.to_thread(_render, track["notes"], rate, Patch(), track["name"] if len(song["tracks"]) > 1 else base)
     first = song["tracks"][0]
     return {**song, "notes": first["notes"], "media": first["media"]}
 

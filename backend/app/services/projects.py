@@ -350,18 +350,19 @@ def adopt(source: Path, title: str, move: bool = False) -> str:
     if not stem[0].isalnum():
         stem = f"Session {stem}"[:72]
     size, digest = source.stat().st_size, None
-    for n in range(1, 100):
-        name = stem if n == 1 else f"{stem} ({n})"
-        target = _path(name)
-        if not target.exists():
-            (shutil.move if move else shutil.copyfile)(str(source), str(target))
-            return name
-        if target.stat().st_size == size:
-            digest = digest or _digest(source)
-            if _digest(target) == digest:
-                if move:
-                    source.unlink()
+    with _SAVE_LOCK:  # two files of one name arriving together, or one and a save, never take the same place
+        for n in range(1, 100):
+            name = stem if n == 1 else f"{stem} ({n})"
+            target = _path(name)
+            if not target.exists():
+                (shutil.move if move else shutil.copyfile)(str(source), str(target))
                 return name
+            if target.stat().st_size == size:
+                digest = digest or _digest(source)
+                if _digest(target) == digest:
+                    if move:
+                        source.unlink()
+                    return name
     raise ProjectError("too many sessions share this name")
 
 

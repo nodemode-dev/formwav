@@ -1,10 +1,10 @@
+import asyncio
 import os
 import tempfile
 from pathlib import Path
 from urllib.parse import unquote
 
 from fastapi import APIRouter, Body, HTTPException, Request, Response
-from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
 from ..core.paths import media_dir
@@ -52,7 +52,7 @@ async def import_media(request: Request) -> dict:
             raise HTTPException(400, "the request carried no audio")
         if most and size > most:
             raise HTTPException(415, media.too_large(size))
-        return await run_in_threadpool(media.import_audio_file, name, Path(tmp), rate)
+        return await asyncio.to_thread(media.import_audio_file, name, Path(tmp), rate)
     except media.CoreMissing as err:
         raise HTTPException(503, str(err)) from err
     except media.MediaError as err:
@@ -76,11 +76,11 @@ async def import_picture(request: Request) -> dict:
     if len(data) > (most := min(media.MAX_IMPORT_BYTES, MAX_PICTURE_BYTES)):
         raise HTTPException(413, media.too_large(len(data), most))
     try:
-        info = picture.import_picture(name, data)
+        info = await asyncio.to_thread(picture.import_picture, name, data)
     except media.MediaError as err:
         raise HTTPException(415, str(err)) from err
     try:
-        audio = media.import_audio(name, data, _rate(request.query_params.get("rate")))
+        audio = await asyncio.to_thread(media.import_audio, name, data, _rate(request.query_params.get("rate")))
     except media.MediaError:
         audio = None
     return {"picture": info, "audio": audio}
@@ -516,7 +516,7 @@ async def media_draw(media_id: str, request: Request) -> dict:
     try:
         body = await request.json()
         channel = body.get("channel")
-        return tools.draw(media_id, int(body.get("start", 0)), list(body.get("values", [])), None if channel is None else int(channel))
+        return await asyncio.to_thread(tools.draw, media_id, int(body.get("start", 0)), list(body.get("values", [])), None if channel is None else int(channel))
     except KeyError as err:
         raise HTTPException(404, "no media with that id") from err
     except (media.MediaError, TypeError, ValueError) as err:
@@ -530,7 +530,7 @@ async def roomtone_gap(request: Request) -> dict:
     try:
         b = await request.json()
         edge = lambda e: (str(e["media"]), float(e["from"]), float(e["to"]))  # noqa: E731
-        return tools.gap_tone(edge(b["left"]), edge(b["right"]) if b.get("right") else None, float(b["seconds"]), str(b.get("seed", "")))
+        return await asyncio.to_thread(tools.gap_tone, edge(b["left"]), edge(b["right"]) if b.get("right") else None, float(b["seconds"]), str(b.get("seed", "")))
     except KeyError as err:
         raise HTTPException(404 if "media" not in str(err) and "left" not in str(err) and "seconds" not in str(err) else 422, f"missing or unknown {err}") from err
     except (TypeError, ValueError, media.MediaError) as err:
@@ -550,7 +550,7 @@ async def media_room_tone(media_id: str, request: Request) -> dict:
     except (KeyError, TypeError, ValueError) as err:
         raise HTTPException(422, "send learnFrom, learnTo, fillFrom and fillTo in seconds") from err
     try:
-        return tools.room_tone(media_id, str(b.get("learnMedia", media_id)), *times)
+        return await asyncio.to_thread(tools.room_tone, media_id, str(b.get("learnMedia", media_id)), *times)
     except KeyError as err:
         raise HTTPException(404, "no media with that id") from err
     except media.MediaError as err:
@@ -657,7 +657,7 @@ async def media_transcript_speakers(media_id: str, request: Request) -> dict:
     try:
         b = await request.json() if (await request.body()) else {}
         count = int(b["speakers"]) if isinstance(b, dict) and b.get("speakers") else None
-        return transcript.diarize(media_id, count, str(b.get("model", "")) if isinstance(b, dict) else "")
+        return await asyncio.to_thread(transcript.diarize, media_id, count, str(b.get("model", "")) if isinstance(b, dict) else "")
     except KeyError as err:
         raise HTTPException(404, "no media with that id") from err
     except (media.MediaError, ValueError, TypeError) as err:

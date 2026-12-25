@@ -80,6 +80,7 @@ backend/
 
 ## Table of contents
 
+- [The engine answers while a file is imported (v2.49.2)](#imports-in-threads)
 - [The Drive folder follows the account (v2.49.2)](#drive-folder)
 - [An AAF's clips sit where its editor had them (v2.49.2)](#aaf-places)
 - [Files of hours: streamed in, stored without a copy in memory (v2.49.2)](#long-files)
@@ -187,6 +188,16 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## routers/media.py, projects.py, room.py, midi.py, services/projects.py, services/transcript.py · The engine answers while a file is imported (v2.49.2) {#imports-in-threads}
+
+- refers-to: routers/media.py :: `import_media`, `import_picture`, `media_draw`, `roomtone_gap`, `media_room_tone`, `media_transcript_speakers`; routers/projects.py :: `import_aup`, `import_omf` (`_omf_session`), `import_aaf`, `open_clips_file`, `upload_project`; routers/room.py :: `take`; routers/midi.py :: `load_soundfont`, `import_midi`; services/projects.py :: `adopt`; services/transcript.py :: `diarize`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- These routes are `async` because they read the request's body, and did their work on the event loop: while ffmpeg decoded a two hour MP3 no other request was answered, so a playing long file ran out of pieces. The work runs in a thread now (`asyncio.to_thread`); a plain `def` route already does.
+- Two things the event loop had kept apart by accident: `adopt` takes the save lock, so two uploads of one name cannot choose the same place, and `diarize` reads the transcript again before it writes the labels, so a word corrected while it measured the voices stays corrected. `media_transcript_word` stays on the loop: it is a read and a write of one small file.
+- The core's side of this, renders and measurements, is in ../native/HASHOUT_LOG.md#detached-core.
+- Checked with each import replaced by one that takes a second: another request waited 1 to 2 s before and is answered at once now, on all fourteen.
 
 ## routers/cloud.py · The Drive folder follows the account (v2.49.2) {#drive-folder}
 

@@ -1,3 +1,4 @@
+import asyncio
 import re
 from pathlib import Path
 
@@ -16,8 +17,8 @@ async def import_aup(request: Request) -> dict:
         raise HTTPException(400, "the request carried no file")
     try:
         if data.startswith(b"SQLite format 3\x00"):  # AU-33: an .aup3 project
-            return aup_project.import_aup3(data, request.headers.get("x-filename", "Imported project.aup3").rsplit("/", 1)[-1].rsplit(".", 1)[0])
-        return aup_project.import_aup_zip(data)
+            return await asyncio.to_thread(aup_project.import_aup3, data, request.headers.get("x-filename", "Imported project.aup3").rsplit("/", 1)[-1].rsplit(".", 1)[0])
+        return await asyncio.to_thread(aup_project.import_aup_zip, data)
     except media.MediaError as err:
         raise HTTPException(422, str(err)) from err
 
@@ -26,14 +27,18 @@ async def import_aup(request: Request) -> dict:
 async def import_omf(request: Request) -> dict:
     """R11: an OMF 2 file's timeline as tracks of clips (services/omf.py), its audio from its own media data, or, for an
     .omf whose audio lives beside it, from a zip of the .omf and those files."""
+    data = await request.body()
+    if not data:
+        raise HTTPException(400, "the request carried no file")
+    return await asyncio.to_thread(_omf_session, data)
+
+
+def _omf_session(data: bytes) -> dict:
     import io
     import zipfile
 
     from ..services import omf
 
-    data = await request.body()
-    if not data:
-        raise HTTPException(400, "the request carried no file")
     beside: dict[str, bytes] = {}
     if data[:2] == b"PK":
         try:
@@ -61,7 +66,7 @@ async def import_aaf(request: Request) -> dict:
     if not data:
         raise HTTPException(400, "the request carried no file")
     try:
-        return aaf.import_aaf(data)
+        return await asyncio.to_thread(aaf.import_aaf, data)
     except media.MediaError as err:
         raise HTTPException(422, str(err)) from err
 
@@ -212,7 +217,7 @@ def clips_file(group: dict = Body(...)) -> Response:
 async def open_clips_file(request: Request) -> dict:
     """A .fwclips file read back: its media brought in, its clips returned track by track."""
     try:
-        return projects.unpack_clips(await request.body())
+        return await asyncio.to_thread(projects.unpack_clips, await request.body())
     except projects.ProjectError as err:
         raise HTTPException(400, str(err)) from err
     except (media.CoreMissing, media.MediaError) as err:
@@ -258,7 +263,7 @@ async def upload_project(request: Request) -> dict:
                 out.write(block)
         if part.stat().st_size == 0:
             raise HTTPException(400, "the file arrived empty")
-        name = projects.adopt(part, Path(title).stem, move=True)
+        name = await asyncio.to_thread(projects.adopt, part, Path(title).stem, move=True)
     except projects.ProjectError as err:
         raise HTTPException(400, str(err)) from err
     finally:
