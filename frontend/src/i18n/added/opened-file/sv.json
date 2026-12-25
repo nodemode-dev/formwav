@@ -1,0 +1,6 @@
+{
+  "Opened a copy of {a}: Save writes the copy, not the file it came from": "Öppnade en kopia av {a}: Spara skriver till kopian, inte till den ursprungliga filen",
+  "The file has changed since formwav opened it. Replace it with this session? What it holds now will be lost.": "Filen har ändrats sedan formwav öppnade den. Ersätta den med den här sessionen? Det den innehåller nu går förlorat.",
+  "Not saved: the file was kept as it is": "Inte sparat: filen lämnades som den är",
+  "Opened {a}; Saved sessions has a later version of it, from when Save wrote a copy": "Öppnade {a}; under Sparade sessioner finns en senare version från när Spara skrev till en kopia"
+}

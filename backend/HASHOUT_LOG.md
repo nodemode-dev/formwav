@@ -80,6 +80,7 @@ backend/
 
 ## Table of contents
 
+- [A session file opened from a folder is saved there (v2.49.2)](#open-in-place)
 - [File names keep their letters in every script (v2.49.2)](#names-any-script)
 - [The engine answers while a file is imported (v2.49.2)](#imports-in-threads)
 - [The Drive folder follows the account (v2.49.2)](#drive-folder)
@@ -189,6 +190,16 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## services/projects.py, routers/projects.py, routers/cloud.py · A session file opened from a folder is saved there (v2.49.2) {#open-in-place}
+
+- refers-to: services/projects.py :: `session_file`, `open_file`, `_later_copy`, `_open`, `save_file`, `_write`, `_stored_media`, `_stamp`, `_unchanged`, `FileChanged`; routers/projects.py :: `open_project_file`, `save_project_file` (POST /projects/save-file), `put_autosave` (`file`), `save_project`; routers/cloud.py :: `UploadInput.file`, `_export`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- `open_file` opens the .fmw where it is, in place of `adopt`; why is in ../frontend/HASHOUT_LOG.md#opened-file. A path that is one of the saved sessions opens by its name.
+- `save_file` writes the session whole to a file beside it, syncs it and swaps it in, as `save` always did (both use `_write`), keeping the file's permissions. The folder must be writable: a write over the file itself could leave half a session.
+- `stamp` is the modification time in nanoseconds and the size, as text, since the number is larger than a page can hold. The revision alone would not tell two sessions of one name apart. It is looked at before the work and again just before the swap. A file that is gone is written anew.
+- Only an absolute path to a .fmw is written. A file that cannot be written (read-only, a full disk, a folder without permission) is a 400 with the system's reason; it was a bare 500, for the saved sessions too.
 
 ## services/projects.py, routers/projects.py, routers/midi.py, ../frontend/src/ui/import.ts · File names keep their letters in every script (v2.49.2) {#names-any-script}
 

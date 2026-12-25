@@ -1,0 +1,6 @@
+{
+  "Opened a copy of {a}: Save writes the copy, not the file it came from": "Открыта копия {a}: «Сохранить» записывает в копию, а не в исходный файл",
+  "The file has changed since formwav opened it. Replace it with this session? What it holds now will be lost.": "Файл изменился с тех пор, как formwav его открыл. Заменить его этой сессией? Его текущее содержимое будет потеряно.",
+  "Not saved: the file was kept as it is": "Не сохранено: файл оставлен как есть",
+  "Opened {a}; Saved sessions has a later version of it, from when Save wrote a copy": "Открыто: {a}; в сохранённых сессиях есть более новая версия с тех пор, когда «Сохранить» записывало в копию"
+}

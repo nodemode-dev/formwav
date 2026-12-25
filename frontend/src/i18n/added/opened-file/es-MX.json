@@ -1,0 +1,6 @@
+{
+  "Opened a copy of {a}: Save writes the copy, not the file it came from": "Se abrió una copia de {a}: Guardar escribe en la copia, no en el archivo original",
+  "The file has changed since formwav opened it. Replace it with this session? What it holds now will be lost.": "El archivo cambió desde que formwav lo abrió. ¿Reemplazarlo por esta sesión? Lo que contiene ahora se perderá.",
+  "Not saved: the file was kept as it is": "No se guardó: el archivo se dejó como está",
+  "Opened {a}; Saved sessions has a later version of it, from when Save wrote a copy": "Se abrió {a}; en Sesiones guardadas hay una versión más reciente, de cuando Guardar escribía en una copia"
+}

@@ -79,6 +79,7 @@ class ImportInput(BaseModel):
 
 class UploadInput(BaseModel):
     project: str | None = None
+    file: str | None = None  # the session's own .fmw, when it was opened from one outside the saved sessions
     mediaId: str | None = None
 
 
@@ -345,6 +346,12 @@ def _upload(name: str, path: Path, filename: str, report) -> dict:
 
 def _export(body: UploadInput) -> tuple[Path, str]:
     """A saved session (its .fmw holds the document and its media, so it reopens anywhere) or one media file."""
+    if body.file:
+        try:
+            path = projects.session_file(body.file)
+        except projects.ProjectError as failure:
+            raise HTTPException(404, str(failure)) from failure
+        return path, path.name
     if body.project:
         path = projects._path(body.project)
         if not path.is_file():

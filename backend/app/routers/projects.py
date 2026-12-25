@@ -144,7 +144,7 @@ def put_autosave(body: dict = Body(...), run: str = "session") -> dict:
         raise HTTPException(400, "document must be a session")
     path = _autosave_file(run)
     tmp = path.with_suffix(".tmp")
-    record = {"name": str(body.get("name") or "Untitled session")[:200], "savedAt": time.time(), "document": doc}
+    record = {"name": str(body.get("name") or "Untitled session")[:200], "savedAt": time.time(), "file": body.get("file"), "document": doc}
     tmp.write_text(json.dumps(record))
     os.replace(tmp, path)
     return {"savedAt": record["savedAt"]}
@@ -166,13 +166,13 @@ def get_autosave(full: bool = False, run: str | None = None) -> dict:
         except (OSError, ValueError):
             continue
         doc = record.get("document") or {}
-        found.append(({"run": path.stem, "name": record.get("name"), "savedAt": record.get("savedAt"), "tracks": len(doc.get("tracks") or []), "clips": sum(len(t.get("clips") or []) for t in doc.get("tracks") or [])}, doc))
+        found.append(({"run": path.stem, "name": record.get("name"), "savedAt": record.get("savedAt"), "tracks": len(doc.get("tracks") or []), "clips": sum(len(t.get("clips") or []) for t in doc.get("tracks") or [])}, record))
     if not found:
         return {"exists": False}
     found.sort(key=lambda f: f[0]["savedAt"] or 0, reverse=True)
-    newest, doc = found[0]
+    newest, record = found[0]
     summary = {"exists": True, **newest, "kept": [kept for kept, _ in found]}
-    return {**summary, "document": doc} if full else summary
+    return {**summary, "file": record.get("file"), "document": record.get("document") or {}} if full else summary
 
 
 @router.delete("/autosave")
@@ -200,6 +200,8 @@ def save_project(name: str, document: dict = Body(...), base: int | None = None)
         raise HTTPException(409, {"message": message, "revision": err.current}) from err
     except projects.ProjectError as err:
         raise HTTPException(400, str(err)) from err
+    except OSError as err:
+        raise HTTPException(400, f"the file could not be written ({err.strerror or err})") from err
 
 
 @router.post("/projects/clips-file")
@@ -246,6 +248,22 @@ def open_project_file(body: dict = Body(...)) -> dict:
         raise HTTPException(503, str(err)) from err
     except (projects.ProjectError, media.MediaError) as err:
         raise HTTPException(400, str(err)) from err
+    except OSError as err:
+        raise HTTPException(400, f"the file could not be read ({err.strerror or err})") from err
+
+
+@router.post("/projects/save-file")
+def save_project_file(body: dict = Body(...)) -> dict:
+    """{"path", "stamp", "document"}: the session saved to the .fmw it was opened from (projects.save_file); 409 with
+    the file's present stamp when it has changed since."""
+    try:
+        return projects.save_file(str(body.get("path", "")), body.get("document"), str(body.get("stamp", "")))
+    except projects.FileChanged as err:
+        raise HTTPException(409, {"message": str(err), "stamp": err.stamp}) from err
+    except projects.ProjectError as err:
+        raise HTTPException(400, str(err)) from err
+    except OSError as err:
+        raise HTTPException(400, f"the file could not be written ({err.strerror or err})") from err
 
 
 @router.post("/projects/upload")

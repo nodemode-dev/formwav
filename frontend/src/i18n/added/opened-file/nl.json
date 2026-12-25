@@ -1,0 +1,6 @@
+{
+  "Opened a copy of {a}: Save writes the copy, not the file it came from": "Een kopie van {a} is geopend: Opslaan schrijft naar de kopie, niet naar het oorspronkelijke bestand",
+  "The file has changed since formwav opened it. Replace it with this session? What it holds now will be lost.": "Het bestand is gewijzigd sinds formwav het opende. Vervangen door deze sessie? De huidige inhoud gaat verloren.",
+  "Not saved: the file was kept as it is": "Niet opgeslagen: het bestand is gelaten zoals het is",
+  "Opened {a}; Saved sessions has a later version of it, from when Save wrote a copy": "{a} geopend; bij Opgeslagen sessies staat een nieuwere versie, van toen Opslaan naar een kopie schreef"
+}

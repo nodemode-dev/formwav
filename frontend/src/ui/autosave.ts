@@ -1,7 +1,9 @@
 import type { Engine } from "../engine";
 import type { SessionDoc } from "../engine/document";
+import type { SessionFile } from "../io/projects-client";
 import { setText } from "../vendor/nodemode/dom-stable";
 import { dropWork, keepWork } from "./autosave-slot";
+import { sessionFile } from "./projects";
 import { KEPT_SESSION, mayReplace } from "./replace-guard";
 
 /**
@@ -20,7 +22,7 @@ export function mountAutosave(host: HTMLElement, engine: Engine): void {
   let saved: SessionDoc = last;
   let busy = false;
   const keep = (doc: SessionDoc) =>
-    keepWork({ name: nameField?.value.trim() || "Untitled session", document: doc }).then((ok) => {
+    keepWork({ name: nameField?.value.trim() || "Untitled session", file: sessionFile(), document: doc }).then((ok) => {
       if (ok) last = doc;
       return ok;
     });
@@ -83,14 +85,14 @@ export function mountAutosave(host: HTMLElement, engine: Engine): void {
           setText(notice, "Discarded the unsaved work");
           continue;
         }
-        const full = (await (await fetch(`/api/autosave?run=${kept.run}&full=1`)).json()) as { name?: string; document?: SessionDoc };
+        const full = (await (await fetch(`/api/autosave?run=${kept.run}&full=1`)).json()) as { name?: string; file?: SessionFile | null; document?: SessionDoc };
         if (!full.document) return;
         if (!mayReplace(engine, saved)) {
           setText(notice, KEPT_SESSION);
           return;
         }
         engine.loadDocument(full.document);
-        host.dispatchEvent(new CustomEvent("fw-recovered"));
+        host.dispatchEvent(new CustomEvent("fw-recovered", { detail: { name: full.name ?? "", file: full.file } }));
         if (nameField && full.name && nameField.value !== full.name) {
           nameField.value = full.name;
           nameField.dispatchEvent(new Event("input", { bubbles: true }));

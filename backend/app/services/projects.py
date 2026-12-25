@@ -3,6 +3,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -28,6 +29,14 @@ class RevisionConflict(Exception):
     def __init__(self, current: int) -> None:
         super().__init__(f"the saved session is at revision {current}")
         self.current = current
+
+
+class FileChanged(Exception):
+    """The .fmw a session was opened from is not as the window last saw it; `stamp` is how it is now."""
+
+    def __init__(self, stamp: str) -> None:
+        super().__init__("the file has changed since the session was opened from it")
+        self.stamp = stamp
 
 
 _SAVE_LOCK = threading.Lock()
@@ -172,44 +181,86 @@ def thumbnail(name: str) -> bytes:
 
 def save(name: str, doc: object, base: int | None = None) -> dict:
     path = _path(name)
+    ids = _stored_media(doc)
+    picture = _thumbnail(doc)
+    with _SAVE_LOCK:
+        current = _current_revision(path)
+        if base is not None and base != current:
+            raise RevisionConflict(current)
+        return _write(path, doc, ids, picture, current + 1)
+
+
+def _stored_media(doc: object) -> set[str]:
     ids = _media_ids(doc)
     for mid in ids:
         try:
             media.media_info(mid)
         except KeyError as err:
             raise ProjectError("the session uses media the engine no longer has") from err
+    return ids
+
+
+def _write(path: Path, doc: dict, ids: set[str], picture: bytes | None, revision: int, stamp: str | None = None) -> dict:
+    """The session as a .fmw: written whole to a file beside it, then swapped in. With `stamp`, only over the file that
+    has it (or over none)."""
+    manifest = {
+        "format": FORMAT,
+        "formatVersion": FORMAT_VERSION,
+        "app": "formwav",
+        "appVersion": VERSION,
+        "name": path.stem,
+        "revision": revision,
+        "savedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        **({"thumbnail": "thumbnail.png"} if picture else {}),
+    }
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-", suffix=".fmw")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            with zipfile.ZipFile(fh, "w", compression=zipfile.ZIP_DEFLATED) as z:
+                z.writestr("manifest.json", json.dumps(manifest, indent=2))
+                z.writestr("session.json", json.dumps(doc))
+                if picture:
+                    z.writestr("thumbnail.png", picture, compress_type=zipfile.ZIP_STORED)
+                for mid in sorted(ids):
+                    z.write(media_dir() / f"{mid}.wav", f"media/{mid}.wav", compress_type=zipfile.ZIP_STORED)
+            fh.flush()
+            os.fsync(fh.fileno())
+        if stamp is not None and path.exists():
+            shutil.copymode(path, tmp)
+            _unchanged(path, stamp)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+    return _summary(path, manifest, doc)
+
+
+def _stamp(path: Path) -> str:
+    st = path.stat()
+    return f"{st.st_mtime_ns}-{st.st_size}"
+
+
+def _unchanged(path: Path, stamp: str) -> None:
+    if path.exists() and _stamp(path) != stamp:
+        raise FileChanged(_stamp(path))
+
+
+def save_file(path_text: str, doc: object, stamp: str) -> dict:
+    """The session saved to the .fmw it was opened from (open_file), wherever that is. `stamp` is the file as the window
+    last saw it; one changed since raises FileChanged, and the window asks before it saves over that one."""
+    path = Path(path_text)
+    if path.suffix.lower() != ".fmw" or not path.is_absolute():
+        raise ProjectError("a session is saved to the .fmw file it was opened from")
+    if not path.parent.is_dir():
+        raise ProjectError("the folder this session was opened from is not there now; give the session another name to save it under Saved sessions")
+    if path.exists() and not os.access(path, os.W_OK):
+        raise ProjectError("the file is read-only; give the session another name to save it under Saved sessions")
+    _unchanged(path, stamp)
+    ids = _stored_media(doc)
     picture = _thumbnail(doc)
     with _SAVE_LOCK:
-        current = _current_revision(path)
-        if base is not None and base != current:
-            raise RevisionConflict(current)
-        manifest = {
-            "format": FORMAT,
-            "formatVersion": FORMAT_VERSION,
-            "app": "formwav",
-            "appVersion": VERSION,
-            "name": path.stem,
-            "revision": current + 1,
-            "savedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            **({"thumbnail": "thumbnail.png"} if picture else {}),
-        }
-        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-", suffix=".fmw")
-        try:
-            with os.fdopen(fd, "wb") as fh:
-                with zipfile.ZipFile(fh, "w", compression=zipfile.ZIP_DEFLATED) as z:
-                    z.writestr("manifest.json", json.dumps(manifest, indent=2))
-                    z.writestr("session.json", json.dumps(doc))
-                    if picture:
-                        z.writestr("thumbnail.png", picture, compress_type=zipfile.ZIP_STORED)
-                    for mid in sorted(ids):
-                        z.write(media_dir() / f"{mid}.wav", f"media/{mid}.wav", compress_type=zipfile.ZIP_STORED)
-                fh.flush()
-                os.fsync(fh.fileno())
-            os.replace(tmp, path)
-        except BaseException:
-            Path(tmp).unlink(missing_ok=True)
-            raise
-        return _summary(path, manifest, doc)
+        saved = _write(path, doc, ids, picture, _current_revision(path) + 1, stamp)
+        return {**saved, "stamp": _stamp(path)}
 
 
 def _read(path: Path) -> tuple[dict, dict, zipfile.ZipFile]:
@@ -242,10 +293,14 @@ def _older(version: str, than: tuple[int, ...]) -> bool:
         return True
 
 
-def open_project(name: str, near: list[Path] | None = None) -> dict:
+def open_project(name: str) -> dict:
     path = _path(name)
     if not path.exists():
         raise KeyError(name)
+    return _open(path, [])
+
+
+def _open(path: Path, near: list[Path]) -> dict:
     try:
         manifest, doc, z = _read(path)
     except zipfile.BadZipFile as err:
@@ -267,7 +322,8 @@ def open_project(name: str, near: list[Path] | None = None) -> dict:
     if isinstance(pic, dict) and pic.get("id"):
         from . import picture
 
-        folders = [*(near or []), path.parent, *[p for p in path.parent.parent.iterdir() if p.is_dir() and p != path.parent]]
+        own = projects_dir()
+        folders = [*near, own, *[p for p in own.parent.iterdir() if p.is_dir() and p != own]]
         if not picture.relink(pic, folders):
             missing.append(str(pic.get("name", "")))
     return {"name": path.stem, "savedAt": manifest.get("savedAt"), "revision": int(manifest.get("revision", 1)), "document": doc, "missing": missing}
@@ -323,14 +379,45 @@ def unpack_clips(data: bytes) -> dict:
     return doc
 
 
-def open_file(path_text: str) -> dict:
-    """A .fmw from anywhere on this machine (the desktop app hands over a session file the user opened): checked to be
-    a formwav session, copied into the sessions under its own name, or "name (2)" and on when a different session
-    already has it (the same file twice reuses its copy), then opened like any saved session."""
-    source = Path(path_text).expanduser()
-    if source.suffix.lower() != ".fmw" or not source.is_file():
+def session_file(path_text: str) -> Path:
+    """A .fmw anywhere on this machine, by its real path, checked to be a formwav session."""
+    path = Path(path_text).expanduser()
+    if path.suffix.lower() != ".fmw" or not path.is_file():
         raise ProjectError("open a .fmw file that exists on this machine")
-    return open_project(adopt(source, source.stem), [source.parent])
+    path = path.resolve()
+    try:
+        _, _, z = _read(path)
+        z.close()
+    except zipfile.BadZipFile as err:
+        raise ProjectError("the file is damaged or is not a formwav session") from err
+    return path
+
+
+def open_file(path_text: str) -> dict:
+    """A .fmw from anywhere on this machine (the desktop app hands over a session file the user opened), opened where it
+    is: "file" is its path and "stamp" how it was, which the window gives back to save to it (save_file). One of
+    formwav's own sessions opens by its name. "later" tells of a later version among them, from the versions that
+    copied a file they opened and saved the copy."""
+    path = session_file(path_text)
+    try:
+        if _path(path.stem).resolve() == path:
+            return open_project(path.stem)
+    except ProjectError:
+        pass  # a name no session of formwav's own can have
+    stamp = _stamp(path)
+    opened = _open(path, [path.parent])
+    return {**opened, "file": str(path), "stamp": stamp, "later": _later_copy(opened)}
+
+
+def _later_copy(opened: dict) -> bool:
+    """Whether the sessions hold one of the same name and some of the same audio, saved after the one opened."""
+    try:
+        manifest, doc, z = _read(_path(opened["name"]))
+        z.close()
+        shared = _media_ids(doc) & set(opened["document"]["media"])
+    except (ProjectError, zipfile.BadZipFile, OSError):
+        return False
+    return bool(shared) and int(manifest.get("revision", 1)) > opened["revision"] and str(manifest.get("savedAt") or "") > str(opened["savedAt"] or "")
 
 
 def _digest(path: Path) -> str:
@@ -345,8 +432,6 @@ def adopt(source: Path, title: str, move: bool = False) -> str:
     """A .fmw checked to be a formwav session and put among the sessions under its own name, or "name (2)" and on when a
     different session already has it (the same file twice reuses its copy); its name. Copied, or moved for a file the
     engine received, in blocks: a session with its media is hundreds of MB, never read into memory whole."""
-    import shutil
-
     try:
         _, _, z = _read(source)
         z.close()

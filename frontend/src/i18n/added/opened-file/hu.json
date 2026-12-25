@@ -1,0 +1,6 @@
+{
+  "Opened a copy of {a}: Save writes the copy, not the file it came from": "Megnyílt {a} másolata: a Mentés a másolatba ír, nem az eredeti fájlba",
+  "The file has changed since formwav opened it. Replace it with this session? What it holds now will be lost.": "A fájl megváltozott, mióta a formwav megnyitotta. Lecseréli erre a munkamenetre? A mostani tartalma elvész.",
+  "Not saved: the file was kept as it is": "Nincs mentve: a fájl változatlan maradt",
+  "Opened {a}; Saved sessions has a later version of it, from when Save wrote a copy": "Megnyitva: {a}; a Mentett munkamenetek között van egy későbbi változata abból az időből, amikor a Mentés másolatba írt"
+}

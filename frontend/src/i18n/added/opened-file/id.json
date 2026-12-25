@@ -1,0 +1,6 @@
+{
+  "Opened a copy of {a}: Save writes the copy, not the file it came from": "Salinan {a} dibuka: Simpan menulis ke salinan, bukan ke file asalnya",
+  "The file has changed since formwav opened it. Replace it with this session? What it holds now will be lost.": "File ini berubah sejak formwav membukanya. Ganti dengan sesi ini? Isinya yang sekarang akan hilang.",
+  "Not saved: the file was kept as it is": "Tidak disimpan: file dibiarkan apa adanya",
+  "Opened {a}; Saved sessions has a later version of it, from when Save wrote a copy": "{a} dibuka; di Sesi tersimpan ada versi yang lebih baru, dari saat Simpan menulis ke salinan"
+}

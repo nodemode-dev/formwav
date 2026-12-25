@@ -17,6 +17,23 @@ export interface OpenedProject {
   document: SessionDoc;
   /** PLAN_v13 S15: the picture's file name when it was not found */
   missing?: string[];
+  /** the .fmw it was opened from, when that is outside the saved sessions, and how the file was then */
+  file?: string;
+  stamp?: string;
+  /** the saved sessions hold a later version of that file */
+  later?: boolean;
+}
+
+/** The .fmw a session was opened from and is saved to, and the file as this window last saw it. */
+export interface SessionFile {
+  path: string;
+  stamp: string;
+}
+
+export class FileChanged extends Error {
+  constructor(readonly stamp: string) {
+    super("the file has changed since the session was opened from it");
+  }
 }
 
 export class RevisionConflict extends Error {
@@ -52,6 +69,24 @@ export async function saveProject(name: string, doc: SessionDoc, base: number | 
   }
   if (!res.ok) throw await failure(res);
   return (await res.json()) as ProjectSummary;
+}
+
+const post = (path: string, body: unknown) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+export async function openFile(path: string): Promise<OpenedProject> {
+  const res = await post("/api/projects/open-file", { path });
+  if (!res.ok) throw await failure(res);
+  return (await res.json()) as OpenedProject;
+}
+
+export async function saveFile(file: SessionFile, doc: SessionDoc): Promise<ProjectSummary & { stamp: string }> {
+  const res = await post("/api/projects/save-file", { ...file, document: doc });
+  if (res.status === 409) {
+    const body = (await res.json().catch(() => ({}))) as { detail?: { stamp?: string } };
+    throw new FileChanged(String(body.detail?.stamp ?? ""));
+  }
+  if (!res.ok) throw await failure(res);
+  return (await res.json()) as ProjectSummary & { stamp: string };
 }
 
 /** PLAN_v13 S12: the demo session the engine makes in code, at `rate`. */

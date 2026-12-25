@@ -185,7 +185,7 @@ export function mountImport(host: HTMLElement, engine: Engine, player: Player): 
     }
     dismiss();
     if (!shown) setText(notice, final);
-    if (openAfter) host.dispatchEvent(new CustomEvent("fw-open-project", { detail: openAfter }));
+    if (openAfter) host.dispatchEvent(new CustomEvent("fw-open-project", { detail: { copy: openAfter } }));
   };
 
   const importAll = (files: FileList, at = 0) => {

@@ -117,6 +117,7 @@ frontend/
 
 ## Table of contents
 
+- [Save writes the file that was opened (v2.49.2)](#opened-file)
 - [A session file opened with the app, and Refresh, ask about unsaved changes (v2.49.2)](#given-file)
 - [Every start of the page keeps its own autosave (v2.49.2)](#autosave-slots)
 - [One question before a session is replaced (v2.49.2)](#one-open)
@@ -252,9 +253,20 @@ frontend/
 
 ---
 
+## ui/projects.ts, io/projects-client.ts, ui/autosave.ts, ui/cloud.ts, ui/import.ts, i18n/added/opened-file (25 files) · Save writes the file that was opened (v2.49.2) {#opened-file}
+
+- refers-to: ui/projects.ts :: `known.file`, `ownFile`, `sessionFile`, `savedSessionPath`, `save`, `takeIn`, `open` (`copied`), `giveFile`, `waiting`, `fw-recovered`; io/projects-client.ts :: `SessionFile`, `FileChanged`, `openFile`, `saveFile`; ui/autosave.ts :: `keep` (`file`); ui/cloud.ts :: the upload; ui/import.ts (`{ copy }`); ../backend/HASHOUT_LOG.md#open-in-place
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- A .fmw opened with the app was copied among the saved sessions and Save wrote the copy, so opening the file again showed the old state as "Song (2)". The owner's decision: Save writes the file the person opened. The window keeps its path and stamp with the session; a save sends both, and when the engine answers that the file has changed since, the window asks before it saves over it.
+- It lasts until the session gets another name in the name field: that saves among the saved sessions, which is also the way out when the file is read-only or its folder is gone. Revert reads the file again, the cloud uploads the file, and an autosave carries path and stamp, so recovered work goes back to its file too.
+- A session opened this way is not in the saved sessions list, since there is no copy any more.
+- A .fmw picked or dropped in the window is still a copy, as the page gets no path from the web view; the notice says so. When the saved sessions hold a later version of the file, from the versions that saved the copy, the notice says that.
+- Both ways in go through `takeIn`, so a template opened from a file starts a new session as well; saving it would have written over the template. A session asked for while a save runs opens after it; it was dropped without a word.
+
 ## ui/projects.ts, ui/desktop.ts, i18n/added/given-file (25 files) · A session file opened with the app, and Refresh, ask about unsaved changes (v2.49.2) {#given-file}
 
-- refers-to: ui/projects.ts :: `openGivenFile`, `giveFile`, `given`, the `beforeunload` listener; ui/desktop.ts :: `guardClose` (listens for `fw-open-file`); ../src-tauri/HASHOUT_LOG.md#open-asks
+- refers-to: ui/projects.ts :: `openGivenFile`, `giveFile`, `waiting`, the `beforeunload` listener; ui/desktop.ts :: `guardClose` (listens for `fw-open-file`); ../src-tauri/HASHOUT_LOG.md#open-asks
 - kind: fix
 - logged: v2.49.2 · 2026-12-25
 - `giveFile` opens a path the shell hands over, at the start (`?open=`) and while the page runs, through the question File > Open asks. A file that comes while a save or another open runs waits for it (the last one wins, as when each navigated). During a take nothing is opened, since the take is not in the document yet and would be lost.
