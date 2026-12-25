@@ -80,6 +80,7 @@ backend/
 
 ## Table of contents
 
+- [An AAF's clips sit where its editor had them (v2.49.2)](#aaf-places)
 - [Files of hours: streamed in, stored without a copy in memory (v2.49.2)](#long-files)
 - [WAVs that were never finished, and 8-bit ones, read as the core reads them (v2.49.2)](#unfinished-wavs)
 - [A media record keeps what its WAV does not say (v2.49.2)](#record-kept)
@@ -185,6 +186,16 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## services/aaf.py · An AAF's clips sit where its editor had them (v2.49.2) {#aaf-places}
+
+- refers-to: services/aaf.py :: `_clips_in`, `import_aaf` (`sound`, `rate`, `media_for`, `unread`, `left_out`), `export_aaf` (`source_in`)
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- Starts and lengths were counted in each media's own samples, so a 44.1 kHz file in a 48 kHz timeline came in early and short. They count the session's samples now: the timeline's own rate where it is an audio rate, else the first media's, as services/omf.py does. `sourceIn` still counts the media's. The export wrote `sourceIn` as it is, though a source clip's start is in the slot's edit units, so formwav's own AAF moved such a clip's audio on its way back.
+- A transition's length overlaps its neighbours; it was added to the position, so everything after a dissolve was late by twice its length. The dissolve itself is still not carried: both clips play through it.
+- Editors write clip gain, fades and pans as an effect around the clip, and only bare source clips were read. `_clips_in` goes into effects, nested scopes, selectors, essence groups and the sequences in them. What holds no clip, or a second input of an effect, is counted in `missing` rather than dropped in silence.
+- A clip plays the slot of the master it names; the first slot was taken for all, so both sides of a two-slot master played the left.
 
 ## services/media.py, routers/media.py, services/effects.py, services/tools.py, services/aup_project.py · Files of hours (v2.49.2) {#long-files}
 
