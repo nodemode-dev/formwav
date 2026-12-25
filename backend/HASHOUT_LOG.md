@@ -80,6 +80,7 @@ backend/
 
 ## Table of contents
 
+- [Exports and measurements of hours work in blocks (v2.49.2)](#long-exports)
 - [A session file opened from a folder is saved there (v2.49.2)](#open-in-place)
 - [File names keep their letters in every script (v2.49.2)](#names-any-script)
 - [The engine answers while a file is imported (v2.49.2)](#imports-in-threads)
@@ -190,6 +191,16 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## services/render.py, services/export.py, services/tools.py, routers/render.py · Exports and measurements of hours work in blocks (v2.49.2) {#long-exports}
+
+- refers-to: services/export.py :: `_dithered`, `encode`, `multichannel`, `frames_of`; services/render.py :: `BLOCK`, `follow_time_track`, `mix_frames`, `as_bytes`, `wav_head`, `float32_head`; routers/render.py :: the stems branch, `_with_cues`; services/tools.py :: `_channel`, `FRAMES_AT_ONCE`, `stats`, `find_similar`, `spectrum`, `_log_spectrogram_png`, `spectrogram_png`, `clip_gain`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- The dither drew two 64-bit random numbers for each sample of the whole mix and kept the scaled copies beside them: 7 times the mix, 9 GB for an hour of stereo. It goes through 2^18 frames at a time and straight into the file ffmpeg reads. The second draw comes from a second generator moved on by the size of the mix (PCG64 `advance`), so the bytes are the ones it always wrote. Ten minutes at 24 bits: 169 MiB beside a 220 MiB mix, most of it the finished file.
+- The time track's warp held nine 64-bit arrays as long as the session; its output times are summed block by block with the last one carried over, which gives the same samples. A track of one point is a constant speed, as playback has always read it; the export ignored it.
+- Stems and multichannel files held every track's mix at once. `mix_frames` gives the longest one's length without rendering, so each track is rendered, encoded and let go in turn.
+- The statistics, the spectrum, the spectrogram, Find similar and Render clip gain convert only the block they work on. Compared with the code before on float and 16-bit files, mono and stereo, short and long: the same answers and the same pictures.
 
 ## services/projects.py, routers/projects.py, routers/cloud.py · A session file opened from a folder is saved there (v2.49.2) {#open-in-place}
 

@@ -6,6 +6,7 @@ from __future__ import annotations
 import struct
 import subprocess
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 from . import media
@@ -43,31 +44,33 @@ def frames_of(wav: bytes):
         elif cid == b"fmt ":
             channels, rate = struct.unpack("<HI", wav[i + 10 : i + 16])
         elif cid == b"data":
-            data = wav[i + 8 : i + 8 + (wide if size == 0xFFFFFFFF and wide is not None else size)]
-            return np.frombuffer(data, dtype="<f4")[: len(data) // (4 * channels) * channels].reshape(-1, channels), rate
+            held = min(wide if size == 0xFFFFFFFF and wide is not None else size, len(wav) - i - 8)
+            return np.frombuffer(wav, dtype="<f4", count=held // (4 * channels) * channels, offset=i + 8).reshape(-1, channels), rate
         i += 8 + size + (size & 1)
     raise media.MediaError("the render holds no sample data")
 
 
 def _float_wav(samples, rate: int) -> bytes:
+    from .render import as_bytes, wav_float32_stereo
+
+    return wav_float32_stereo(as_bytes(samples), rate, samples.shape[1])
+
+
+def _dithered(x, bits: int, seed: int = 0):
+    """Samples on the `bits`-bit grid, TPDF-dithered (two uniform draws of one step each, a triangle of two steps), so the
+    format's encoder converts them exactly, block by block; samples at exact zero stay zero (digital silence silent)."""
     import numpy as np
 
-    from .render import wav_float32_stereo
+    from .render import BLOCK
 
-    return wav_float32_stereo(np.ascontiguousarray(samples, dtype="<f4").tobytes(), rate, samples.shape[1])
-
-
-def dithered(wav: bytes, bits: int, seed: int = 0) -> bytes:
-    """The float WAV's samples on the `bits`-bit grid, TPDF-dithered (two uniform draws of one step each, a triangle of
-    two steps), so the format's encoder converts them exactly; samples at exact zero stay zero (digital silence silent)."""
-    import numpy as np
-
-    x, rate = frames_of(wav)
     step = float(2 ** (bits - 1))
-    rng = np.random.default_rng(seed)
-    q = np.round(x * step + (rng.random(x.shape) - rng.random(x.shape)))
-    q[x == 0] = 0
-    return _float_wav(np.clip(q, -step, step - 1) / step, rate)
+    first, second = np.random.default_rng(seed), np.random.default_rng(seed)
+    second.bit_generator.advance(x.size)
+    for a in range(0, len(x), BLOCK):
+        part = x[a : a + BLOCK]
+        q = np.round(part * step + (first.random(part.shape) - second.random(part.shape)))
+        q[part == 0] = 0
+        yield (np.clip(q, -step, step - 1) / step).astype("<f4")
 
 
 def normalized(wav: bytes, target_db: float) -> tuple[bytes, float]:
@@ -76,8 +79,10 @@ def normalized(wav: bytes, target_db: float) -> tuple[bytes, float]:
 
     import numpy as np
 
+    from .render import peak_of
+
     x, rate = frames_of(wav)
-    peak = float(np.abs(x).max()) if x.size else 0.0
+    peak = peak_of(x)
     if peak <= 0:
         return wav, 0.0
     gain = target_db - 20 * math.log10(peak)
@@ -90,9 +95,9 @@ def encode(wav: bytes, fmt: str, frames: int = 0, dither: bool = True, bext: dic
     (ffmpeg's metadata names) and is written as RF64 past 4 GiB."""
     if fmt not in FORMATS:
         raise media.MediaError(f"no export format named {fmt}")
+    from .render import float32_head
+
     ext, mime, args, label = FORMATS[fmt]
-    if dither and fmt in DITHER_BITS:
-        wav = dithered(wav, DITHER_BITS[fmt], seed)
     if fmt == "wav" and not frames and not bext:
         return wav, ext, mime
     extra = ["-rf64", "auto"] if ext == "wav" else []
@@ -100,28 +105,39 @@ def encode(wav: bytes, fmt: str, frames: int = 0, dither: bool = True, bext: dic
         extra += ["-write_bext", "1"] + [part for key, value in bext.items() for part in ("-metadata", f"{key}={value}")]
     with tempfile.TemporaryDirectory() as tmp:
         src, out = Path(tmp) / "in.wav", Path(tmp) / f"out.{ext}"
-        src.write_bytes(wav)
-        pad = ["-af", f"apad=whole_len={int(frames)}"] if frames else []
+        if dither and fmt in DITHER_BITS:
+            x, rate = frames_of(wav)
+            with src.open("wb") as f:
+                f.write(float32_head(x.nbytes, rate, x.shape[1]))
+                for part in _dithered(x, DITHER_BITS[fmt], seed):
+                    f.write(part)
+        else:
+            src.write_bytes(wav)
+        pad =["-af", f"apad=whole_len={int(frames)}"] if frames else []
         done = subprocess.run([media._tool("ffmpeg"), "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", str(src), *pad, *args, *extra, str(out)], capture_output=True, timeout=1800)
         if done.returncode != 0 or not out.exists():
             raise media.MediaError(f"{label} export failed: {done.stderr.decode(errors='replace').strip()[-300:]}")
         return out.read_bytes(), ext, mime
 
 
-def multichannel(stems: list[bytes], fmt: str, frames: int, dither: bool = True, bext: dict[str, str] | None = None) -> tuple[bytes, str, str]:
-    """One channel per stem (each folded to mono, half of each side, and padded to `frames`, the longest stem), in
-    order, as WAV or FLAC, dithered as encode dithers, after the fold so the samples stay on the format's grid."""
+def multichannel(stem: Callable[[int], bytes], order: list[int], fmt: str, frames: int, dither: bool = True, bext: dict[str, str] | None = None) -> tuple[bytes, str, str]:
+    """One channel for each stem named in `order` (rendered by `stem` one at a time, folded to mono, half of each side,
+    and padded to `frames`, the longest stem), as WAV or FLAC, dithered as encode dithers, after the fold so the samples
+    stay on the format's grid."""
     if fmt not in MULTICHANNEL:
         raise media.MediaError("multichannel export needs WAV or FLAC (MP3, OGG and M4A carry two channels here)")
-    if not stems:
+    if not order:
         raise media.MediaError("there are no tracks to export")
     import numpy as np
 
-    columns, rate = [], 48000
-    for wav in stems:
-        x, rate = frames_of(wav)
-        mono = np.zeros(int(frames), dtype=np.float32)
+    out, rate = np.zeros((int(frames), len(order)), dtype="<f4"), 48000
+    for i in sorted(set(order)):
+        x, rate = frames_of(stem(i))
         n = min(len(x), int(frames))
-        mono[:n] = 0.5 * x[:n, 0] + 0.5 * x[:n, -1]
-        columns.append(mono)
-    return encode(_float_wav(np.stack(columns, axis=1), rate), fmt, dither=dither, bext=bext)
+        mono = 0.5 * x[:n, 0] + 0.5 * x[:n, -1]
+        for channel, wanted in enumerate(order):
+            if wanted == i:
+                out[:n, channel] = mono
+    wav = _float_wav(out, rate)
+    del out
+    return encode(wav, fmt, dither=dither, bext=bext)
