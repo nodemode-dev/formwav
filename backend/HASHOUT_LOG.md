@@ -80,6 +80,7 @@ backend/
 
 ## Table of contents
 
+- [Files of hours: streamed in, stored without a copy in memory (v2.49.2)](#long-files)
 - [Keys and cloud sign-ins are never in plain text (v2.49.0)](#sealed-keys)
 - [One command for the MCP server, answered with FormWav closed (v2.49.0)](#run-mcp)
 - [The window's pipe is kept apart from everything the engine loads or starts (v2.49.0)](#own-stdin)
@@ -181,6 +182,18 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## services/media.py, routers/media.py, services/effects.py, services/tools.py, services/aup_project.py · Files of hours (v2.49.2) {#long-files}
+
+- refers-to: media.py :: `import_wav_file`, `import_audio_file`, `_move_in`, `_transcode` (a path now), `too_large`, `disk_reason`, `MAX_IMPORT_BYTES`, `_levels`; routers/media.py :: `import_media`, `MAX_PICTURE_BYTES`; effects.py (the shared ffmpeg ending); tools.py :: `stats`; aup_project.py :: `_wav_bytes`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- The import limit was also held against what FormWav made itself, and everything it makes is 32-bit float: 2 GB is 93 minutes of stereo at 48 kHz. So a 110 MB podcast MP3 was refused for its size, and an effect on a long file ran to its end and was then refused. The limit now applies to the bytes that arrive and to nothing else, and never to a recording made here (`take=1`).
+- With the limit gone from the result, memory was next. POST /api/media writes the body to a temporary file in the media folder as it comes, off the event loop once it is there; ffmpeg reads and writes files there, and the result is renamed into the store, so nothing is copied and no file is whole in memory. An arriving file may be 16 GB (`FORMWAV_MAX_IMPORT_MB` still sets it); a picture's movie is still read whole and stays at 2 GB.
+- A body that is refused, or that the disk will not take, is read to its end all the same: a page whose upload is cut off sees a lost connection instead of the reason.
+- `stats`, which Normalize asks for the peak, held the file as 64-bit floats, 5.5 GB for two hours. It goes through a minute at a time; its figures are the same.
+- Past 4 GB a WAV is RF64, from ffmpeg (`-rf64 auto`) and from `_wav_bytes`, which now shares render.py's writer. Effects done in numpy still hold the whole file.
+- Checked: a two hour stereo MP3 over HTTP (120.0 minutes stored, the engine's peak 86 MB, 154 MB after its peaks), its last seconds read back, Normalize on it, and a two hour take of 2.8 GB stored in 13 s.
 
 ## services/secrets.py, routers/cloud.py, main.py, requirements*.txt · Keys and cloud sign-ins are never in plain text (v2.49.0) {#sealed-keys}
 

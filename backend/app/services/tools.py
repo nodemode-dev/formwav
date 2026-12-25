@@ -154,15 +154,21 @@ def stats(media_id: str) -> dict:
     # panel's rows stayed empty; they are measured here exactly: peak over RMS across every channel, and the loudest
     # less the quietest non-silent 50 ms RMS window in dB
     view, rate = _wav_view(media_id)
-    x = np.asarray(view, dtype=np.float64)
-    if x.size:
-        rms = float(np.sqrt(np.mean(x**2)))
-        if rms > 0:
-            result["crestFactor"] = round(float(np.abs(x).max()) / rms, 3)
+    frames, channels = view.shape
+    if frames:
         win = max(1, int(rate * 0.05))
-        blocks = x.shape[0] // win
-        if blocks >= 1:
-            levels = 10 * np.log10(np.mean(x[: blocks * win].reshape(blocks, win, -1) ** 2, axis=(1, 2)) + 1e-30)
+        energy, top, windows = 0.0, 0.0, []
+        for start in range(0, frames, win * 1200):  # a minute at a time, whole windows in each
+            x = np.asarray(view[start : start + win * 1200], dtype=np.float64)
+            energy += float(np.sum(x**2))
+            top = max(top, float(np.abs(x).max()))
+            blocks = x.shape[0] // win
+            windows.append(np.mean(x[: blocks * win].reshape(blocks, win, channels) ** 2, axis=(1, 2)))
+        rms = float(np.sqrt(energy / (frames * channels)))
+        if rms > 0:
+            result["crestFactor"] = round(top / rms, 3)
+        levels = 10 * np.log10(np.concatenate(windows) + 1e-30)
+        if levels.size:
             live = levels[levels > -120]
             if live.size:
                 result["dynamicRangeDb"] = round(float(live.max() - live.min()), 2)

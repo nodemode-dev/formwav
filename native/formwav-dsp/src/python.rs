@@ -2,9 +2,11 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 
-use crate::peaks::peak_pyramid;
+use std::path::PathBuf;
+
+use crate::peaks::{peak_pyramid, peak_pyramid_file, PeakLevel};
 use crate::render::{PlayClip, Player};
-use crate::wav::{decode_wav, probe_wav};
+use crate::wav::{decode_wav, probe_wav, probe_wav_file};
 
 const RENDER_BLOCK: usize = 128;
 
@@ -192,8 +194,26 @@ fn probe(data: &[u8]) -> PyResult<(u32, u16, u64, &'static str)> {
 #[pyo3(signature = (data, base = 256, factor = 4, min_blocks = 64))]
 fn peaks<'py>(py: Python<'py>, data: &[u8], base: u32, factor: u32, min_blocks: usize) -> PyResult<Vec<LevelTuple<'py>>> {
     let buf = decode_wav(data).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    let levels = peak_pyramid(&buf, base, factor, min_blocks);
-    Ok(levels
+    Ok(level_tuples(py, peak_pyramid(&buf, base, factor, min_blocks)))
+}
+
+/// `probe` for a file on disk, of which only the header is read.
+#[pyfunction]
+fn probe_file(path: PathBuf) -> PyResult<(u32, u16, u64, &'static str)> {
+    let info = probe_wav_file(&path).map_err(PyValueError::new_err)?;
+    Ok((info.sample_rate, info.channels, info.frames, info.format.name()))
+}
+
+/// `peaks` for a file on disk, read a block at a time.
+#[pyfunction]
+#[pyo3(signature = (path, base = 256, factor = 4, min_blocks = 64))]
+fn peaks_file<'py>(py: Python<'py>, path: PathBuf, base: u32, factor: u32, min_blocks: usize) -> PyResult<Vec<LevelTuple<'py>>> {
+    let levels = py.detach(|| peak_pyramid_file(&path, base, factor, min_blocks)).map_err(PyValueError::new_err)?;
+    Ok(level_tuples(py, levels))
+}
+
+fn level_tuples<'py>(py: Python<'py>, levels: Vec<PeakLevel>) -> Vec<LevelTuple<'py>> {
+    levels
         .into_iter()
         .map(|level| {
             let mut bytes = Vec::with_capacity(level.data.len() * 4);
@@ -202,7 +222,7 @@ fn peaks<'py>(py: Python<'py>, data: &[u8], base: u32, factor: u32, min_blocks: 
             }
             (level.samples_per_peak, level.channels, level.blocks, PyBytes::new(py, &bytes))
         })
-        .collect())
+        .collect()
 }
 
 #[pyfunction]
@@ -780,6 +800,8 @@ fn formwav_dsp(m: &Bound<'_, PyModule>) -> PyResult<()> {
     #[cfg(feature = "native")]
     m.add_class::<PyMidiOutput>()?;
     m.add_function(wrap_pyfunction!(probe, m)?)?;
+    m.add_function(wrap_pyfunction!(probe_file, m)?)?;
+    m.add_function(wrap_pyfunction!(peaks_file, m)?)?;
     m.add_function(wrap_pyfunction!(render_notes, m)?)?;
     m.add_function(wrap_pyfunction!(render_sampled, m)?)?;
     m.add_function(wrap_pyfunction!(render_multisampled, m)?)?;

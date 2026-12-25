@@ -1,4 +1,5 @@
-use crate::wav::AudioBuffer;
+use crate::wav::{wav_file_blocks, AudioBuffer};
+use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PeakLevel {
@@ -30,7 +31,31 @@ pub fn peak_pyramid(buf: &AudioBuffer, base: u32, factor: u32, min_blocks: usize
             data.push(hi);
         }
     }
-    let mut levels = vec![PeakLevel { samples_per_peak: base as u32, channels: ch as u16, blocks, data }];
+    reduce(PeakLevel { samples_per_peak: base as u32, channels: ch as u16, blocks, data }, factor, min_blocks)
+}
+
+/// The same levels as `peak_pyramid` for a WAV on disk, read a block at a time.
+pub fn peak_pyramid_file(path: &Path, base: u32, factor: u32, min_blocks: usize) -> Result<Vec<PeakLevel>, String> {
+    let base = base.max(1);
+    let mut whole: Option<PeakLevel> = None;
+    wav_file_blocks(path, (base as usize) << 10, |buf| {
+        for part in peak_pyramid(buf, base, factor, usize::MAX) {
+            match &mut whole {
+                Some(w) => {
+                    w.blocks += part.blocks;
+                    w.data.extend(part.data);
+                }
+                None => whole = Some(part),
+            }
+        }
+    })?;
+    Ok(whole.map(|w| reduce(w, factor.max(2) as usize, min_blocks)).unwrap_or_default())
+}
+
+fn reduce(first: PeakLevel, factor: usize, min_blocks: usize) -> Vec<PeakLevel> {
+    let ch = first.channels as usize;
+    let stride = ch * 2;
+    let mut levels = vec![first];
     let floor = min_blocks.max(1);
     loop {
         let next = match levels.last() {

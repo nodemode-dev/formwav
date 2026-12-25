@@ -21,6 +21,7 @@ from xml.etree import ElementTree
 import numpy as np
 
 from . import media
+from .render import wav_float32_stereo
 
 AU_FLOAT = 6
 AU_INT16 = 3
@@ -58,9 +59,7 @@ def _read_au(data: bytes, count: int) -> np.ndarray:
 
 def _wav_bytes(channels: list[np.ndarray], rate: int) -> bytes:
     frames = min(len(c) for c in channels)
-    inter = np.stack([c[:frames] for c in channels], axis=1).astype("<f4").tobytes()
-    header = struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", 36 + len(inter), b"WAVE", b"fmt ", 16, 3, len(channels), rate, rate * 4 * len(channels), 4 * len(channels), 32, b"data", len(inter))
-    return header + inter
+    return wav_float32_stereo(np.stack([c[:frames] for c in channels], axis=1).astype("<f4").tobytes(), rate, len(channels))
 
 
 class _Aliases:

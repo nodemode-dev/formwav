@@ -66,6 +66,7 @@ native/
 
 ## Table of contents
 
+- [WAV files read from disk: RF64, unfinished headers, peaks a block at a time (v2.49.2)](#wav-files)
 - [A plug-in's own editor on the live instance that plays (v2.48.0)](#live-editor)
 - [The engine finds the helper that plays a plug-in, and moves a CLAP insert into one (v2.48.0)](#live-editor-engine)
 - [Plug-in instruments as note sources on the native output (v2.42.0)](#note-plugins)
@@ -103,6 +104,15 @@ native/
 - [Plug-in host and helper fixes (v2.26.2)](#host-fixes-2-26-2)
 
 ---
+
+## formwav-dsp/src/wav.rs, peaks.rs, python.rs, formwav-host/src/wav.rs · WAV files read from disk (v2.49.2) {#wav-files}
+
+- refers-to: wav.rs :: `layout` (now told the file's whole length beside the bytes it is given), `planar`, `file_layout`, `probe_wav_file`, `wav_file_blocks`; peaks.rs :: `peak_pyramid_file`, `reduce`; python.rs :: `probe_file`, `peaks_file`, `level_tuples`; formwav-host/src/wav.rs :: `read`, `write`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- Importing a file asked the core for its format and its peaks with the whole file in memory, and the peaks decoded it a second time: 5.5 GB by count for a two hour stereo file. `probe_file` reads the header alone (64 KB, more only when the chunks before the samples are longer), and `peaks_file` holds one block of 262144 frames.
+- A float WAV over 4 GB (three hours of stereo at 48 kHz) is RF64: the data size reads 0xFFFFFFFF and the ds64 chunk holds it. 0xFFFFFFFF without a ds64, and 0, mean the writer never came back to fill it in: the samples are what is there. fwhost follows the same rules, where a size of 0 gave a plug-in no audio at all.
+- Checked: both readers over a plain file, sizes 0 and 0xFFFFFFFF, RF64, 300 KB before the samples and an empty file, samples and peaks equal to the whole-file way; the two hour file in ../backend/HASHOUT_LOG.md#long-files.
 
 ## formwav-host/src/live_editor.rs (new), live.rs, window.rs, editors.rs, main.rs, formwav-lv2/fwlv2.c · A plug-in's own editor on the live instance that plays (v2.48.0) {#live-editor}
 
