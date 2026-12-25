@@ -8,6 +8,7 @@ import { NativeNode, nativeChoice } from "./native-node";
 import { LAYOUT_IDS, placeRecord } from "./surround";
 import { applyMidiFx, playsAsMidi, setPluginNotes } from "./notes";
 import { applySustain } from "../engine/midi";
+import { playedMedia, wantedPieces } from "./windows";
 
 const CORE_URL = "/core/formwav_dsp.wasm";
 
@@ -410,7 +411,7 @@ export function planClips(doc: SessionDoc, sources: Map<string, number>): ClipPl
       // S13: a clip whose clip gain is bypassed plays at 0 dB with no gain line (both kept for when it is back on)
       const clip = given.gainBypass ? { ...given, gainDb: 0, envelope: undefined } : given;
       // A pitched clip plays its derived render (non-destructive pitch; same length as the original).
-      const playId = clip.pitchMediaId && doc.media[clip.pitchMediaId] ? clip.pitchMediaId : clip.mediaId;
+      const playId = playedMedia(doc, clip);
       const media = doc.media[playId];
       // v2.41.0: a note clip played as MIDI reads its own note source (its notes and its track's instrument in the core)
       const noteSource = sources.get(`note:${clip.id}`);
@@ -557,17 +558,19 @@ interface StreamCtl {
   waiters: { need: number[]; resolve: () => void; reject: (err: Error) => void }[];
   running: boolean;
   /** issue #56: how a piece is fetched, so a play that needs pieces after the fetching stopped starts it again */
-  fetchAt?: (start: number) => Promise<void>;
-  /** AP-05: a source held as a window: the ring's frames, the next frame to queue, and how far ahead to keep filled */
-  window?: number;
-  next?: number;
-  ahead?: number;
-  /** bumped when a windowed source starts afresh, so a piece fetched before then is not counted as held */
-  gen?: number;
+  fetchAt?: (start: number) => Promise<boolean>;
+  /** AP-05: a source held in part: how many pieces at once, which ones the next AHEAD_SECONDS play, and the one on its way */
+  slots?: number;
+  want?: (at: number | null) => number[];
+  wanted?: Set<number>;
+  coming?: number;
 }
 
-// AP-05: a file whose floats would pass this is held as a window of WINDOW_SECONDS around the playhead, filled
-// AHEAD_SECONDS ahead of it as it plays
+/** The pieces a windowed source needs from `at` (null: the playhead), soonest first. */
+type Want = (at: number | null, piece: number, most: number) => number[];
+
+// AP-05: a file whose floats would pass this is held WINDOW_SECONDS at a time, the pieces that play in the next
+// AHEAD_SECONDS wherever in the file they lie
 const WINDOW_ABOVE_BYTES = 512 * 2 ** 20;
 const WINDOW_SECONDS = 240;
 const AHEAD_SECONDS = 150;
@@ -575,24 +578,19 @@ const streams = new WeakMap<AudioWorkletNode, Map<string, StreamCtl>>();
 
 /**
  * Moves a streamed source's fill to `frame`: the piece holding it and the next go first, then the rest ahead of it,
- * then the rest behind; resolves when those two pieces are written (at once when they are). Null when not streamed.
+ * then the rest behind; resolves when those two pieces are written (at once when they are). Null when not streamed. A
+ * windowed source is filled for the session from `at` on instead.
  */
-function focusStream(node: AudioWorkletNode, mediaId: string, frame: number): Promise<void> | null {
+function focusStream(node: AudioWorkletNode, mediaId: string, frame: number, at: number | null): Promise<void> | null {
   const ctl = streams.get(node)?.get(mediaId);
   if (!ctl) return null;
   const first = Math.floor(Math.max(0, Math.min(frame, ctl.total - 1)) / ctl.chunk) * ctl.chunk;
   const need = [first, first + ctl.chunk].filter((s) => s < ctl.total);
-  if (ctl.window && !need.every((s) => ctl.filled.has(s))) {
-    // AP-05: a windowed source starts afresh at the playhead (the core begins a new range at a write that does not carry
-    // on), its pieces queued in order from there as far ahead as it fills
-    ctl.filled.clear();
-    ctl.queue = [];
-    ctl.next = first;
-    ctl.gen = (ctl.gen ?? 0) + 1;
-    advanceWindow(ctl, first);
-    return awaitPieces(ctl, mediaId, need);
+  if (ctl.slots) {
+    refill(ctl, at);
+    const soon = need.filter((s) => ctl.wanted?.has(s));
+    return soon.every((s) => ctl.filled.has(s)) ? Promise.resolve() : awaitPieces(ctl, mediaId, soon);
   }
-  if (ctl.window) return Promise.resolve();
   const rest = ctl.queue.filter((s) => !need.includes(s));
   ctl.queue = [...need.filter((s) => !ctl.filled.has(s)), ...rest.filter((s) => s > first), ...rest.filter((s) => s < first)];
   if (need.every((s) => ctl.filled.has(s))) return Promise.resolve();
@@ -607,36 +605,34 @@ function awaitPieces(ctl: StreamCtl, mediaId: string, need: number[]): Promise<v
   return waiting;
 }
 
-/** AP-05: queues a windowed source's next pieces in order up to `ahead` past `frame` (the playhead's frame in it), and
- *  forgets pieces its ring no longer holds, so a seek back to them fetches them again. */
-function advanceWindow(ctl: StreamCtl, frame: number): void {
-  if (!ctl.window || ctl.next === undefined) return;
-  const until = Math.min(ctl.total, frame + (ctl.ahead ?? 0));
-  while (ctl.next < until) {
-    if (!ctl.filled.has(ctl.next) && !ctl.queue.includes(ctl.next)) ctl.queue.push(ctl.next);
-    ctl.next += ctl.chunk;
-  }
-  const keepFrom = ctl.next - ctl.window;
-  for (const s of ctl.filled) if (s < keepFrom) ctl.filled.delete(s);
+/** AP-05: queues the pieces a windowed source lacks for the session from `at` on, soonest first; the ones it holds and
+ *  no longer needs stay until a new piece takes their place. */
+function refill(ctl: StreamCtl, at: number | null): void {
+  const wanted = ctl.want?.(at) ?? [];
+  ctl.wanted = new Set(wanted);
+  ctl.queue = wanted.filter((s) => !ctl.filled.has(s) && s !== ctl.coming);
 }
 
 /** Fetches a streamed source's queued pieces one at a time, releasing waiters as their pieces land (and all of them if it stops). */
-async function pump(ctl: StreamCtl, mediaId: string, fetchAt: (start: number) => Promise<void>): Promise<void> {
+async function pump(ctl: StreamCtl, mediaId: string, fetchAt: (start: number) => Promise<boolean>): Promise<void> {
   if (ctl.running) return;
   ctl.running = true;
   let failed: Error | null = null;
   while (ctl.queue.length) {
     const s = ctl.queue.shift() as number;
     if (ctl.filled.has(s)) continue;
-    const gen = ctl.gen;
+    let held = false;
+    ctl.coming = s;
     try {
-      await fetchAt(s);
+      held = await fetchAt(s);
     } catch (err) {
       console.warn(`formwav: streaming ${mediaId} stopped at frame ${s}:`, err);
       failed = err instanceof Error ? err : new Error(String(err));
       break;
+    } finally {
+      ctl.coming = undefined;
     }
-    if (ctl.gen !== gen) continue; // AP-05: a seek started the window afresh while this piece was on its way
+    if (!held) continue;
     ctl.filled.add(s);
     ctl.waiters = ctl.waiters.filter((w) => (w.need.every((n) => ctl.filled.has(n)) ? (w.resolve(), false) : true));
   }
@@ -654,21 +650,19 @@ async function pump(ctl: StreamCtl, mediaId: string, fetchAt: (start: number) =>
  * written into it (each a short copy on the audio thread), the two at `from` first; it counts as loaded once those
  * two are in, and play and seek refocus the fill on the playhead. With `wait` every piece is written first.
  */
-async function streamInto(node: AudioWorkletNode, sources: Map<string, number>, mediaId: string, nextId: () => number, info: StreamInfo, wait: boolean, where?: () => number | null): Promise<void> {
+async function streamInto(node: AudioWorkletNode, sources: Map<string, number>, mediaId: string, nextId: () => number, info: StreamInfo, wait: boolean, want?: Want): Promise<void> {
   const id = nextId();
-  // AP-05: a file whose floats would pass WINDOW_ABOVE_BYTES is held as a window around the playhead
+  // AP-05: a file whose floats would pass WINDOW_ABOVE_BYTES is held in part, the pieces about to play
   const windowed = info.frames * info.channels * 4 > WINDOW_ABOVE_BYTES;
   const window = windowed ? WINDOW_SECONDS * info.rate : 0;
-  const reply = await request(node, { type: "alloc", id, rate: info.rate, channels: info.channels, frames: info.frames, ...(windowed ? { window } : {}) }, (r) => r.type === "loaded" && r.id === id);
-  if (reply.type === "loaded" && reply.frames < 0) throw new Error("the audio core could not hold this file");
   const chunk = info.rate * 2;
+  const reply = await request(node, { type: "alloc", id, rate: info.rate, channels: info.channels, frames: info.frames, ...(windowed ? { window, piece: chunk } : {}) }, (r) => r.type === "loaded" && r.id === id);
+  if (reply.type === "loaded" && reply.frames < 0) throw new Error("the audio core could not hold this file");
   const ctl: StreamCtl = { chunk, total: info.frames, queue: [], filled: new Set(), waiters: [], running: false };
   if (windowed) {
-    ctl.window = window;
-    ctl.ahead = AHEAD_SECONDS * info.rate;
-    ctl.next = Math.floor(info.from / chunk) * chunk;
-    ctl.gen = 0;
-    advanceWindow(ctl, info.from);
+    const slots = Math.floor(window / chunk);
+    ctl.slots = slots;
+    ctl.want = (at) => want?.(at, chunk, slots) ?? [];
   } else for (let s = 0; s < info.frames; s += chunk) ctl.queue.push(s);
   let byMedia = streams.get(node);
   if (!byMedia) streams.set(node, (byMedia = new Map()));
@@ -686,21 +680,26 @@ async function streamInto(node: AudioWorkletNode, sources: Map<string, number>, 
       throw new Error(detail ? `the engine could not read this file's audio: ${detail}` : `audio request answered ${res.status}`);
     }
     const data = new Float32Array(await res.arrayBuffer());
+    if (ctl.slots && ctl.filled.size >= ctl.slots) {
+      const spare = ctl.wanted?.has(start) ? [...ctl.filled].find((s) => !ctl.wanted?.has(s)) : undefined;
+      if (spare === undefined) return false;
+      ctl.filled.delete(spare);
+      send(node, { type: "release", id, offset: spare });
+    }
     send(node, { type: "write", id, offset: start, data }, [data.buffer]);
     filled += data.length / Math.max(1, info.channels);
     streamProgress.set(mediaId, [filled, info.frames]);
+    return true;
   };
-  const ready = focusStream(node, mediaId, info.from);
+  const ready = focusStream(node, mediaId, info.from, null);
   const filling = pump(ctl, mediaId, fetchAt);
   ctl.fetchAt = fetchAt;
   if (wait && !windowed) void ready?.catch(() => undefined);
-  if (windowed && where) {
-    // AP-05: twice a second the window is filled on ahead of the playhead (and lets go behind it)
+  if (windowed && !wait) {
+    // AP-05: twice a second the pieces the playhead comes to next are fetched
     const timer = setInterval(() => {
       if (streams.get(node)?.get(mediaId) !== ctl) return clearInterval(timer);
-      const at = where();
-      if (at === null) return;
-      advanceWindow(ctl, at);
+      refill(ctl, null);
       void pump(ctl, mediaId, fetchAt);
     }, 500);
   }
@@ -714,7 +713,7 @@ function focusAll(node: AudioWorkletNode, doc: SessionDoc, position: number): Pr
   for (const track of doc.tracks)
     for (const clip of track.clips)
       if (position >= clip.start && position < clip.start + clip.length) {
-        const ready = focusStream(node, clip.mediaId, clip.sourceIn + (position - clip.start));
+        const ready = focusStream(node, playedMedia(doc, clip), clip.sourceIn + (position - clip.start), position);
         if (ready) waits.push(ready);
       }
   return Promise.all(waits);
@@ -727,11 +726,11 @@ function streamInfo(doc: SessionDoc, mediaId: string, position: number): StreamI
   let from = 0;
   for (const track of doc.tracks)
     for (const clip of track.clips)
-      if (clip.mediaId === mediaId && position >= clip.start && position < clip.start + clip.length) from = clip.sourceIn + (position - clip.start);
+      if (playedMedia(doc, clip) === mediaId && position >= clip.start && position < clip.start + clip.length) from = clip.sourceIn + (position - clip.start);
   return { frames: media.frames, channels: media.channels || 1, rate: media.sampleRate, from };
 }
 
-async function loadInto(node: AudioWorkletNode, sources: Map<string, number>, mediaId: string, nextId: () => number, info?: StreamInfo, wait = false, where?: () => number | null): Promise<void> {
+async function loadInto(node: AudioWorkletNode, sources: Map<string, number>, mediaId: string, nextId: () => number, info?: StreamInfo, wait = false, want?: Want): Promise<void> {
   if (sources.has(mediaId)) return;
   if ((node as unknown) instanceof NativeNode) {
     const id = nextId();
@@ -739,7 +738,7 @@ async function loadInto(node: AudioWorkletNode, sources: Map<string, number>, me
     sources.set(mediaId, id);
     return;
   }
-  if (info && info.frames > 60 * info.rate) return streamInto(node, sources, mediaId, nextId, info, wait, where);
+  if (info && info.frames > 60 * info.rate) return streamInto(node, sources, mediaId, nextId, info, wait, want);
   const res = await fetch(`/api/media/${mediaId}/audio`);
   if (!res.ok) throw new Error(`audio request answered ${res.status}`);
   const bytes = await res.arrayBuffer();
@@ -999,14 +998,12 @@ export class Player {
   private load(node: AudioWorkletNode, mediaId: string): Promise<void> {
     let loading = this.pending.get(mediaId);
     if (!loading) {
-      // AP-05: a windowed source keeps filling ahead of the playhead's frame in it (a clip of it under the playhead)
-      const where = () => {
+      // AP-05: a windowed source keeps filling with what the session plays next of it
+      const want: Want = (at, piece, most) => {
         const doc = this.engine.get("document");
-        const at = this.engine.get("transport").positionSamples;
-        for (const t of doc.tracks) for (const c of t.clips) if (c.mediaId === mediaId && at >= c.start && at < c.start + c.length) return c.sourceIn + (at - c.start);
-        return null;
+        return wantedPieces(doc, mediaId, at ?? this.engine.get("transport").positionSamples, AHEAD_SECONDS * doc.sampleRate, piece, most);
       };
-      loading = loadInto(node, this.sources, mediaId, this.nextId, streamInfo(this.engine.get("document"), mediaId, this.engine.get("transport").positionSamples), false, where);
+      loading = loadInto(node, this.sources, mediaId, this.nextId, streamInfo(this.engine.get("document"), mediaId, this.engine.get("transport").positionSamples), false, want);
       this.pending.set(mediaId, loading);
       loading.catch(() => this.pending.delete(mediaId));
     }
@@ -1389,7 +1386,7 @@ export class Player {
     const length = Math.max(1, Math.ceil(timeTrackLength(end, timeTrack ? doc.timeTrack : undefined, doc.timeTrackLog === true)) + (timeTrack ? 128 : 0));
     const ctx = new OfflineAudioContext({ numberOfChannels: 2, length, sampleRate: doc.sampleRate });
     const node = await makeNode(ctx, await this.core());
-    await Promise.all(Object.keys(doc.media).map((id) => loadInto(node, sources, id, () => ++counter, streamInfo(doc, id, 0), true)));
+    await Promise.all(Object.keys(doc.media).map((id) => loadInto(node, sources, id, () => ++counter, streamInfo(doc, id, 0), true, (at, piece, most) => wantedPieces(doc, id, at ?? 0, AHEAD_SECONDS * doc.sampleRate, piece, most))));
     const plan = planClips(doc, sources);
     const processors = [...plan.processors];
     send(node, { type: "clips", clips: plan.clips, end: plan.end, buses: plan.buses, masterDb: plan.masterDb, masterPoints: plan.masterPoints, masterFx: flatStages(doc.masterFx, processors), processors, panLaw: plan.panLaw, timeTrack, timeTrackLog: doc.timeTrackLog === true, places: plan.places, busPlaces: plan.busPlaces, fold: plan.fold, surroundFormat: plan.surroundFormat, plugins: plan.plugins });

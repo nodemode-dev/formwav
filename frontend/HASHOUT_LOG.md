@@ -99,6 +99,7 @@ frontend/
     │   ├── player.ts            AudioContext at the session rate, media into the worklet, bounce()
     │   ├── player-worklet.ts    AudioWorklet hosting the wasm player (public/core, built at install)
     │   ├── notes.ts             note clips rendered through the engine with the session's synth (renderNoteMedia)
+    │   ├── windows.ts           which pieces of a long file the session plays next, and the media a clip plays
     │   ├── recorder.ts          microphone into the player's context, take assembly, float32 WAV encoder
     │   └── recorder-worklet.ts  AudioWorklet capturing input chunks and peak levels
     ├── styles/
@@ -115,6 +116,7 @@ frontend/
 
 ## Table of contents
 
+- [Long files are held by what plays next (v2.49.2)](#window-pieces)
 - [A change to a part of a pitched clip is heard at its pitch (v2.49.2)](#range-pitch)
 - [The browser's right-click menu, one rule for every page (v2.49.1)](#browser-menu)
 - [Refresh, Back and closing during a take (v2.49.1)](#recording-guard)
@@ -244,6 +246,16 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## audio/windows.ts (new), audio/player.ts, audio/player-worklet.ts · Long files are held by what plays next (v2.49.2) {#window-pieces}
+
+- refers-to: audio/windows.ts :: `wantedPieces`, `playedMedia`; audio/player.ts :: `StreamCtl` (`slots`, `want`, `wanted`, `coming`), `refill`, `focusStream`, `pump`, `streamInto`, `focusAll`, `streamInfo`, `Player.load`; audio/player-worklet.ts (`alloc` with `piece`, `release`)
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- A file over 512 MB as floats is held 240 s at a time. The window only ever moved forward, from the first clip of the file it found: after a loop's wrap, or at a cut to an earlier part, nothing was fetched and it played silence, with no message. A pitched clip plays another media than `mediaId` names, so its window never moved at all.
+- `wantedPieces` lists what the session plays in the next 150 s, soonest first: every clip of the file on every track, and past the loop's end what the loop starts again with. So the start of the loop is there before the wrap, and a jump at a cut fetches the part it jumps to and nothing between.
+- A piece no longer wanted stays until another needs its slot (../native/HASHOUT_LOG.md#source-pages). The list never asks for more pieces than there are slots, so memory stays as it was.
+- Checked in Chromium with 40 minute stereo files, the peaks read at every report: a loop from 10:00 to 13:00 over its wrap, a cut from 25:00 to 0:00, a pitched clip past 150 s, one file on two tracks 20 minutes apart (these at four times the speed) and jumps both ways. No silent report, 178 MB in the core throughout.
 
 ## engine/document.ts, engine/catalogue.ts, ui/inspector-pane.ts · A change to a part of a pitched clip is heard at its pitch (v2.49.2) {#range-pitch}
 

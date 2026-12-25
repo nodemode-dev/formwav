@@ -67,6 +67,7 @@ native/
 ## Table of contents
 
 - [WAV files read from disk: RF64, unfinished headers, peaks a block at a time (v2.49.2)](#wav-files)
+- [A long source held in pages, any pages in any order (v2.49.2)](#source-pages)
 - [A plug-in's own editor on the live instance that plays (v2.48.0)](#live-editor)
 - [The engine finds the helper that plays a plug-in, and moves a CLAP insert into one (v2.48.0)](#live-editor-engine)
 - [Plug-in instruments as note sources on the native output (v2.42.0)](#note-plugins)
@@ -113,6 +114,15 @@ native/
 - Importing a file asked the core for its format and its peaks with the whole file in memory, and the peaks decoded it a second time: 5.5 GB by count for a two hour stereo file. `probe_file` reads the header alone (64 KB, more only when the chunks before the samples are longer), and `peaks_file` holds one block of 262144 frames.
 - A float WAV over 4 GB (three hours of stereo at 48 kHz) is RF64: the data size reads 0xFFFFFFFF and the ds64 chunk holds it. 0xFFFFFFFF without a ds64, and 0, mean the writer never came back to fill it in: the samples are what is there. fwhost follows the same rules, where a size of 0 gave a plug-in no audio at all.
 - Checked: both readers over a plain file, sizes 0 and 0xFFFFFFFF, RF64, 300 KB before the samples and an empty file, samples and peaks equal to the whole-file way; the two hour file in ../backend/HASHOUT_LOG.md#long-files.
+
+## formwav-dsp/src/render.rs, wasm.rs · A long source held in pages (v2.49.2) {#source-pages}
+
+- refers-to: render.rs :: `SourcePages`, `Player.pages`, `alloc_source_pages`, `write_page`, `release_page`, `mix_one` (the read through `at`); wasm.rs :: `fw_source_alloc_window` (a page length more), `fw_source_release`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- The ring behind a windowed source holds one stretch of the file, so a loop's start and its end, or two far parts of one file, could never be there together, and whatever the ring did not hold played as silence. A paged source holds any pages: the page asks for them, the core keeps the table and the free slots. A page written with no slot free is refused rather than pushing another out, so what is let go is always the caller's choice (../frontend/HASHOUT_LOG.md#window-pieces).
+- The ring stays for note sources, which are filled in order as they play.
+- Checked: in the built wasm, six pages written out of order and read back sample by sample, across a page's edge and at the file's short last page; a page released and its slot used again.
 
 ## formwav-host/src/live_editor.rs (new), live.rs, window.rs, editors.rs, main.rs, formwav-lv2/fwlv2.c · A plug-in's own editor on the live instance that plays (v2.48.0) {#live-editor}
 

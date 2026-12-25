@@ -410,6 +410,7 @@ pub struct Player {
     /// AP-05: sources held as a window rather than whole (a file larger than memory): by source id, its true length,
     /// the window's length, and the contiguous range of frames it holds now.
     windows: HashMap<u32, SourceWindow>,
+    pages: HashMap<u32, SourcePages>,
     /// AU-37: the instrument played live (a MIDI input, the on-screen keys), made on its first note.
     live: Option<crate::instruments::Live>,
     /// v2.39.0: the live sampler's zones while they arrive, one message each
@@ -443,7 +444,44 @@ impl Player {
     /// A source of `frames` silent frames, filled later by `write_source` while it can already play.
     pub fn alloc_source(&mut self, id: u32, sample_rate: u32, channels: usize, frames: usize) {
         self.windows.remove(&id);
+        self.pages.remove(&id);
         self.sources.insert(id, AudioBuffer { sample_rate, channels: vec![vec![0.0; frames]; channels.max(1)] });
+    }
+
+    /// A source `frames` long of which `slots` pages of `page` frames are held at once, any pages in any order: a page
+    /// written takes a free slot, `release_page` gives one back, and a page not held plays silence.
+    pub fn alloc_source_pages(&mut self, id: u32, sample_rate: u32, channels: usize, frames: usize, page: usize, slots: usize) {
+        if page == 0 || page * slots >= frames {
+            return self.alloc_source(id, sample_rate, channels, frames);
+        }
+        self.sources.insert(id, AudioBuffer { sample_rate, channels: vec![vec![0.0; page * slots]; channels.max(1)] });
+        self.windows.insert(id, SourceWindow { total: frames, len: page * slots, lo: 0, hi: 0 });
+        self.pages.insert(id, SourcePages { page, slot: vec![None; frames.div_ceil(page)], free: (0..slots).collect() });
+    }
+
+    pub fn release_page(&mut self, id: u32, offset: usize) {
+        let Some(p) = self.pages.get_mut(&id) else { return };
+        if let Some(slot) = p.slot.get_mut(offset / p.page).and_then(Option::take) {
+            p.free.push(slot);
+        }
+    }
+
+    fn write_page(&mut self, id: u32, offset: usize, interleaved: &[f32]) -> usize {
+        let (Some(p), Some(buf), Some(w)) = (self.pages.get_mut(&id), self.sources.get_mut(&id), self.windows.get(&id)) else { return 0 };
+        let channels = buf.channels.len();
+        if offset >= w.total || offset % p.page != 0 {
+            return 0;
+        }
+        let at = &mut p.slot[offset / p.page];
+        let Some(slot) = at.or_else(|| p.free.pop()) else { return 0 };
+        *at = Some(slot);
+        let n = (interleaved.len() / channels).min(w.total - offset).min(p.page);
+        for (c, channel) in buf.channels.iter_mut().enumerate() {
+            for (i, v) in channel[slot * p.page..][..n].iter_mut().enumerate() {
+                *v = interleaved[i * channels + c];
+            }
+        }
+        n
     }
 
     /// AP-05: a source `frames` long held as a window of `window` frames (a ring): only the range written most recently,
@@ -461,6 +499,9 @@ impl Player {
     /// windowed source takes them into its ring: a write carrying on from the range it holds extends it (the oldest
     /// frames giving way), any other (a seek) starts a fresh range there.
     pub fn write_source(&mut self, id: u32, offset: usize, interleaved: &[f32]) -> usize {
+        if self.pages.contains_key(&id) {
+            return self.write_page(id, offset, interleaved);
+        }
         if let Some(w) = self.windows.get_mut(&id) {
             let Some(buf) = self.sources.get_mut(&id) else { return 0 };
             let channels = buf.channels.len();
@@ -1825,6 +1866,7 @@ impl Player {
             let mono = src.channels.len() < 2;
             // AP-05: a windowed source's true length, and the range its ring holds
             let window = self.windows.get(&clip.source).copied();
+            let pages = self.pages.get(&clip.source);
             let total = window.map_or(l.len(), |w| w.total);
             let mut chain = fx.get_mut(index).filter(|c| !c.is_empty());
             let a = from.max(clip.start);
@@ -1840,6 +1882,7 @@ impl Player {
             let rate = if self.rate > 0.0 { self.rate } else { 48000.0 };
             let sample = |s: usize| match window {
                 None => (l[s], r[s]),
+                Some(_) if pages.is_some() => pages.and_then(|p| p.at(s)).map_or((0.0, 0.0), |i| (l[i], r[i])),
                 Some(w) if s >= w.lo && s < w.hi => (l[s % w.len], r[s % w.len]),
                 Some(_) => (0.0, 0.0),
             };
@@ -2025,6 +2068,20 @@ pub struct SourceWindow {
     pub len: usize,
     pub lo: usize,
     pub hi: usize,
+}
+
+/// The pages a source of `alloc_source_pages` holds: each page's slot in its buffer, and the slots not in use.
+#[derive(Debug, Clone, Default)]
+struct SourcePages {
+    page: usize,
+    slot: Vec<Option<usize>>,
+    free: Vec<usize>,
+}
+
+impl SourcePages {
+    fn at(&self, frame: usize) -> Option<usize> {
+        Some(self.slot.get(frame / self.page).copied()?? * self.page + frame % self.page)
+    }
 }
 
 #[cfg(test)]
