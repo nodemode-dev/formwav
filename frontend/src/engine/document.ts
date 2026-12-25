@@ -1395,15 +1395,57 @@ export function mapLanes(track: Track, fn: (points: readonly AutoPoint[], gain: 
     const auto = { ...f.automation, freq: lane(f.automation.freq, false), gain: lane(f.automation.gain, false), q: lane(f.automation.q, false) };
     return auto.freq === f.automation.freq && auto.gain === f.automation.gain && auto.q === f.automation.q ? f : { ...f, automation: auto };
   });
-  return changed ? { ...track, ...(automation ? { automation } : {}), ...(fx ? { fx } : {}), ...(sends ? { sends } : {}) } : track;
+  const surround = track.surround?.path?.length ? { ...track.surround, path: mapPath(track.surround.path, fn) } : undefined;
+  if (surround && surround.path !== track.surround?.path) changed = true;
+  return changed ? { ...track, ...(automation ? { automation } : {}), ...(fx ? { fx } : {}), ...(sends ? { sends } : {}), ...(surround ? { surround } : {}) } : track;
 }
 
-/** Markers (but those on a clip, which follow it), regions and the loop with `length` samples opened at `at`. */
+type LaneMap = (points: readonly AutoPoint[], gain: boolean) => AutoPoint[];
+type SurroundPath = NonNullable<NonNullable<Track["surround"]>["path"]>;
+
+/** A surround path's x, y and height each passed through `fn` as a lane; the same path comes back when none changed. */
+function mapPath(path: SurroundPath, fn: LaneMap): SurroundPath {
+  const before = (["x", "y", "el"] as const).map((k) => path.map((p) => ({ time: p.at, value: p[k] ?? 0 })));
+  const after = before.map((points) => fn(points, false));
+  if (after.every((points, i) => sameLane(points, before[i]))) return path;
+  const times = [...new Set(after.flatMap((points) => points.map((p) => p.time)))].sort((a, b) => a - b);
+  return times.map((at) => {
+    const [x, y, el] = after.map((points) => laneValue(points, at, false));
+    return { at, x, y, ...(el ? { el } : {}) };
+  });
+}
+
+/** The session's own lanes (the master's, each VCA's and the time track) passed through `fn`, each written only when
+ *  it changed; a time track's logarithmic ramp keeps its shape. */
+function mapSessionLanes(doc: SessionDoc, fn: LaneMap): SessionDoc {
+  let next = doc;
+  if (doc.masterAutomation?.length) {
+    const lane = fn(doc.masterAutomation, true);
+    if (!sameLane(lane, doc.masterAutomation)) next = { ...next, masterAutomation: lane };
+  }
+  const vcas = doc.vcas?.map((v) => {
+    if (!v.automation?.length) return v;
+    const lane = fn(v.automation, true);
+    return sameLane(lane, v.automation) ? v : { ...v, automation: lane };
+  });
+  if (vcas?.some((v, i) => v !== doc.vcas?.[i])) next = { ...next, vcas };
+  const speeds = doc.timeTrack ?? [];
+  if (speeds.length) {
+    const points = speeds.map((p) => ({ time: p.at, value: doc.timeTrackLog ? Math.log(p.speed) : p.speed }));
+    const lane = fn(points, false);
+    const kept = new Map(points.map((p, i) => [p.value, speeds[i].speed]));
+    if (!sameLane(lane, points)) next = { ...next, timeTrack: lane.map((p) => ({ at: p.time, speed: kept.get(p.value) ?? (doc.timeTrackLog ? Math.exp(p.value) : p.value) })) };
+  }
+  return next;
+}
+
+/** Markers (but those on a clip, which follow it), regions, the loop and the session's own lanes with `length` samples
+ *  opened at `at`. */
 function insertMarks(doc: SessionDoc, at: number, length: number): SessionDoc {
   const shift = (x: number) => (x >= at ? x + length : x);
   const span = <R extends { start: number; end: number }>(r: R): R => (r.start >= at ? { ...r, start: r.start + length, end: r.end + length } : r.end > at ? { ...r, end: r.end + length } : r);
   return {
-    ...doc,
+    ...mapSessionLanes(doc, (points, gain) => insertLane(points, at, length, gain)),
     markers: doc.markers.map((m) => (m.clipId || m.at < at ? m : { ...m, at: shift(m.at) })),
     ...(doc.regions ? { regions: doc.regions.map(span) } : {}),
     ...(doc.loop ? { loop: span(doc.loop) } : {}),
@@ -1411,14 +1453,15 @@ function insertMarks(doc: SessionDoc, at: number, length: number): SessionDoc {
 }
 
 /** Markers, regions and the loop with the time from a to b taken out: what lay inside goes (a region or the loop
- *  keeps what lay outside), what came after moves earlier; markers on a clip follow their clip instead. */
+ *  keeps what lay outside), what came after moves earlier; markers on a clip follow their clip instead. The session's
+ *  own lanes lose the same time. */
 function cutMarks(doc: SessionDoc, a: number, b: number): SessionDoc {
   const span = b - a;
   const at = (x: number) => (x >= b ? x - span : Math.min(x, a));
   const keep = <R extends { start: number; end: number }>(r: R): R => ({ ...r, start: at(r.start), end: at(r.end) });
   const regions = doc.regions?.map(keep).filter((r) => r.end > r.start);
   const loop = doc.loop ? keep(doc.loop) : undefined;
-  const { loop: _old, ...rest } = doc;
+  const { loop: _old, ...rest } = mapSessionLanes(doc, (points, gain) => cutLane(points, a, b, gain));
   return {
     ...rest,
     markers: doc.markers.filter((m) => m.clipId || m.at < a || m.at >= b).map((m) => (m.clipId || m.at < b ? m : { ...m, at: m.at - span })),
@@ -2119,7 +2162,8 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
       return mapTrack(doc, cmd.trackId, (t) => {
         const send = (t.sends ?? []).find((s) => s.busId === cmd.busId);
         if (!send || sameLane(points, send.automation ?? [])) return t;
-        return { ...t, sends: (t.sends ?? []).map((s) => (s.busId !== cmd.busId ? s : points.length ? { ...s, automation: points } : { busId: s.busId, gainDb: s.gainDb })) };
+        const { automation: _old, ...rest } = send;
+        return { ...t, sends: (t.sends ?? []).map((s) => (s !== send ? s : points.length ? { ...rest, automation: points } : rest)) };
       });
     }
     case "coalesce-vca": {

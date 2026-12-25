@@ -375,8 +375,8 @@ export function mountEditing(host: HTMLElement, engine: Engine, player: Player):
     item("Consolidate", "⌥⇧3", "Render what plays in the range, or across the selected clips, into one clip in their place", () => void consolidateSelection()),
     item("Strip silence...", "", "Remove the silent stretches from the selected clips or the range, with a threshold, minimum length and pads", () => void stripSilence()),
     sep(),
-    item("Insert time on every track", "", "Open the selection's length of time at its start on every track, moving markers, regions, the loop and automation after it", () => timeOp("insert")),
-    item("Cut time from every track", "", "Remove the selection's time from every track, closing the gap and moving markers, regions, the loop and automation with it", () => timeOp("cut")),
+    item("Insert time on every track", "", "Open the selection's length of time at its start on every track, moving markers, regions, the loop and automation after it; the picture stays where it is", () => timeOp("insert")),
+    item("Cut time from every track", "", "Remove the selection's time from every track, closing the gap and moving markers, regions, the loop and automation with it; the picture stays where it is", () => timeOp("cut")),
   );
 
   const presetRow = document.createElement("div");

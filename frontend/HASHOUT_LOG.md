@@ -117,6 +117,7 @@ frontend/
 
 ## Table of contents
 
+- [Insert time and Cut time move every lane; a cleared send keeps its switches (v2.49.2)](#time-every-lane)
 - [A split or trimmed note clip keeps its place when its notes change (v2.49.2)](#note-clip-trim)
 - [Save writes the file that was opened (v2.49.2)](#opened-file)
 - [A session file opened with the app, and Refresh, ask about unsaved changes (v2.49.2)](#given-file)
@@ -253,6 +254,16 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## engine/document.ts, ui/editing.ts, i18n/added/time-picture (25 files) · Insert time and Cut time move every lane; a cleared send keeps its switches (v2.49.2) {#time-every-lane}
+
+- refers-to: engine/document.ts :: `mapSessionLanes`, `mapPath`, `mapLanes`, `insertMarks`, `cutMarks`, `applyCommand` (`set-send-automation`); ui/editing.ts :: the two menu items' tooltips
+- kind: fix
+- logged: v2.49.2 · 2026-12-24
+- `insertMarks` and `cutMarks` moved markers, regions and the loop only. The master's and the VCAs' automation and the time track now go through the same `insertLane` and `cutLane` as a track's lanes. A logarithmic time track is moved in the logarithm of its speeds, so a ramp cut in two keeps its shape.
+- A track's surround path is a lane of its track, so `mapLanes` carries it: Insert silence and a ripple cut on one track move it too.
+- The picture stays where it is, as before, and the tooltips say so. The translation looks up what stands on each side of "; ", so the clause is one new string.
+- `set-send-automation` with no points built the send again from its bus and level and lost pre, mute and pan; it now only takes the lane out.
 
 ## engine/document.ts · A split or trimmed note clip keeps its place when its notes change (v2.49.2) {#note-clip-trim}
 

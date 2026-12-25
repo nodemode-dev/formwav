@@ -46,7 +46,7 @@ In the Edit menu, three switches change how moves behave:
 | Heal selection | Alt Shift H | Repair the sound selected in a spectrogram · see [[Manual-Repair]] |
 | Consolidate | Alt Shift 3 | Render what plays in the range into one clip |
 | Strip silence... | | Remove silent stretches with a threshold, minimum length and pads |
-| Insert time on every track, Cut time from every track | | Open or remove time across the whole session, moving markers, regions, the loop and automation |
+| Insert time on every track, Cut time from every track | | Open or remove time across the whole session, moving markers, regions, the loop and automation (the tracks', the master's and the VCAs') and the time track; the picture stays where it is |
 | Loudness... | | Normalise the selected or all clips to a loudness target |
 
 ## The Track menu
