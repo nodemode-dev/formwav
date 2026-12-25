@@ -43,6 +43,39 @@ fn render<'py>(
     // sidechains: (bus id, stage in its chain, key bus id; 0 for silence)
     keys: Vec<(u32, usize, u32)>,
 ) -> PyResult<(Bound<'py, PyBytes>, f32, f32)> {
+    let sources: Vec<(u32, &[u8])> = sources.iter().map(|(id, bytes)| (*id, bytes.as_bytes())).collect();
+    let (interleaved, left, right) = py
+        .detach(|| mix(sources, clips, frames, buses, envelopes, master_db, rate, fx, master_fx, chains, fx_auto, comps, places, fold, surround_format, processors, bus_auto, pan_law, master_env, bus_outs, bus_places, plugins, keys))
+        .map_err(PyValueError::new_err)?;
+    Ok((PyBytes::new(py, &interleaved), left, right))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn mix(
+    sources: Vec<(u32, &[u8])>,
+    clips: Vec<RenderClip>,
+    frames: usize,
+    buses: Vec<(u32, f32, f32)>,
+    envelopes: Vec<(Vec<(u64, f64)>, bool)>,
+    master_db: f64,
+    rate: f32,
+    fx: Vec<(usize, u8, f32, f32, f32)>,
+    master_fx: Vec<(u8, f32, f32, f32)>,
+    chains: Vec<(u8, usize, u8, f32, f32, f32, f32, f32)>,
+    fx_auto: Vec<(usize, usize, u8, u32)>,
+    comps: Vec<(usize, usize, f32, f32, f32, f32, f32)>,
+    places: Vec<(usize, [f32; 6])>,
+    fold: bool,
+    surround_format: u8,
+    processors: Vec<String>,
+    bus_auto: Vec<(usize, usize, u8, u32)>,
+    pan_law: u8,
+    master_env: u32,
+    bus_outs: Vec<(u32, u32)>,
+    bus_places: Vec<(u32, [f32; 6])>,
+    plugins: Vec<(String, Option<Vec<u8>>, Vec<(u32, f64)>)>,
+    keys: Vec<(u32, usize, u32)>,
+) -> Result<(Vec<u8>, f32, f32), String> {
     let spec = |a: f32| processors.get(a as usize).map(String::as_str).unwrap_or("");
     let n_clips = clips.len();
     let mut player = Player::new();
@@ -53,7 +86,7 @@ fn render<'py>(
         player.add_master_fx(kind, freq, gain_db, q);
     }
     for (id, bytes) in &sources {
-        let buf = decode_wav(bytes.as_bytes()).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let buf = decode_wav(bytes).map_err(|e| e.to_string())?;
         player.load_source(*id, buf);
     }
     for (points, db) in &envelopes {
@@ -93,13 +126,13 @@ fn render<'py>(
                 let Some((path, state, values)) = plugins.get(a as usize) else { continue };
                 #[cfg(feature = "native")]
                 {
-                    let made = crate::helper::open_insert(path, rate, state.as_deref(), values, false).map_err(|e| PyValueError::new_err(format!("{path}: {e}")))?;
+                    let made = crate::helper::open_insert(path, rate, state.as_deref(), values, false).map_err(|e| format!("{path}: {e}"))?;
                     player.add_bus_insert(made);
                 }
                 #[cfg(not(feature = "native"))]
                 {
                     let _ = (state, values);
-                    return Err(PyValueError::new_err(format!("{path}: this core was built without plug-in hosting")));
+                    return Err(format!("{path}: this core was built without plug-in hosting"));
                 }
             } else {
                 player.add_bus_stage(kind, a, b, c, d, e);
@@ -158,7 +191,7 @@ fn render<'py>(
                 interleaved.extend_from_slice(&c[i].to_le_bytes());
             }
         }
-        return Ok((PyBytes::new(py, &interleaved), peaks[0], peaks[1]));
+        return Ok((interleaved, peaks[0], peaks[1]));
     }
     let mut left = vec![0.0f32; frames];
     let mut right = vec![0.0f32; frames];
@@ -171,7 +204,7 @@ fn render<'py>(
         interleaved.extend_from_slice(&left[i].to_le_bytes());
         interleaved.extend_from_slice(&right[i].to_le_bytes());
     }
-    Ok((PyBytes::new(py, &interleaved), peak_left, peak_right))
+    Ok((interleaved, peak_left, peak_right))
 }
 
 type LevelTuple<'py> = (u32, u16, usize, Bound<'py, PyBytes>);
@@ -193,8 +226,8 @@ fn probe(data: &[u8]) -> PyResult<(u32, u16, u64, &'static str)> {
 #[pyfunction]
 #[pyo3(signature = (data, base = 256, factor = 4, min_blocks = 64))]
 fn peaks<'py>(py: Python<'py>, data: &[u8], base: u32, factor: u32, min_blocks: usize) -> PyResult<Vec<LevelTuple<'py>>> {
-    let buf = decode_wav(data).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    Ok(level_tuples(py, peak_pyramid(&buf, base, factor, min_blocks)))
+    let levels = py.detach(|| decode_wav(data).map(|buf| peak_pyramid(&buf, base, factor, min_blocks)).map_err(|e| e.to_string())).map_err(PyValueError::new_err)?;
+    Ok(level_tuples(py, levels))
 }
 
 /// `probe` for a file on disk, of which only the header is read.
@@ -225,42 +258,43 @@ fn level_tuples<'py>(py: Python<'py>, levels: Vec<PeakLevel>) -> Vec<LevelTuple<
         .collect()
 }
 
-#[pyfunction]
-fn loudness(interleaved: &[u8], channels: usize, rate: u32) -> PyResult<Option<f64>> {
-    if channels == 0 || interleaved.len() % (4 * channels) != 0 {
-        return Err(PyValueError::new_err("the sample data does not divide into whole frames"));
-    }
-    let frames = interleaved.len() / (4 * channels);
-    let mut planar = vec![Vec::with_capacity(frames); channels];
+fn planar(interleaved: &[u8], channels: usize) -> Vec<Vec<f32>> {
+    let mut planar = vec![Vec::with_capacity(interleaved.len() / (4 * channels)); channels];
     for (i, s) in interleaved.chunks_exact(4).enumerate() {
         planar[i % channels].push(f32::from_le_bytes([s[0], s[1], s[2], s[3]]));
     }
-    Ok(crate::loudness::integrated_loudness(&planar, rate))
+    planar
+}
+
+#[pyfunction]
+fn loudness(py: Python<'_>, interleaved: &[u8], channels: usize, rate: u32) -> PyResult<Option<f64>> {
+    if channels == 0 || interleaved.len() % (4 * channels) != 0 {
+        return Err(PyValueError::new_err("the sample data does not divide into whole frames"));
+    }
+    Ok(py.detach(|| crate::loudness::integrated_loudness(&planar(interleaved, channels), rate)))
 }
 
 /// The highest true peak of interleaved 32-bit float samples in dBTP (loudness.rs true_peak); None when silent.
 #[pyfunction]
-fn true_peak(interleaved: &[u8], channels: usize, rate: u32) -> PyResult<Option<f64>> {
+fn true_peak(py: Python<'_>, interleaved: &[u8], channels: usize, rate: u32) -> PyResult<Option<f64>> {
     if channels == 0 || interleaved.len() % (4 * channels) != 0 {
         return Err(PyValueError::new_err("the sample data does not divide into whole frames"));
     }
-    let frames = interleaved.len() / (4 * channels);
-    let mut planar = vec![Vec::with_capacity(frames); channels];
-    for (i, s) in interleaved.chunks_exact(4).enumerate() {
-        planar[i % channels].push(f32::from_le_bytes([s[0], s[1], s[2], s[3]]));
-    }
-    Ok(crate::loudness::true_peak(&planar, rate))
+    Ok(py.detach(|| crate::loudness::true_peak(&planar(interleaved, channels), rate)))
 }
 
 /// Transient positions (samples) in a WAV file's mono mix, with its rate (onsets.rs).
 #[pyfunction]
 #[pyo3(signature = (data, sensitivity = 0.5))]
-fn onsets(data: &[u8], sensitivity: f32) -> PyResult<(u32, Vec<u64>)> {
-    let buf = decode_wav(data).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    let n = buf.channels.iter().map(|c| c.len()).min().unwrap_or(0);
-    let count = buf.channels.len().max(1) as f32;
-    let mono: Vec<f32> = (0..n).map(|i| buf.channels.iter().map(|c| c[i]).sum::<f32>() / count).collect();
-    Ok((buf.sample_rate, crate::onsets::detect(&mono, buf.sample_rate, sensitivity)))
+fn onsets(py: Python<'_>, data: &[u8], sensitivity: f32) -> PyResult<(u32, Vec<u64>)> {
+    py.detach(|| {
+        let buf = decode_wav(data).map_err(|e| e.to_string())?;
+        let n = buf.channels.iter().map(|c| c.len()).min().unwrap_or(0);
+        let count = buf.channels.len().max(1) as f32;
+        let mono: Vec<f32> = (0..n).map(|i| buf.channels.iter().map(|c| c[i]).sum::<f32>() / count).collect();
+        Ok((buf.sample_rate, crate::onsets::detect(&mono, buf.sample_rate, sensitivity)))
+    })
+    .map_err(|e: String| PyValueError::new_err(e))
 }
 
 /// The built-in instrument (crate::synth): notes as (start frame, held frames, MIDI pitch, velocity) rendered at
@@ -273,8 +307,7 @@ fn render_notes<'py>(py: Python<'py>, notes: Vec<(u64, u64, u8, u8)>, rate: u32,
     let wave = crate::synth::Wave::parse(wave).ok_or_else(|| PyValueError::new_err(format!("no waveform named {wave}")))?;
     let patch = crate::synth::Patch { wave, attack, decay, sustain, release, gain, cutoff, resonance };
     let notes: Vec<crate::synth::Note> = notes.into_iter().map(|(start, length, pitch, velocity)| crate::synth::Note { start, length, pitch, velocity }).collect();
-    let samples = crate::synth::render_with(&notes, rate, &patch, &crate::synth::Expression::new(bend, modulation));
-    let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+    let bytes: Vec<u8> = py.detach(|| crate::synth::render_with(&notes, rate, &patch, &crate::synth::Expression::new(bend, modulation)).iter().flat_map(|s| s.to_le_bytes()).collect());
     Ok(PyBytes::new(py, &bytes))
 }
 
@@ -286,8 +319,7 @@ fn render_sampled<'py>(py: Python<'py>, notes: Vec<(u64, u64, u8, u8)>, rate: u3
     let sample: Vec<f32> = sample.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
     let patch = crate::synth::Patch { wave: crate::synth::Wave::Sine, attack, decay, sustain, release, gain, ..Default::default() };
     let notes: Vec<crate::synth::Note> = notes.into_iter().map(|(start, length, pitch, velocity)| crate::synth::Note { start, length, pitch, velocity }).collect();
-    let samples = crate::synth::render_sampled_with(&notes, rate, &patch, &sample, sample_rate, root, &crate::synth::Expression::new(bend, modulation));
-    let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+    let bytes: Vec<u8> = py.detach(|| crate::synth::render_sampled_with(&notes, rate, &patch, &sample, sample_rate, root, &crate::synth::Expression::new(bend, modulation)).iter().flat_map(|s| s.to_le_bytes()).collect());
     Ok(PyBytes::new(py, &bytes))
 }
 
@@ -311,8 +343,7 @@ fn render_multisampled<'py>(
         .map(|(bytes, sample_rate, values)| crate::multisample::Zone::from_values(bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect(), sample_rate, &values))
         .collect();
     let notes: Vec<crate::synth::Note> = notes.into_iter().map(|(start, length, pitch, velocity)| crate::synth::Note { start, length, pitch, velocity }).collect();
-    let samples = crate::multisample::render(&notes, rate, &zones, attack, release, &crate::synth::Expression::new(bend, modulation));
-    let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+    let bytes: Vec<u8> = py.detach(|| crate::multisample::render(&notes, rate, &zones, attack, release, &crate::synth::Expression::new(bend, modulation)).iter().flat_map(|s| s.to_le_bytes()).collect());
     Ok(PyBytes::new(py, &bytes))
 }
 
@@ -442,7 +473,7 @@ impl PyNativeOutput {
     }
 
     fn load_wav(&self, py: Python<'_>, id: u32, data: &[u8]) -> PyResult<()> {
-        let buf = decode_wav(data).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let buf = py.detach(|| decode_wav(data).map_err(|e| e.to_string())).map_err(PyValueError::new_err)?;
         let out = self.out()?;
         py.detach(|| out.load_source(id, buf.sample_rate, buf.channels));
         Ok(())
@@ -676,8 +707,7 @@ fn processors() -> String {
 fn render_instrument<'py>(py: Python<'py>, notes: Vec<(u64, u64, u8, u8)>, rate: u32, kind: &str, values: Vec<f32>, bend: Vec<(u64, f32)>, modulation: Vec<(u64, f32)>) -> PyResult<Bound<'py, PyBytes>> {
     let kind = crate::instruments::Kind::parse(kind).ok_or_else(|| PyValueError::new_err(format!("no instrument named {kind}")))?;
     let notes: Vec<crate::synth::Note> = notes.into_iter().map(|(start, length, pitch, velocity)| crate::synth::Note { start, length, pitch, velocity }).collect();
-    let samples = crate::instruments::render_with(kind, &values, &notes, rate, &crate::synth::Expression::new(bend, modulation));
-    let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+    let bytes: Vec<u8> = py.detach(|| crate::instruments::render_with(kind, &values, &notes, rate, &crate::synth::Expression::new(bend, modulation)).iter().flat_map(|s| s.to_le_bytes()).collect());
     Ok(PyBytes::new(py, &bytes))
 }
 
@@ -698,6 +728,11 @@ fn process_chain<'py>(py: Python<'py>, interleaved: &[u8], channels: usize, rate
     if channels == 0 || interleaved.len() % (4 * channels) != 0 {
         return Err(PyValueError::new_err("the sample data does not divide into whole frames"));
     }
+    let out = py.detach(|| run_chain(interleaved, channels, rate, chain, processors)).map_err(PyValueError::new_err)?;
+    Ok(PyBytes::new(py, &out))
+}
+
+fn run_chain(interleaved: &[u8], channels: usize, rate: f32, chain: Vec<(u8, f32, f32, f32, f32, f32)>, processors: Vec<String>) -> Result<Vec<u8>, String> {
     let frames = interleaved.len() / (4 * channels);
     let mut stages = Vec::with_capacity(chain.len());
     let mut rack: Option<Box<crate::fx::Rack>> = None;
@@ -720,7 +755,7 @@ fn process_chain<'py>(py: Python<'py>, interleaved: &[u8], channels: usize, rate
             continue;
         }
         let stage = if kind == crate::fx::PROCESSOR { processors.get(a as usize).and_then(|s| crate::fx::Stage::processor(s, rate)) } else { crate::fx::Stage::design(kind, a, b, c, d, e, rate) };
-        let stage = stage.ok_or_else(|| PyValueError::new_err(format!("the core cannot make a stage of kind {kind}")))?;
+        let stage = stage.ok_or_else(|| format!("the core cannot make a stage of kind {kind}"))?;
         match rack.as_mut() {
             Some(r) => r.push(stage),
             None => stages.push(stage),
@@ -752,7 +787,7 @@ fn process_chain<'py>(py: Python<'py>, interleaved: &[u8], channels: usize, rate
         out.extend_from_slice(&left[k].to_le_bytes());
         out.extend_from_slice(&right[k].to_le_bytes());
     }
-    Ok(PyBytes::new(py, &out))
+    Ok(out)
 }
 
 type LayoutRow = (u8, String, u32, Vec<(String, f32, f32, f32, f32)>);

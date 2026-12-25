@@ -66,6 +66,7 @@ native/
 
 ## Table of contents
 
+- [The core lets other threads run while it works (v2.49.2)](#detached-core)
 - [A mono LV2 effect on a track runs once a channel (v2.49.2)](#lv2-twin)
 - [WAV files read from disk: RF64, unfinished headers, peaks a block at a time (v2.49.2)](#wav-files)
 - [A long source held in pages, any pages in any order (v2.49.2)](#source-pages)
@@ -107,6 +108,15 @@ native/
 - [Plug-in host and helper fixes (v2.26.2)](#host-fixes-2-26-2)
 
 ---
+
+## formwav-dsp/src/python.rs · The core lets other threads run while it works (v2.49.2) {#detached-core}
+
+- refers-to: python.rs :: `render` (`mix`), `peaks`, `loudness`, `true_peak` (`planar`), `onsets`, `render_notes`, `render_sampled`, `render_multisampled`, `render_instrument`, `process_chain` (`run_chain`), `NativeOutput.load_wav`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- Each of these held Python's lock from its first line to its last, so while a long mix was rendered or a file measured the engine answered nothing: no waveforms, no pieces for a long file that plays, no position from the native output. The Rust work runs in `py.detach` now. The sources are read in place, as slices of the bytes objects the call holds.
+- `mix` and `run_chain` are the old bodies, moved out as they were, since a closure of that length would have to be indented anew. They report failures as text, because a Python error cannot be made without the lock.
+- Two renders can run at once now, where the lock had put them one after the other; each has its own player, and loading a CLAP library has its own lock (plugin.rs `LOADED`).
 
 ## formwav-lv2/fwlv2.c · A mono LV2 effect on a track runs once a channel (v2.49.2) {#lv2-twin}
 
