@@ -2,7 +2,8 @@
 
 Living log of all comment content, explainers, rationale, TODOs and removed code for the backend. Source files stay comment-free per dev-rules `sub-skills/hashout-log/SUB-SKILL.md`; everything they would have said lives here, indexed. Read this first, then edit code surgically.
 
-Current build version: v2.49.1
+Current build version: v2.49.2
+Last updated: 2026-12-25 · v2.49.2: files, takes and exports of hours (#long-files, #engine-takes, #long-exports), a session file saved where it was opened (#open-in-place), one autosave for each start of the page (../frontend/HASHOUT_LOG.md#autosave-slots), imports off the event loop (#imports-in-threads), AAF places (#aaf-places), the plug-in scan read line by line (#scan-lines) and the Drive folder (#drive-folder).
 Last updated: 2026-12-23 · v2.49.1, no backend change: the version only (../frontend/HASHOUT_LOG.md#browser-menu and #recording-guard).
 Last updated: 2026-12-21 · v2.49.0: one MCP command (`run mcp`) that also answers while FormWav is closed (#run-mcp), the key file and the cloud sign-ins sealed with AES-GCM, the dock tour's flag in the engine's settings, the window's pipe kept apart from everything the engine loads or starts (#own-stdin), and CI packages from the fastest mirror.
 Last updated: 2026-12-21 · v2.48.6 releases the entry headed "after v2.48.5" (heading left as written): on Windows the engine asks whether its stdin pipe is closed and never waits in a read of it, so NumPy's OpenBLAS can load (#stdin-deadlock). This, not WMI, was the tester's 90 second start; #no-wmi carries the correction.
