@@ -17,6 +17,7 @@ from .align import _decode
 
 VENDOR = Path(__file__).resolve().parents[2] / "vendor"
 WINDOW_RATES = (32000, 96000)
+SHARP_SECONDS = 60.0
 
 
 def library():
@@ -75,8 +76,36 @@ def sync(reference: dict, others: list[dict], rate: int = 48000, seconds: float 
     takes = [reference, *others]
     clips = [formsync.Clip(str(n), 0.0, _seconds_in(o, seconds), float(o.get("in", 0.0))) for n, o in enumerate(takes)]
     options = formsync.Options(reach=max_lag, drift=False, rate=rate)
-    found = formsync.analyse(clips, ["0"], decoder({str(n): str(o["media"]) for n, o in enumerate(takes)}), options).by_id()
-    return [
-        {"media": o["media"], "lag": round(-found[str(n)].offset, 7), "confidence": round(found[str(n)].confidence, 3), "aligned": found[str(n)].matched}
-        for n, o in enumerate(others, 1)
-    ]
+    decode = decoder({str(n): str(o["media"]) for n, o in enumerate(takes)})
+    found = formsync.analyse(clips, ["0"], decode, options).by_id()
+    out = []
+    for clip, o in zip(clips[1:], others):
+        match = found[clip.id]
+        offset = match.offset + _sharpened(clips[0], clip, match.offset, decode, rate) if match.matched else 0.0
+        out.append({"media": o["media"], "lag": round(-offset, 7), "confidence": round(match.confidence, 3), "aligned": match.matched})
+    return out
+
+
+def _sharpened(ref, other, offset: float, decode, rate: int) -> float:
+    """What is left of the offset, in seconds: one cross-correlation with the phase transform over the shared stretch
+    (up to a minute), its peak looked for within a millisecond and placed between samples by a parabola."""
+    begin, end = max(0.0, offset), min(ref.duration, other.duration + offset)
+    count = round(min(SHARP_SECONDS, end - begin) * rate)
+    at, where = round((ref.source_in + begin) * rate), round((other.source_in + begin - offset) * rate)
+    a, b = decode(ref.id, at / rate, count / rate, rate), decode(other.id, where / rate, count / rate, rate)
+    n = min(len(a), len(b))
+    if n < rate // 2:
+        return 0.0
+    size = 1 << (2 * n - 1).bit_length()
+    cross = np.fft.rfft(a[:n] - a[:n].mean(), size) * np.conj(np.fft.rfft(b[:n] - b[:n].mean(), size))
+    whole = np.fft.irfft(cross / (np.abs(cross) + 1e-12), size)
+    lags = np.arange(-(rate // 1000), rate // 1000 + 1)
+    values = whole[lags]
+    i = int(np.argmax(values))
+    if not 0 < i < len(values) - 1:
+        return 0.0
+    y0, y1, y2 = values[i - 1], values[i], values[i + 1]
+    bend = y0 - 2 * y1 + y2
+    peak = lags[i] + (0.5 * (y0 - y2) / bend if bend else 0.0)
+    rounded = (at / rate - ref.source_in) - (where / rate - other.source_in)
+    return float(rounded - offset + peak / rate)
