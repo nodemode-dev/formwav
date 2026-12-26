@@ -5,7 +5,7 @@ import { mountLauncher } from "./launcher";
 import { mountStepSequencer } from "./step-sequencer";
 
 const length = (m: MediaRef) => {
-  const s = m.frames / m.sampleRate;
+  const s = Math.round((m.frames / m.sampleRate) * 10) / 10;
   return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
 };
 
@@ -97,7 +97,7 @@ export function mountMediaPane(host: HTMLElement, engine: Engine, player?: { pla
         play.setAttribute("aria-label", `Preview ${it.name}`);
         setText(li.querySelector(".fw-snd-name"), name);
         setText(li.querySelector(".fw-snd-sub"), sub ? sub[0].toUpperCase() + sub.slice(1) : "");
-        setText(li.querySelector(".fw-snd-len"), `${Math.floor(it.seconds / 60)}:${String(Math.round(it.seconds % 60)).padStart(2, "0")}`);
+        setText(li.querySelector(".fw-snd-len"), `${Math.floor(Math.round(it.seconds) / 60)}:${String(Math.round(it.seconds) % 60).padStart(2, "0")}`);
         libList.append(li);
       }
     })

@@ -1744,6 +1744,8 @@ Nothing changes until the report is in. A clip edited meanwhile is left and said
 
 The menu item is only an event: the command is registered here before the menus are gathered, so the menu, the palette, the MCP tools and `./formwav cli run clip.line-up-by-sound` share one command that answers when it is done, with each clip's move, confidence and clock. `clip.stop-lining-up` is offered only while it listens. Each part of a row is a text of its own, since the translator splits a string three deep at most.
 
+The media list and the Sounds list rounded the seconds after taking the minutes off, so a file of 299.99 s read 4:60.0; both round first now (ui/media-pane.ts).
+
 ---
 
 ## src/ui/clip-tab.ts {#src-ui-clip-tab}
