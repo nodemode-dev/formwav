@@ -1748,6 +1748,8 @@ The media list and the Sounds list rounded the seconds after taking the minutes 
 
 Check by ear (src/i18n/added/line-up-check, 25 files, 1 string each). Where the same recording plays several times, a clip can land on another playing of it, and its row looked like any other. A match under 65 %, or one by loudness only, by way of another clip, or of sound that repeats, now says so in its row, and an agent gets `checkByEar` beside the confidence. It is FormCut's measure, taken in the engine (`_doubtful` in services/line_up.py, the report's `doubtful`), so both apps say it of the same matches; right matches of whole takes were at 84 % or more in FormCut's proof.
 
+A doubtful match moves nothing (src/i18n/added/line-up-left, 25 files, 4 strings each). A second run over a session already in line moved a right 14 s clip 936 s, to another playing of its sound. The list already holds the clips that stay, each with its reason, so a doubtful one is listed there: "left where it is", "check by ear" and how far it may belong from there; the sentence above the list counts them, and an agent gets `mayBelongSeconds` to move it by once someone has listened. One already in its place says so, with the same warning. The engine makes no corrected media for such a clip and takes no file's clock from it. The price is that a clip which only another clip hears, or only its loudness places, is moved by hand.
+
 ---
 
 ## src/ui/clip-tab.ts {#src-ui-clip-tab}

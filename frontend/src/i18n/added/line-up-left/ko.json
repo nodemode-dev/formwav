@@ -1,0 +1,6 @@
+{
+  "it may belong {0} s later": "{0}초 뒤가 맞는 위치일 수 있음",
+  "it may belong {0} s earlier": "{0}초 앞이 맞는 위치일 수 있음",
+  "to check by ear: {0}": "귀로 확인할 클립: {0}",
+  "No match was sure enough to move a clip": "클립을 옮길 만큼 확실한 일치가 없었습니다"
+}

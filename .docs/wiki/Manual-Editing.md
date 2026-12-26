@@ -93,7 +93,7 @@ For one event recorded by several devices: put each recorder's files on a track 
 
 Every clip is matched by itself, so a recorder that stopped and started again may have several clips on its track. The list under the button says for each one how far it moved. A clip with no clear match, a locked clip and a note clip stay where they are and are listed with the reason.
 
-**Check by ear** in a row means the match may be the wrong place: it is under 65 %, or was found by loudness only, through another clip, or in sound that repeats. Listen to that clip against the others before you go on.
+**Check by ear** in a row means the match may be the wrong place: it is under 65 %, or was found by loudness only, through another clip, or in sound that repeats. Such a clip is left where it is, and its row says how far away it may belong: listen, and move it yourself if that is right.
 
 **Correct clock drift** (on at first) deals with a recorder whose clock ran a little fast or slow, so that it matches at the start and slides away by the end. The list shows its error in ppm (parts per million: 40 ppm is 48 ms over 20 minutes), measured on recordings that share at least two minutes, and the take is resampled into new media that stays in line. The original file is kept. A clip with warp markers or a pitch change is moved but not resampled.
 

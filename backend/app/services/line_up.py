@@ -128,7 +128,7 @@ def _work(job: Job, formsync) -> list[dict]:
     )
     matches = [m for m in report.items if m.id not in job.reference]
     clocks = _clocks(matches, by_id) if job.drift else {}
-    wanted = {by_id[m.id]["media"] for m in matches if m.matched and not by_id[m.id]["fixed"] and by_id[m.id]["media"] in clocks}
+    wanted = {by_id[m.id]["media"] for m in matches if _sure(m) and not by_id[m.id]["fixed"] and by_id[m.id]["media"] in clocks}
     slipping = {k for k in wanted if any(_slip(clocks[k], c) >= DRIFT_SLIP for c in job.clips if c["media"] == k)}
     job.phase = "correcting" if slipping else "finishing"
     made: dict[str, dict] = {}
@@ -151,6 +151,10 @@ def _doubtful(m) -> bool:
     return m.matched and (m.confidence < SURE or m.reason in UNSURE)
 
 
+def _sure(m) -> bool:
+    return m.matched and not _doubtful(m)
+
+
 def _slip(ppm: float, clip: dict) -> float:
     return abs(ppm) * 1e-6 * clip["length"]
 
@@ -163,7 +167,7 @@ def _again(job: Job, formsync, matches: list, by_id: dict[str, dict], clocks: di
     names = {c["id"]: c["media"] for c in job.clips}
     for m in matches:
         clip = by_id[m.id]
-        if not m.matched or clip["fixed"] or clip["media"] not in made:
+        if not _sure(m) or clip["fixed"] or clip["media"] not in made:
             continue
         clock = clocks[clip["media"]]
         if m.drift_ppm is not None and _slip(m.drift_ppm - clock, clip) < DRIFT_SLIP:
@@ -183,13 +187,13 @@ def _clocks(matches: list, by_id: dict[str, dict]) -> dict[str, float]:
     longest: dict[str, tuple[float, float]] = {}
     for m in matches:
         clip = by_id[m.id]
-        if m.matched and m.drift_ppm is not None and abs(m.drift_ppm) <= MOST_PPM and clip["length"] > longest.get(clip["media"], (0.0, 0.0))[0]:
+        if _sure(m) and m.drift_ppm is not None and abs(m.drift_ppm) <= MOST_PPM and clip["length"] > longest.get(clip["media"], (0.0, 0.0))[0]:
             longest[clip["media"]] = (clip["length"], m.drift_ppm)
     return {media_id: ppm for media_id, (_, ppm) in longest.items()}
 
 
 def _item(m, clip: dict, offset: float, clock: float | None, made: dict[str, dict]) -> dict:
-    new = made.get(clip["media"]) if m.matched and not clip["fixed"] else None
+    new = made.get(clip["media"]) if _sure(m) and not clip["fixed"] else None
     if new is None and m.matched and m.drift_ppm is not None:
         offset += clip["length"] / 2 * (1 / (1 + m.drift_ppm * 1e-6) - 1)
     return {

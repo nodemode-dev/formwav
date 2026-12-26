@@ -128,12 +128,13 @@ export function mountLineUp(host: HTMLElement, engine: Engine): void {
     const rate = doc.sampleRate;
     if (plan.referenceIds.some((id) => !unchanged(doc, plan, id))) throw new Error("The session changed while listening, so nothing moved. Run it again.");
     const live = items.filter((i) => unchanged(doc, plan, i.id));
-    const { command, room, noRoom } = lineUpCommand(doc, live);
+    const { command, room, noRoom } = lineUpCommand(doc, live.filter((i) => !i.doubtful));
     const at = new Map(doc.tracks.flatMap((track) => track.clips.map((clip) => [clip.id, { track, clip }] as const)));
     if (command && !engine.dispatch(command)) throw new Error("A locked clip is in the way: Clip > Edit lock or Time lock unlocks it");
     const rows: Row[] = [];
     const clips: Record<string, unknown>[] = [];
     let moved = 0;
+    let unsure = 0;
     const tell = (track: Track, clip: Clip, parts: string[], more: Record<string, unknown>) => {
       rows.push({ track: track.name, clip: clipName(clip), parts });
       clips.push({ trackId: track.id, clipId: clip.id, track: track.name, clip: clipName(clip), ...more });
@@ -147,24 +148,30 @@ export function mountLineUp(host: HTMLElement, engine: Engine): void {
         tell(hit.track, hit.clip, [STAYS, why], { linedUp: false, reason: why, confidence: item.confidence });
         continue;
       }
-      moved++;
       const by = Math.round(item.offset * 1000) / 1000;
+      if (item.doubtful) {
+        unsure++;
+        const there = by === 0 ? ["already in line", BY_EAR] : [STAYS, BY_EAR, `it may belong ${Math.abs(by).toFixed(3)} s ${by > 0 ? "later" : "earlier"}`];
+        tell(hit.track, hit.clip, [...there, ...(why ? [why] : [])], { linedUp: by === 0, checkByEar: true, mayBelongSeconds: Math.round(item.offset * 1e6) / 1e6, confidence: item.confidence, ...(why ? { note: why } : {}) });
+        continue;
+      }
+      moved++;
       const ppm = item.driftPpm ?? 0;
       const slips = Math.abs(ppm) >= 0.05;
       const clock = slips ? [`clock ${Math.abs(ppm).toFixed(1)} ppm ${ppm > 0 ? "fast" : "slow"}`, item.media ? "corrected" : "not corrected"] : item.driftPpm !== null ? ["its clock keeps time"] : [];
-      tell(hit.track, hit.clip, [by === 0 ? "already in line" : `moved ${Math.abs(by).toFixed(3)} s ${by > 0 ? "later" : "earlier"}`, ...(item.doubtful ? [BY_EAR] : []), ...clock, ...(why ? [why] : [])], {
+      tell(hit.track, hit.clip, [by === 0 ? "already in line" : `moved ${Math.abs(by).toFixed(3)} s ${by > 0 ? "later" : "earlier"}`, ...clock,...(why ? [why] : [])], {
         linedUp: true,
         movedSeconds: Math.round(item.offset * 1e6) / 1e6,
         confidence: item.confidence,
         clockPpm: item.driftPpm,
         clockCorrected: item.media !== null,
-        ...(item.doubtful ? { checkByEar: true } : {}),
         ...(why ? { note: why } : {}),
       });
     }
     for (const { track, clip, why } of plan.left) tell(track, clip, [STAYS, why === "locked" ? "the clip is locked" : "a note clip has no recording to match"], { linedUp: false, reason: why });
     const total = items.length + plan.left.length;
-    const text = moved ? `Lined up ${moved} of ${total} clips` : "No clip matched this track's sound; nothing moved";
+    const found = moved ? `Lined up ${moved} of ${total} clips` : unsure ? "No match was sure enough to move a clip" : "No clip matched this track's sound; nothing moved";
+    const text = unsure ? `${found}; to check by ear: ${unsure}` : found;
     return { text: room ? `${text}; everything moved ${(room / rate).toFixed(3)} s later to make room at the start` : text, moved, rows, clips, roomSeconds: room / rate };
   };
 
@@ -213,7 +220,7 @@ export function mountLineUp(host: HTMLElement, engine: Engine): void {
     label: "Line up by sound",
     group: "Clip",
     description:
-      "Move the recordings of the other tracks to where their sound matches one clip's track, however far apart they are, and correct recorders whose clocks drift (new media, the original kept), in one undo step. Clips that do not match stay where they are and are listed. Answers when it is done, with each clip's move, confidence and clock error in ppm; checkByEar marks a match that may be the wrong place.",
+      "Move the recordings of the other tracks to where their sound matches one clip's track, however far apart they are, and correct recorders whose clocks drift (new media, the original kept), in one undo step. Clips that do not match stay where they are and are listed, and so does a clip whose match may be the wrong place: it has checkByEar, and mayBelongSeconds says how far it would go. Answers when it is done, with each clip's move, confidence and clock error in ppm.",
     params: {
       clip: { type: "string", description: "a clip id on the track the others line up to; the selected clip when left out" },
       clips: { type: "array", description: "the ids of the only clips to line up; every recording on the other tracks when left out" },
