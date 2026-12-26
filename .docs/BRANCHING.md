@@ -26,9 +26,9 @@ Recent examples from the history: `fix/plugin-editor-live-2.48.0`, `feat/android
 
 1. `git switch main && git pull`, then `git switch -c fix/<topic>-<x.y.z>`.
 2. Read the HASHOUT log entries for the area, make hand-made surgical edits, and add a log entry.
-3. Commit in small steps. Message format: Conventional Commits with the version in the summary, for example `fix(plugins): ... (2.48.0)`. One author and committer, `nodemode-ai <mackin@nodemode.ai>`; no attribution trailers; no emoji.
+3. Commit in small steps. Message format: Conventional Commits with the version in the summary, for example `fix(plugins): ... (2.48.0)`. nodemode-ai's own work has one author and committer, `nodemode-ai <mackin@nodemode.ai>`. A contributor, and any chat or agent working for one, commits under the contributor's own name and GitHub email; nobody re-authors, re-signs, squashes or rebases another person's commits. No attribution trailers; no emoji.
 4. The last commit of a release branch is `chore(release): <version>, <summary>`, moving every version site together (listed in the wiki's Releasing page).
-5. `fpush` signs the commits, opens the pull request into `main` and merges it with a **merge commit** once `checks` passes. Never squash and never rebase-merge, so each commit and its signature stay.
+5. For nodemode-ai's own work, `fpush` signs the commits, opens the pull request into `main` and merges it with a **merge commit** once `checks` passes. Never squash and never rebase-merge, so each commit and its signature stay.
 6. Delete the branch after the merge.
 
 ## Versioning and tags
