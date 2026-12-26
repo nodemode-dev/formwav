@@ -303,6 +303,14 @@
 .fw-stopwatch { display: inline-grid; place-items: center; flex: none; inline-size: 16px; block-size: 16px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--text-muted); cursor: pointer; }
 .fw-stopwatch:hover { color: var(--accent-color); }
 .fw-cliptab .fw-cf-wide { grid-template-columns: minmax(0, 1fr); padding-block: 4px; }
+.fw-cliptab .fw-cf-sync .fw-cf-ara-row { flex-wrap: wrap; }
+.fw-cliptab .fw-cf-sync .fw-cf-ara-state { min-block-size: 62px; }
+.fw-lineup-list { display: flex; flex-direction: column; gap: 4px; block-size: 132px; margin: 0; padding: 6px 8px; overflow: hidden auto; border: 1px solid var(--line-1); border-radius: 5px; background: var(--surface-field); list-style: none; font-size: var(--fs-11); line-height: 1.4; }
+.fw-lineup-list li { display: flex; flex-direction: column; min-inline-size: 0; }
+.fw-lineup-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-primary); }
+.fw-lineup-name:empty { display: none; }
+.fw-lineup-what { display: flex; flex-wrap: wrap; column-gap: 8px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.fw-lineup-what > span:first-child { color: var(--text-primary); }
 .fw-cliptab .fw-cf-colors { display: flex; gap: 7px; }
 .fw-cliptab .fw-cf:has(> .fw-cf-colors) { grid-template-columns: minmax(0, 118px) minmax(0, 1fr); }
 .fw-cliptab .fw-cf:has(> .fw-cf-colors) { padding-block: 6px; }

@@ -940,6 +940,7 @@ export function mountEditing(host: HTMLElement, engine: Engine, player: Player):
     item("Snap to next", "", "Move each selected clip so its end meets the start of the clip after it", () => run(snapClips(engine.get("document"), clipsNow(), "next"), "Snapped to the next clip", "No clip after to snap to (or the clips are locked)")),
     item("Nudge earlier", ",", "Move the selected clips, or the range, earlier by the nudge value (the keypad's minus too)", () => nudge(-1)),
     item("Nudge later", ".", "Move the selected clips, or the range, later by the nudge value (the keypad's plus too)", () => nudge(1)),
+    item("Line up by sound", "", "Match the recordings on the other tracks, or only the other selected clips, to this clip's track by their sound, however far apart they are", () => host.dispatchEvent(new CustomEvent("fw-line-up"))),
     sep(),
     item("Create fades...", "⌘F", "Fade in, fade out or crossfade where the range crosses a clip's edge or a join", () => void makeFades()),
     item("Delete fades", "", "Remove the fades of the clips in the range, or of the selected clips", () => run(deleteFades(engine.get("document"), target()), "Deleted the fades", "No fades on the selected clips or in the range")),
