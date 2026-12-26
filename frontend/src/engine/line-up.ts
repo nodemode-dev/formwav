@@ -86,7 +86,7 @@ export function lineUpCommand(doc: SessionDoc, items: readonly LineUpItem[]): { 
   for (const m of moves) {
     const ids = { trackId: m.track.id, clipId: m.clip.id };
     const to = m.start + room;
-    if (m.length + Math.min(0, to) < 1) {
+    if (to < -rate || m.length + Math.min(0, to) < 1) {
       noRoom.push(m.clip.id);
       continue;
     }
