@@ -20,6 +20,8 @@ DRIFT_SLIP = 2e-4
 MOST_PPM = 1000.0
 AGAIN_REACH = 0.25
 MOST_CLIPS = 2000
+SURE = 0.65
+UNSURE = ("loudness-only", "repeats", "through")
 RESAMPLERS = (("soxr:precision=28", 50_000_000), ("swr:filter_size=64:linear_interp=1:cutoff=0.97", 1_000_000))
 
 logger = logging.getLogger("formwav")
@@ -145,6 +147,10 @@ def _work(job: Job, formsync) -> list[dict]:
     return [_item(m, by_id[m.id], moved[m.id], clocks.get(by_id[m.id]["media"]), made) for m in matches]
 
 
+def _doubtful(m) -> bool:
+    return m.matched and (m.confidence < SURE or m.reason in UNSURE)
+
+
 def _slip(ppm: float, clip: dict) -> float:
     return abs(ppm) * 1e-6 * clip["length"]
 
@@ -192,6 +198,7 @@ def _item(m, clip: dict, offset: float, clock: float | None, made: dict[str, dic
         "offset": round(offset, 7) if m.matched else 0.0,
         "start": round(clip["start"] + offset, 7) if m.matched else clip["start"],
         "confidence": round(m.confidence, 3),
+        "doubtful": _doubtful(m),
         "driftPpm": None if clock is None or not m.matched else round(clock, 2),
         "media": new,
         "reason": m.reason,

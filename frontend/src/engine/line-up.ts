@@ -16,6 +16,8 @@ export interface LineUpItem {
   offset: number;
   start: number;
   confidence: number;
+  /** Matched, but this may be another playing of the same sound: to be checked by ear. */
+  doubtful: boolean;
   driftPpm: number | null;
   media: MediaRef | null;
   reason: string;

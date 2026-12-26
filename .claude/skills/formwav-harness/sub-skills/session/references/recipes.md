@@ -13,8 +13,8 @@ Each recipe assumes `formwav_status` answered and `formwav_open_session_tools` l
 ## Several recorders of one event
 
 1. `get_session` for the ids: each recorder's files on a track of its own, anywhere in the session.
-2. `formwav_run_command` `clip.line-up-by-sound` with `{"clip": "[a clip id on the track the others match]"}`; add `"clips": ["[id]"]` to move only those, or `"drift": false` to leave the recorders' clocks alone. It answers when it is done (a long session takes minutes) with each clip's `movedSeconds`, `confidence` and `clockPpm`; a clip with `linedUp: false` stayed where it was, with the reason.
-3. Tell the person which clips stayed. It is one undo step; `clip.stop-lining-up` cancels it while it listens.
+2. `formwav_run_command` `clip.line-up-by-sound` with `{"clip": "[a clip id on the track the others match]"}`; add `"clips": ["[id]"]` to move only those, or `"drift": false` to leave the recorders' clocks alone. It answers when it is done (a long session takes minutes) with each clip's `movedSeconds`, `confidence` and `clockPpm`; a clip with `linedUp: false` stayed where it was, with the reason, and `checkByEar: true` marks a match that may be the wrong place (the same sound played twice, say).
+3. Tell the person which clips stayed and which to check by ear. It is one undo step; `clip.stop-lining-up` cancels it while it listens.
 
 ## Music arrangement pass
 

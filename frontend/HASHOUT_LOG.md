@@ -1746,6 +1746,8 @@ The menu item is only an event: the command is registered here before the menus 
 
 The media list and the Sounds list rounded the seconds after taking the minutes off, so a file of 299.99 s read 4:60.0; both round first now (ui/media-pane.ts).
 
+Check by ear (src/i18n/added/line-up-check, 25 files, 1 string each). Where the same recording plays several times, a clip can land on another playing of it, and its row looked like any other. A match under 65 %, or one by loudness only, by way of another clip, or of sound that repeats, now says so in its row, and an agent gets `checkByEar` beside the confidence. It is FormCut's measure, taken in the engine (`_doubtful` in services/line_up.py, the report's `doubtful`), so both apps say it of the same matches; right matches of whole takes were at 84 % or more in FormCut's proof.
+
 ---
 
 ## src/ui/clip-tab.ts {#src-ui-clip-tab}

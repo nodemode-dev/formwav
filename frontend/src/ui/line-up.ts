@@ -47,6 +47,7 @@ const REASONS: Record<string, string> = {
   unreadable: "its audio could not be read",
 };
 const STAYS = "left where it is";
+const BY_EAR = "check by ear";
 
 async function engineJson<T>(url: string, body?: object): Promise<T> {
   const res = await fetch(url, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined);
@@ -151,12 +152,13 @@ export function mountLineUp(host: HTMLElement, engine: Engine): void {
       const ppm = item.driftPpm ?? 0;
       const slips = Math.abs(ppm) >= 0.05;
       const clock = slips ? [`clock ${Math.abs(ppm).toFixed(1)} ppm ${ppm > 0 ? "fast" : "slow"}`, item.media ? "corrected" : "not corrected"] : item.driftPpm !== null ? ["its clock keeps time"] : [];
-      tell(hit.track, hit.clip, [by === 0 ? "already in line" : `moved ${Math.abs(by).toFixed(3)} s ${by > 0 ? "later" : "earlier"}`, ...clock, ...(why ? [why] : [])], {
+      tell(hit.track, hit.clip, [by === 0 ? "already in line" : `moved ${Math.abs(by).toFixed(3)} s ${by > 0 ? "later" : "earlier"}`, ...(item.doubtful ? [BY_EAR] : []), ...clock, ...(why ? [why] : [])], {
         linedUp: true,
         movedSeconds: Math.round(item.offset * 1e6) / 1e6,
         confidence: item.confidence,
         clockPpm: item.driftPpm,
         clockCorrected: item.media !== null,
+        ...(item.doubtful ? { checkByEar: true } : {}),
         ...(why ? { note: why } : {}),
       });
     }
@@ -211,7 +213,7 @@ export function mountLineUp(host: HTMLElement, engine: Engine): void {
     label: "Line up by sound",
     group: "Clip",
     description:
-      "Move the recordings of the other tracks to where their sound matches one clip's track, however far apart they are, and correct recorders whose clocks drift (new media, the original kept), in one undo step. Clips that do not match stay where they are and are listed. Answers when it is done, with each clip's move, confidence and clock error in ppm.",
+      "Move the recordings of the other tracks to where their sound matches one clip's track, however far apart they are, and correct recorders whose clocks drift (new media, the original kept), in one undo step. Clips that do not match stay where they are and are listed. Answers when it is done, with each clip's move, confidence and clock error in ppm; checkByEar marks a match that may be the wrong place.",
     params: {
       clip: { type: "string", description: "a clip id on the track the others line up to; the selected clip when left out" },
       clips: { type: "array", description: "the ids of the only clips to line up; every recording on the other tracks when left out" },
