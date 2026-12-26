@@ -5,8 +5,17 @@ Homebrew's, on Windows the DLLs the build scripts gather) into the app. LICENSES
 from __future__ import annotations
 
 import glob
+import json
 import os
 from typing import List, Optional, Tuple
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _pinned(name: str) -> str:
+    with open(os.path.join(REPO, "backend", f"{name}.json"), encoding="utf-8") as handle:
+        return json.load(handle)["version"]
+
 
 # name, version, SPDX licence, source, the licence files in the repository, note
 VENDORED = (
@@ -21,6 +30,11 @@ VENDORED = (
      ("VocalSet: A Singing Voice Dataset, by Julia Wilkins, Prem Seetharaman, Alison Wahl and Bryan Pardo (Northwestern "
       "University, 2018). Two recordings, trimmed to six seconds, resampled to 24 kHz mono 16-bit and given prompt metadata "
       "made by formwav, are inside the engine. The licence is at https://creativecommons.org/licenses/by/4.0/legalcode.")),
+    ("formsync", _pinned("formsync"), "Apache-2.0",
+     f"https://github.com/nodemode-dev/formai-binaries/releases/tag/formsync-{_pinned('formsync')}", (),
+     ("Fetched by setup/formsync.py, checked against the sha256 in backend/formsync.json, unpacked into "
+      "backend/vendor/formsync and frozen into the engine. The same owner and licence as formwav: its licence text is "
+      "formwav's LICENSE.")),
 )
 
 # name, SPDX licence, source, Homebrew formula, the licence files to read from its keg (globs), note

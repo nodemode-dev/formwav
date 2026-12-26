@@ -14,7 +14,7 @@ FormWav has one owner of the open session: the window. Every edit is a command a
 | `mcp/` | Runs the MCP server from a checkout (`mcp/formwav_mcp.py`) |
 | `agents/` | `manifest.json`, the family's agent manifest written by `./formwav agents sync` |
 | `.claude/skills/formwav-harness/` | The operating skill for agents; `.agents/skills/` holds an identical copy |
-| `setup/` | `build_android`, `android_wheels.py`, `notices_android.py` |
+| `setup/` | `formsync.py` (the shared library that lines takes up by their sound, fetched into `backend/vendor/` as `backend/formsync.json` pins it), `build_android`, `android_wheels.py`, `notices_android.py` |
 | `scripts/` | `agents.py`, `notices.py` (third-party notices), demo media and drum kit generators |
 | `demo/`, `demos/` | Three offline browser demos (Mix, Repair, Produce) |
 | `docs/` | `EXTENSIONS.md` and the README images |

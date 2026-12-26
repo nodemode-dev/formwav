@@ -67,6 +67,8 @@ mkdir -p "$STAGE/wheels" "$STAGE/python" "$STAGE/jniLibs/arm64-v8a"
 
 say "3 of 6: the engine and the window, staged for Chaquopy"
 tar -C backend --exclude='__pycache__' --exclude='*.pyc' -cf - app formwav_android.py | tar -C "$STAGE/python" -xf -
+"$STAGE/venv/bin/python" setup/formsync.py
+tar -C backend/vendor --exclude='__pycache__' --exclude='*.pyc' -cf - formsync | tar -C "$STAGE/python" -xf -
 mkdir -p "$STAGE/python/formwav_dist"
 tar -C frontend/dist --exclude='*.map' -cf - . | tar -C "$STAGE/python/formwav_dist" -xf -
 
