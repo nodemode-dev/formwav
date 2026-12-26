@@ -128,6 +128,9 @@ their install descriptors in backend/app/services record:
   (backend/app/services/secrets.py), or, where there is none, sealed in a file with
   cryptography 50.0.2 (Apache-2.0 or BSD-3-Clause). Not modified; licences and
   versions are in LICENSES.md.
+- formsync 0.1.0 (Apache-2.0, the same owner), which finds where recordings belong by
+  their sound: fetched from nodemode-dev/formai-binaries by setup/formsync.py, checked
+  against the SHA-256 in backend/formsync.json and frozen into the engine.
 - The browser demo's recordings (demo/assets/media: LibriVox readings, a
   Musopen piano performance and NASA clips, all public domain): sources,
   licences and changes are in demo/CREDITS.md.

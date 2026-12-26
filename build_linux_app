@@ -61,6 +61,7 @@ pip install --force-reinstall wheels/*.whl
 # the macOS and Windows builds' options as a spec, which also leaves out the build machine's libstdc++ and libgcc_s:
 # unpacked first in /tmp/_MEI..., an older copy was found before the system's and plug-ins built against a newer one
 # failed with "GLIBCXX_3.4.31 not found"
+python ../setup/formsync.py
 pyinstaller --clean --noconfirm formwav-engine-linux.spec
 if pyi-archive_viewer --list --brief dist/formwav-engine | grep -Eq '(^|/)lib(stdc\+\+|gcc_s)\.so'; then
   echo "The frozen engine still carries libstdc++ or libgcc_s: stopping." >&2

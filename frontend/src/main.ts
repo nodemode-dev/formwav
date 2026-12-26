@@ -73,6 +73,7 @@ import { mountPlatform } from "./ui/platform";
 import { mountLanguage, startI18n } from "./ui/i18n";
 import { mountEditorTabs } from "./ui/editor-tabs";
 import { mountClipTab } from "./ui/clip-tab";
+import { mountLineUp } from "./ui/line-up";
 import { mountBrowserEffects } from "./ui/browser-effects";
 import { mountBrowserLibrary } from "./ui/browser-library";
 import { mountBeatMaker } from "./ui/beat-maker";
@@ -227,6 +228,7 @@ if (host) {
   mountDesktop(host); // the desktop app's chrome; nothing in a browser
   mountLanguage(host);
   mountClipTab(host, engine);
+  mountLineUp(host, engine);
   mountEditorTabs(host, engine, player);
   mountBeatMaker(host, engine, player); // issue #48: the pattern window with its kit, a dock tab before the dock mounts
   mountBrowserEffects(host, engine);

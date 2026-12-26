@@ -3,6 +3,7 @@
 Living log of all comment content, explainers, rationale, TODOs and removed code for the frontend. formwav's own source files stay comment-free per dev-rules `sub-skills/hashout-log/SUB-SKILL.md`; everything they would have said lives here. Files under `src/vendor/` are third-party copies kept verbatim, upstream comments included, so they can be resynced. Read this first, then edit code surgically.
 
 Current build version: v2.49.1
+Last updated: 2026-12-26 · unreleased, after v2.49.1: Line up by sound works over the whole session, with clock drift, progress, Cancel and a result for each clip (#line-up).
 Last updated: 2026-12-23 · v2.49.1: the browser's right-click menu under one rule for every page (#browser-menu); Refresh, Back and closing no longer end a take unasked (#recording-guard).
 Last updated: 2026-12-21 · v2.49.0: menu keys, long lists, Preferences, Home's side panel and the dock's tour as the family has them (#family-pass).
 Last updated: 2026-12-21 · v2.48.6, no frontend change: the version only (../backend/HASHOUT_LOG.md#stdin-deadlock).
@@ -203,6 +204,7 @@ frontend/
 - [src/ui/agents.ts](#src-ui-agents)
 - [src/ui/launcher.ts](#src-ui-launcher)
 - [src/ui/step-sequencer.ts](#src-ui-step-sequencer)
+- [src/ui/line-up.ts and src/engine/line-up.ts · Line up by sound for a whole session](#line-up)
 - [src/ui/clip-tab.ts](#src-ui-clip-tab)
 - [src/ui/share.ts](#src-ui-share)
 - [src/ui/inputs.ts](#src-ui-inputs)
@@ -1724,6 +1726,23 @@ A placed pattern's notes go to /api/midi/render with the Synth tab's patch (wave
 - logged: v2.11.7 (in progress) · 2026-10-06
 
 The comparison's L12: the step sequencer had four rows of on-off steps, placed only. Now 1 to 16 rows (8 by default, C6 to C3), a velocity per step (a click lights a step at 100, a Shift-click cycles it through ghost 60, accent 127 and normal 100, shown dimmer or brighter), swing on the off-beat sixteenths (50 straight to 75; 66.7 a triplet feel), Hear (rendered as Place renders, played, nothing added) and patterns kept in the session (save-pattern and delete-pattern, each one undo step, a list bringing one back). Checked in Chromium: rows 8 to 10; a ghost and an accent where Shift-clicked; at 66.7 percent swing and 120 BPM the off-beat notes at 8,004 and 20,004 samples (6,000 a sixteenth plus the 2,004 swing), the velocities 60, 100 and 127 as set; saved, cleared, and loaded back with ten rows, the swing and every level; Hear's play() resolving on the rendered pattern (7.81 s for four bars), the button Stop while it played, no track added; the save undone in one step; no layout shift without input, no page error.
+
+---
+
+## src/ui/line-up.ts and src/engine/line-up.ts · Line up by sound for a whole session {#line-up}
+
+### every recorder, anywhere in the session, with its clock corrected, in one undo step
+- refers-to: src/engine/line-up.ts (new: `planLineUp`, `unchanged`, `lineUpCommand`); src/ui/line-up.ts (new: `mountLineUp`, the commands `clip.line-up-by-sound` and `clip.stop-lining-up`); src/ui/clip-tab.ts (the Line up by sound row; its own handler removed); src/ui/editing.ts (Clip > Line up by sound); src/engine/document.ts (`set-clip-media` scales `takes`); src/main.ts; src/styles/editor-family.css (`.fw-lineup-*`); src/i18n/added/line-up (25 files, 40 strings each); ../backend/HASHOUT_LOG.md#app-services-sync
+- kind: feature, fix, removed-code
+- logged: unreleased, after v2.49.1 · 2026-12-26
+
+The Clip tab's handler measured only clips that overlapped the selected one, over two minutes and two seconds either way. The reference is now the selected clip's whole track, so a recorder that stopped and started again is matched against all its pieces; the others are the other selected clips, or every recording on the other tracks when no other is selected. The engine listens as a job, polled every 350 ms; the tab shows the percentage and Cancel, and the list below holds one row a clip, patched in place in a box of fixed height, so nothing under it moves as results arrive.
+
+Nothing changes until the report is in. A clip edited meanwhile is left and said so (its media, place, trim and lock are compared with what was sent), and an edit to the reference track moves nothing at all. A take that began before the session's start used to be slipped under it, which hides its first seconds; that stays for up to a second (takes started together), and beyond it time is opened at the start of every track, with markers, the loop and automation. A locked clip anywhere forbids that, and the take is then left where it is and listed with "no room before the session's start". Order inside the batch matters: the new media first, which scales trim, length and fades, then the place.
+
+`set-clip-media` with media of another length left a clip's `takes` (source offsets of its loop takes) at their old samples, so after a tempo change another take began in the wrong place; they scale with the trim now.
+
+The menu item is only an event: the command is registered here before the menus are gathered, so the menu, the palette, the MCP tools and `./formwav cli run clip.line-up-by-sound` share one command that answers when it is done, with each clip's move, confidence and clock. `clip.stop-lining-up` is offered only while it listens. Each part of a row is a text of its own, since the translator splits a string three deep at most.
 
 ---
 

@@ -63,11 +63,12 @@ if (Test-Path wheels) { Remove-Item -Recurse -Force wheels }
 # python AND native (a --features flag replaces pyproject.toml's list)
 Run ".venv-package\Scripts\maturin.exe" @("build", "--release", "-m", "..\native\formwav-dsp\Cargo.toml", "--features", "python,native", "-o", "wheels")
 Run $Py @("-m", "pip", "install", "--force-reinstall", (Get-ChildItem wheels\*.whl | Select-Object -First 1).FullName)
+Run $Py @("..\setup\formsync.py")
 # PyInstaller's data separator on Windows is ;
 $Windowed = @()
 if ($env:FORMWAV_ENGINE_WINDOWED -ne "0") { $Windowed = @("--noconsole") }
 Run ".venv-package\Scripts\pyinstaller.exe" ($Windowed + @("--clean", "--noconfirm", "--onedir", "--contents-directory", "formwav-engine-files", "--name", "formwav-engine",
-  "--collect-all", "uvicorn", "--collect-all", "formwav_dsp", "--collect-all", "app", "--collect-all", "keyring", "--hidden-import", "app.main", "--collect-all", "winpty",
+  "--collect-all", "uvicorn", "--collect-all", "formwav_dsp", "--collect-all", "app", "--collect-all", "keyring", "--hidden-import", "app.main", "--collect-all", "winpty", "--paths", "vendor", "--hidden-import", "formsync",
   "--add-data", "..\frontend\dist;frontend_dist",
   "--add-data", "..\native\formwav-nyquist\runtime;nyquist_runtime",
   "--add-data", "..\THIRD-PARTY-NOTICES.txt;.",

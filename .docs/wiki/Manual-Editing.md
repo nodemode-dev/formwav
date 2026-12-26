@@ -77,10 +77,25 @@ In the Edit menu, three switches change how moves behave:
 | Space clips... | Set the selected clips one after another, a gap apart |
 | Snap to previous, Snap to next | Butt clips against their neighbours |
 | Nudge earlier (`,`), Nudge later (`.`) | Move by the nudge value |
+| Line up by sound | Move the recordings on the other tracks to where their sound matches the selected clip's track · see below |
 | Create fades... (Cmd F), Delete fades | Fades and crossfades where the range crosses clip edges |
 | Fade in to playhead, Fade out from playhead | Fades that end or start at the playhead |
 
 Fades have five shapes: linear, equal-power, S-curve, exponential and logarithmic.
+
+## Line up recordings by their sound
+
+For one event recorded by several devices: put each recorder's files on a track of its own, in any order and anywhere in the session.
+
+1. Select a clip on the track the others should match (the best recording, usually). To line up only some clips, select those too.
+2. Press **Line up other tracks' takes to this one** in the Clip tab, or choose Clip > Line up by sound.
+3. The Clip tab shows how far it has come; **Cancel** stops it and changes nothing.
+
+Every clip is matched by itself, so a recorder that stopped and started again may have several clips on its track. The list under the button says for each one how far it moved. A clip with no clear match, a locked clip and a note clip stay where they are and are listed with the reason.
+
+**Correct clock drift** (on at first) deals with a recorder whose clock ran a little fast or slow, so that it matches at the start and slides away by the end. The list shows its error in ppm (parts per million: 40 ppm is 48 ms over 20 minutes), measured on recordings that share at least two minutes, and the take is resampled into new media that stays in line. The original file is kept. A clip with warp markers or a pitch change is moved but not resampled.
+
+When a take began more than a second before the session's start, the whole session moves later to make room for it. Everything is one undo step.
 
 ## The View menu (editing parts)
 

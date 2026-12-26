@@ -117,12 +117,23 @@ def selfcheck() -> int:
     except Exception as exc:
         engine_error = str(exc)
         info["engine_imports"] = False
+    sync_error = None
+    try:
+        from app.services.sync import library
+
+        info["formsync"] = library().FORMSYNC_VERSION
+    except Exception as exc:
+        sync_error = str(exc)
+        info["formsync"] = f"missing: {exc}"
     print(json.dumps(info))
     if load_error:
         print(f"selfcheck: the audio core could not be loaded: {load_error[:400]}", file=sys.stderr)
         return 1
     if engine_error:
         print(f"selfcheck: the engine could not be imported: {engine_error[:400]}", file=sys.stderr)
+        return 1
+    if getattr(sys, "frozen", False) and sync_error:
+        print(f"selfcheck: formsync was not frozen into the engine (setup/formsync.py, --paths vendor): {sync_error[:400]}", file=sys.stderr)
         return 1
     if getattr(sys, "frozen", False) and not info["notices_bundled"]:
         print("selfcheck: THIRD-PARTY-NOTICES.txt was not frozen into the engine (--add-data)", file=sys.stderr)

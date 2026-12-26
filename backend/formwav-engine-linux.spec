@@ -15,7 +15,7 @@ datas = [
     ("app/services/singers", "app/services/singers"),
 ]
 binaries = []
-hiddenimports = ["app.main"]
+hiddenimports = ["app.main", "formsync"]
 for package in ("uvicorn", "formwav_dsp", "app", "keyring"):
     found = collect_all(package)
     datas += found[0]
@@ -24,7 +24,7 @@ for package in ("uvicorn", "formwav_dsp", "app", "keyring"):
 
 a = Analysis(
     ["desktop_entry.py"],
-    pathex=[],
+    pathex=["vendor"],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
