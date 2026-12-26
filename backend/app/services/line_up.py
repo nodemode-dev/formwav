@@ -4,6 +4,7 @@ job changes no session: its report says where each clip goes and which media it 
 undo step."""
 
 import json
+import logging
 import subprocess
 import tempfile
 import threading
@@ -21,6 +22,7 @@ AGAIN_REACH = 0.25
 MOST_CLIPS = 2000
 RESAMPLERS = (("soxr:precision=28", 50_000_000), ("swr:filter_size=64:linear_interp=1:cutoff=0.97", 1_000_000))
 
+logger = logging.getLogger("formwav")
 _jobs: OrderedDict[str, "Job"] = OrderedDict()
 _lock = threading.Lock()
 
@@ -131,7 +133,10 @@ def _work(job: Job, formsync) -> list[dict]:
     for n, media_id in enumerate(sorted(slipping)):
         if job.stop.is_set():
             raise formsync.Cancelled()
-        made[media_id] = correct(media_id, clocks[media_id], job.stop)
+        try:
+            made[media_id] = correct(media_id, clocks[media_id], job.stop)
+        except (media.MediaError, OSError) as err:
+            logger.warning("the clock of %s was left as it is: %s", media_id[:12], err)
         job.progress = share + (1 - share) * (n + 1) / len(slipping)
     if job.stop.is_set():
         raise formsync.Cancelled()
