@@ -17,6 +17,13 @@ formcompiler runs `./build_macos_app`, `build_windows_app.ps1` and `BUNDLES=deb,
 - `android/app/src/main/java/ai/nodemode/formwav/Termux.kt` is the suite's shared file; copy a new version over it with only the package line changed.
 - numpy is Chaquopy's 1.26.2 for Python 3.13 (the desktop has 2.5.2).
 
+## Checks run for 2.50.0 (2026-12-26)
+
+- Line up by sound in the built window against the source engine, on made-up recordings of 700 s with one passage played three times: a recorder 30 ppm fast moved 190.500 s to its place and was corrected; a 44.1 kHz file placed just before the command moved 297.250 s, where it was skipped before; a 14 s clip already in line, whose sound also plays 120 s later, stayed in both runs with "check by ear" (it was moved before); an unrelated clip stayed. The results list read in all 25 languages, nothing left in English.
+- The whole of `backend/tests`, the interface tests in Chromium included: 746 passed, 23 skipped (the ADM judge, Kokoro and the dubbing model, Silero VAD and TIGER are not on this machine). Window smoke: 2 passed. `cargo test --locked` in `native/formwav-dsp`: 77 passed. The audio core was built from this tree, for Python and as WebAssembly.
+- `tsc`, `vite build`, `npm audit --audit-level=low` (0 vulnerabilities), the CI's ruff selection, `scripts/agents.py sync --check`, `scripts/notices.py --check` and the four Cargo locks are clean.
+- Not run: the shell, a frozen engine, Windows, macOS, Android, Firefox, real recordings, the download of formsync from its published release (a local archive with the pinned SHA-256 was used).
+
 ## Checks run for 2.49.1 (2026-12-23)
 
 - Right-clicks with a real mouse in Chrome on Linux, the built window with the source engine: 1,093 points over Home, the title bar, the lanes, every tab of the side columns and the editor, the four layouts, the menus, the palette, every section of Preferences and every dialog, then the splash, the latency probe in its frame and a terminal. The browser's menu opens only in text fields and the terminal; the track menu, Move to a folder and a launch cell's list still open. On 2.49.0 the probe and the splash showed the browser's menu and the terminal showed nothing.

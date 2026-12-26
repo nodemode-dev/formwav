@@ -2,8 +2,8 @@
 
 Living log of all comment content, explainers, rationale, TODOs and removed code for the backend. Source files stay comment-free per dev-rules `sub-skills/hashout-log/SUB-SKILL.md`; everything they would have said lives here, indexed. Read this first, then edit code surgically.
 
-Current build version: v2.49.1
-Last updated: 2026-12-26 · unreleased, after v2.49.1: takes from any number of recorders lined up by their sound anywhere in the session, with clock drift measured and corrected, through the shared library formsync (#app-services-sync).
+Current build version: v2.50.0
+Last updated: 2026-12-26 · v2.50.0: takes from any number of recorders lined up by their sound anywhere in the session, with clock drift measured and corrected, through the shared library formsync (#app-services-sync).
 Last updated: 2026-12-23 · v2.49.1, no backend change: the version only (../frontend/HASHOUT_LOG.md#browser-menu and #recording-guard).
 Last updated: 2026-12-21 · v2.49.0: one MCP command (`run mcp`) that also answers while FormWav is closed (#run-mcp), the key file and the cloud sign-ins sealed with AES-GCM, the dock tour's flag in the engine's settings, the window's pipe kept apart from everything the engine loads or starts (#own-stdin), and CI packages from the fastest mirror.
 Last updated: 2026-12-21 · v2.48.6 releases the entry headed "after v2.48.5" (heading left as written): on Windows the engine asks whether its stdin pipe is closed and never waits in a read of it, so NumPy's OpenBLAS can load (#stdin-deadlock). This, not WMI, was the tester's 90 second start; #no-wmi carries the correction.
@@ -1679,7 +1679,7 @@ Asked by the owner, verified as he asked: every request built from ElevenLabs' O
 ### formsync takes the search over; whole sessions, clock drift, progress and cancel (line_up.py)
 - refers-to: app/services/sync.py (`library`, `decoder`, `window_rate`, `sync`); app/services/line_up.py (new: `start`, `status`, `cancel`, `_work`, `_again`, `_item`, `correct`); app/routers/media.py (POST /api/media/sync as before; POST /api/media/sync/jobs, GET .../{id}, POST .../{id}/cancel); backend/formsync.json, setup/formsync.py (new); backend/vendor/formsync (unpacked, not committed); desktop_entry.py `selfcheck`; the build, boot and install scripts; .github/workflows/checks.yml; ../frontend/HASHOUT_LOG.md#line-up
 - kind: feature, removed-code
-- logged: unreleased, after v2.49.1 · 2026-12-26
+- logged: v2.50.0 · 2026-12-26
 
 The search is formsync's now (formai-binaries/formsync, the library FormCut uses too), so `_envelope`, `best_lag` and `fine_lag` below are gone from sync.py (in git at 2.49.1). POST /api/media/sync keeps its request and its answer; its reach is the whole stretch it is given rather than two seconds, `aligned` is formsync's own judgement and `confidence` is on formsync's scale (matched from 0.25). That route promises a quarter of a sample (tests/test_sync.py) and formsync placed the test's -37.5 ms copy, dulled to the lowest octaves, 0.41 of a sample off, so `_sharpened` keeps the old second stage's idea for this route alone: one correlation over up to a minute of the shared stretch, within a millisecond of the match. With it the test passes, and offsets of 650 s and 100.123 s come back 0.03 and 0.02 of a sample off. A session's job does not do this: half a sample is 10 microseconds, and clips start on whole samples anyway.
 

@@ -2,8 +2,8 @@
 
 Living log of all comment content, explainers, rationale, TODOs and removed code for the frontend. formwav's own source files stay comment-free per dev-rules `sub-skills/hashout-log/SUB-SKILL.md`; everything they would have said lives here. Files under `src/vendor/` are third-party copies kept verbatim, upstream comments included, so they can be resynced. Read this first, then edit code surgically.
 
-Current build version: v2.49.1
-Last updated: 2026-12-26 · unreleased, after v2.49.1: Line up by sound works over the whole session, with clock drift, progress, Cancel and a result for each clip (#line-up).
+Current build version: v2.50.0
+Last updated: 2026-12-26 · v2.50.0: Line up by sound works over the whole session, with clock drift, progress, Cancel and a result for each clip (#line-up).
 Last updated: 2026-12-23 · v2.49.1: the browser's right-click menu under one rule for every page (#browser-menu); Refresh, Back and closing no longer end a take unasked (#recording-guard).
 Last updated: 2026-12-21 · v2.49.0: menu keys, long lists, Preferences, Home's side panel and the dock's tour as the family has them (#family-pass).
 Last updated: 2026-12-21 · v2.48.6, no frontend change: the version only (../backend/HASHOUT_LOG.md#stdin-deadlock).
@@ -1734,7 +1734,7 @@ The comparison's L12: the step sequencer had four rows of on-off steps, placed o
 ### every recorder, anywhere in the session, with its clock corrected, in one undo step
 - refers-to: src/engine/line-up.ts (new: `planLineUp`, `unchanged`, `lineUpCommand`); src/ui/line-up.ts (new: `mountLineUp`, the commands `clip.line-up-by-sound` and `clip.stop-lining-up`); src/ui/clip-tab.ts (the Line up by sound row; its own handler removed); src/ui/editing.ts (Clip > Line up by sound); src/engine/document.ts (`set-clip-media` scales `takes`); src/main.ts; src/styles/editor-family.css (`.fw-lineup-*`); src/i18n/added/line-up (25 files, 40 strings each); ../backend/HASHOUT_LOG.md#app-services-sync
 - kind: feature, fix, removed-code
-- logged: unreleased, after v2.49.1 · 2026-12-26
+- logged: v2.50.0 · 2026-12-26
 
 The Clip tab's handler measured only clips that overlapped the selected one, over two minutes and two seconds either way. The reference is now the selected clip's whole track, so a recorder that stopped and started again is matched against all its pieces; the others are the other selected clips, or every recording on the other tracks when no other is selected. The engine listens as a job, polled every 350 ms; the tab shows the percentage and Cancel, and the list below holds one row a clip, patched in place in a box of fixed height, so nothing under it moves as results arrive.
 

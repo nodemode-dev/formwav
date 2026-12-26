@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.50.0
+
+FormWav lines up everything that was recorded at one event, from any number of devices, by its sound.
+
+### New
+
+- Clip > Line up by sound works over the whole session. Put each recorder's files on a track of its own, in any order, select a clip on the best recording and run it: every recording on the other tracks, or only the other clips you selected, moves to where its sound belongs. Before, it reached two seconds and heard two minutes.
+- A recorder that stopped and started again can have several clips on its track; each one is matched by itself.
+- "Correct clock drift" deals with a recorder whose clock ran a little fast or slow, so that it stays in line to the end. It makes new media and keeps your original file. It needs about two minutes of shared sound to measure the error.
+- The Clip tab shows the progress, has Cancel, and lists what was found for each clip: how far it moved, its clock's error, or why it stayed.
+- A clip whose match may be the wrong place is not moved. Its row says to check it by ear and how far away it may belong.
+- Agents: `clip.line-up-by-sound` answers with each clip's move, confidence and clock error, and says which clips to check by ear.
+
+### Improved
+
+- A take that began more than a second before the session's start is no longer cut there: the whole session moves later to make room. With a locked clip in the way, the take stays and is listed.
+
+### Fixed
+
+- A clip with several loop takes keeps each take in its place when its audio is replaced by a version of another length, as after a tempo change.
+- A length just under a whole minute no longer reads 4:60.0 in the lists of media and sounds.
+
+### Known issues
+
+- Sound that was played twice, such as a song or a recording played back again, can match the wrong playing, and not every such match is marked as doubtful. Listen to the result; one Undo puts everything back.
+- A clip that only another clip hears, or that matches by its loudness alone, counts as doubtful and is moved by hand.
+- Very long days need a lot of memory: a session of 2.3 hours used about 3 GB in the window, and corrected takes add their own size. On a computer with 8 GB, line up a long day in parts.
+- A take whose corrected copy would be too large, such as 100 minutes of 24-bit stereo, is moved but its clock is not corrected; its row says so.
+
 ## 2.49.1
 
 A small fix release.
