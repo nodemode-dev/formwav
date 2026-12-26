@@ -152,6 +152,38 @@ def sync_by_sound(body: dict = Body(...)) -> dict:
         raise HTTPException(404, str(err)) from err
 
 
+@router.post("/media/sync/jobs", status_code=202)
+def start_line_up(body: dict = Body(...)) -> dict:
+    """A session's clips lined up as a job (services/line_up.py): {"clips": [{"id", "media", "start", "length", "in",
+    "fixed"}], "reference": [ids], "drift"}, times in seconds; a fixed clip's audio is never replaced."""
+    from ..services import line_up
+
+    try:
+        return line_up.start(body)
+    except line_up.LineUpError as err:
+        raise HTTPException(err.status, str(err)) from err
+
+
+@router.get("/media/sync/jobs/{job_id}")
+def line_up_status(job_id: str) -> dict:
+    from ..services import line_up
+
+    try:
+        return line_up.status(job_id)
+    except line_up.LineUpError as err:
+        raise HTTPException(err.status, str(err)) from err
+
+
+@router.post("/media/sync/jobs/{job_id}/cancel")
+def cancel_line_up(job_id: str) -> dict:
+    from ..services import line_up
+
+    try:
+        return line_up.cancel(job_id)
+    except line_up.LineUpError as err:
+        raise HTTPException(err.status, str(err)) from err
+
+
 @router.get("/library/catalogue/search")
 def catalogue_search(q: str, limit: int = 20) -> dict:
     """DS-14: recorded sound effects and music on Wikimedia Commons matching the words, royalty-free licences only
