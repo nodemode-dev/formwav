@@ -13,6 +13,11 @@ function staleMedia(doc: SessionDoc, rate: number): MediaRef[] {
   return [...used].map((id) => doc.media[id]).filter((m): m is MediaRef => !!m && m.sampleRate !== rate);
 }
 
+let converting: Promise<unknown> = Promise.resolve();
+
+/** Settles once no file is being converted to the session's rate, which gives its clips new media. */
+export const mediaSettled = (): Promise<unknown> => converting;
+
 /**
  * Keeps every clip audible: files at another sample rate are converted (soxr, in the engine) and swapped in,
  * and a session below 44.1 kHz is raised to 48 kHz with every position scaled, all as one undo step.
@@ -41,9 +46,12 @@ export function mountResampleRepair(host: HTMLElement, engine: Engine): void {
     }
     // Edits made while converting may have added more mismatched media; check once more.
     const now = engine.get("document");
-    if (now !== doc && (staleMedia(now, targetRate(now)).length || now.sampleRate < LOWEST_SESSION_RATE)) void repair(now);
+    if (now !== doc && (staleMedia(now, targetRate(now)).length || now.sampleRate < LOWEST_SESSION_RATE)) await repair(now);
+  };
+  const start = (doc: SessionDoc) => {
+    if (!running) converting = repair(doc);
   };
 
-  engine.subscribe("document", (doc) => void repair(doc));
-  void repair(engine.get("document"));
+  engine.subscribe("document", start);
+  start(engine.get("document"));
 }

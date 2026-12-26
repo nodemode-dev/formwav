@@ -10,6 +10,7 @@ import type { Clip, Track } from "../engine/document";
 import { lineUpCommand, planLineUp, unchanged, type LineUpItem, type LineUpPlan } from "../engine/line-up";
 import { setText } from "../vendor/nodemode/dom-stable";
 import { commands } from "./commands";
+import { mediaSettled } from "./resample";
 
 interface JobView {
   id: string;
@@ -177,14 +178,21 @@ export function mountLineUp(host: HTMLElement, engine: Engine): void {
 
   const lineUp = async (clipId: string | undefined, pick: readonly string[], correct: boolean): Promise<Outcome> => {
     if (running) throw new Error("Clips are being lined up already; wait for it, or cancel it in the Clip tab");
-    const plan = clipId ? planLineUp(engine.get("document"), clipId, pick) : null;
-    if (!plan) throw new Error("Select a recording on the track the others line up to");
-    const count = plan.clips.length - plan.referenceIds.length;
-    if (!count) throw new Error("There is no other recording to line up");
+    const prepare = () => {
+      const plan = clipId ? planLineUp(engine.get("document"), clipId, pick) : null;
+      if (!plan) throw new Error("Select a recording on the track the others line up to");
+      const count = plan.clips.length - plan.referenceIds.length;
+      if (!count) throw new Error("There is no other recording to line up");
+      return { plan, count };
+    };
+    prepare();
     const run = (running = { id: null as string | null, stop: false });
     busy(true);
     show([]);
     try {
+      await mediaSettled();
+      if (run.stop) throw new Error("Cancelled; nothing moved");
+      const { plan, count } = prepare();
       const job = await engineJson<JobView>("/api/media/sync/jobs", { clips: plan.clips, reference: plan.referenceIds, drift: correct });
       run.id = job.id;
       const done = await wait(job, run, count);
