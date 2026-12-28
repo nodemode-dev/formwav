@@ -1,0 +1,9 @@
+{
+  "These note clips could not be rendered": "Näitä nuottileikkeitä ei voitu renderöidä",
+  "Could not export": "Vienti ei onnistunut",
+  "Could not consolidate": "Yhdistäminen ei onnistunut",
+  "Could not commit": "Commit ei onnistunut",
+  "These note clips could not be rendered: {a}": "Näitä nuottileikkeitä ei voitu renderöidä: {a}",
+  "These note clips could not be rendered: {a}, {b}": "Näitä nuottileikkeitä ei voitu renderöidä: {a}, {b}",
+  "These note clips could not be rendered: {a}, {b}, {c}": "Näitä nuottileikkeitä ei voitu renderöidä: {a}, {b}, {c}"
+}

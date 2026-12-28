@@ -154,15 +154,22 @@ def stats(media_id: str) -> dict:
     # panel's rows stayed empty; they are measured here exactly: peak over RMS across every channel, and the loudest
     # less the quietest non-silent 50 ms RMS window in dB
     view, rate = _wav_view(media_id)
-    x = np.asarray(view, dtype=np.float64)
-    if x.size:
-        rms = float(np.sqrt(np.mean(x**2)))
-        if rms > 0:
-            result["crestFactor"] = round(float(np.abs(x).max()) / rms, 3)
+    frames, channels = view.shape
+    if frames and channels:
         win = max(1, int(rate * 0.05))
-        blocks = x.shape[0] // win
-        if blocks >= 1:
-            levels = 10 * np.log10(np.mean(x[: blocks * win].reshape(blocks, win, -1) ** 2, axis=(1, 2)) + 1e-30)
+        energy, highest, windows = 0.0, 0.0, []
+        for a in range(0, frames, 200 * win):
+            x = np.asarray(view[a : a + 200 * win], dtype=np.float64)
+            highest = max(highest, float(np.abs(x).max()))
+            power = x**2
+            energy += float(power.sum())
+            blocks = len(x) // win
+            windows.append(np.mean(power[: blocks * win].reshape(blocks, win, channels), axis=(1, 2)))
+        rms = float(np.sqrt(energy / (frames * channels)))
+        if rms > 0:
+            result["crestFactor"] = round(highest / rms, 3)
+        if frames >= win:
+            levels = 10 * np.log10(np.concatenate(windows) + 1e-30)
             live = levels[levels > -120]
             if live.size:
                 result["dynamicRangeDb"] = round(float(live.max() - live.min()), 2)
@@ -183,15 +190,19 @@ def find_similar(media_id: str, start: int, length: int, threshold: float = 0.8)
     long clips stay quick); the best positions at or above `threshold`, at least a reference length apart, in order
     of time, the reference itself among them."""
     view, rate = _wav_view(media_id)
-    x = np.asarray(view, dtype=np.float64).mean(axis=1)
+    size = view.shape[0]
     n, hop, bands = 1024, 512, 32
-    frames = 1 + (len(x) - n) // hop if len(x) >= n else 0
+    frames = 1 + (size - n) // hop if size >= n else 0
     first, span = max(0, int(start) // hop), max(2, int(length) // hop)
     if frames < span or first + span > frames:
         raise media.MediaError("the reference range must lie inside the clip and last at least two frames")
-    idx = np.arange(n)[None, :] + hop * np.arange(frames)[:, None]
-    mag = np.abs(np.fft.rfft(x[idx] * np.hanning(n), axis=1))[:, : bands * 16]
-    feat = np.log1p(100 * mag.reshape(frames, bands, 16).mean(axis=2))
+    feat = np.empty((frames, bands))
+    for a in range(0, frames, FRAMES_AT_ONCE):
+        count = min(FRAMES_AT_ONCE, frames - a)
+        x = _channel(view, "both", a * hop, (a + count - 1) * hop + n).mean(axis=1)
+        idx = np.arange(n)[None, :] + hop * np.arange(count)[:, None]
+        mag = np.abs(np.fft.rfft(x[idx] * np.hanning(n), axis=1))[:, : bands * 16]
+        feat[a : a + count] = np.log1p(100 * mag.reshape(count, bands, 16).mean(axis=2))
     ref = feat[first : first + span] - feat[first : first + span].mean()
     num = sum(np.correlate(feat[:, b], ref[:, b], "valid") for b in range(bands))
     rows, sq = feat.sum(axis=1), (feat**2).sum(axis=1)
@@ -217,9 +228,10 @@ def _wav_view(media_id: str):
     media.media_info(media_id)
     path = media_dir() / f"{media_id}.wav"
     fmt = None
+    long = 0
     with open(path, "rb") as f:
         head = f.read(12)
-        if head[:4] != b"RIFF" or head[8:12] != b"WAVE":
+        if head[:4] not in (b"RIFF", b"RF64") or head[8:12] != b"WAVE":
             raise media.MediaError("the stored media is not a WAV file")
         while True:
             chunk = f.read(8)
@@ -233,8 +245,15 @@ def _wav_view(media_id: str):
                 if tag == 0xFFFE and size >= 26:
                     tag = struct.unpack("<H", body[24:26])[0]
                 fmt = (tag, channels, rate, bits)
+            elif cid == b"ds64":
+                long = struct.unpack("<Q", f.read(size + (size % 2))[8:16])[0]
             elif cid == b"data":
                 offset = f.tell()
+                available = path.stat().st_size - offset
+                if size == 0xFFFFFFFF:
+                    size = long
+                if size == 0 or size > available:
+                    size = available
                 break
             else:
                 f.seek(size + (size % 2), 1)
@@ -247,33 +266,34 @@ def _wav_view(media_id: str):
         return np.memmap(path, dtype="<f4", mode="r", offset=offset, shape=(frames, channels)), rate
     if tag == 3 and bits == 64:
         return _Scaled(np.memmap(path, dtype="<f8", mode="r", offset=offset, shape=(frames, channels)), 1.0), rate
+    if tag == 1 and bits == 8:
+        return _Scaled(np.memmap(path, dtype="u1", mode="r", offset=offset, shape=(frames, channels)), 1.0 / 128.0, 128.0), rate
     if tag == 1 and bits == 16:
         return _Scaled(np.memmap(path, dtype="<i2", mode="r", offset=offset, shape=(frames, channels)), 1.0 / 32768.0), rate
     if tag == 1 and bits == 24:
         return _Packed24(np.memmap(path, dtype="u1", mode="r", offset=offset, shape=(frames, channels, 3))), rate
     if tag == 1 and bits == 32:
         return _Scaled(np.memmap(path, dtype="<i4", mode="r", offset=offset, shape=(frames, channels)), 1.0 / 2147483648.0), rate
-    raise media.MediaError(f"the stored WAV is format {tag} at {bits} bits; formwav reads 16, 24 and 32-bit integer and 32 and 64-bit float WAVs")
+    raise media.MediaError(f"the stored WAV is format {tag} at {bits} bits; formwav reads 8, 16, 24 and 32-bit integer and 32 and 64-bit float WAVs")
 
 
 class _Scaled:
     """A 16-bit WAV mapped from disk that reads as float32 slice by slice: indexing converts only what it returns, so a
     window of a long file costs the window (converting the whole file per read cost hundreds of megabytes a request)."""
 
-    def __init__(self, raw, scale: float):
+    def __init__(self, raw, scale: float, middle: float = 0.0):
         self.raw = raw
         self.scale = scale
+        self.middle = middle
         self.shape = raw.shape
 
     def __getitem__(self, key):
         import numpy as np
 
-        return np.asarray(self.raw[key], dtype=np.float32) * np.float32(self.scale)
+        return (np.asarray(self.raw[key], dtype=np.float32) - np.float32(self.middle)) * np.float32(self.scale)
 
     def __array__(self, dtype=None, copy=None):
-        import numpy as np
-
-        whole = np.asarray(self.raw, dtype=np.float32) * np.float32(self.scale)
+        whole = self[:]
         return whole if dtype is None else whole.astype(dtype, copy=False)
 
 
@@ -554,15 +574,18 @@ def stats_filtered(src: str, chain: str) -> float | None:
     return _num(r"RMS level dB:\s+(-?[0-9.]+)", text)
 
 
-def _view_channel(media_id: str, channel: str):
-    """The media's samples as one view: both channels as they are, or (RX-54) the mid, (L + R) / 2, or the side,
-    (L - R) / 2, of a stereo clip (a mono clip's side is silence)."""
-    view, rate = _wav_view(media_id)
-    x = np.asarray(view, dtype=np.float64)
+#: Transform frames, or image columns, worked on at once, so a file of hours costs the block and not the file
+FRAMES_AT_ONCE = 512
+
+
+def _channel(view, channel: str, a: int, b: int):
+    """The samples of a stored WAV's view from `a` to `b`: both channels as they are, or (RX-54) the mid, (L + R) / 2, or
+    the side, (L - R) / 2, of a stereo clip (a mono clip's side is silence)."""
+    x = np.asarray(view[a:b], dtype=np.float64)
     if channel in ("mid", "side"):
         left, right = x[:, 0], x[:, -1]
         x = ((left + right) / 2 if channel == "mid" else (left - right) / 2)[:, None]
-    return x, rate
+    return x
 
 
 def spectrum(media_id: str, fft: int = 4096, start: float = 0.0, end: float = 0.0, channel: str = "both") -> dict:
@@ -570,20 +593,23 @@ def spectrum(media_id: str, fft: int = 4096, start: float = 0.0, end: float = 0.
     overlap over the range (the whole clip when `end` is 0), their power averaged (Welch) and given in dB relative to a
     full-scale sine; `channel` is both (their average power), mid or side."""
     fft = int(2 ** round(np.log2(max(512, min(int(fft), 32768)))))
-    x, rate = _view_channel(media_id, channel)
+    view, rate = _wav_view(media_id)
     a = max(0, int(start * rate))
-    b = int(end * rate) if end > 0 else x.shape[0]
-    x = x[a:b]
-    if x.shape[0] < fft:
+    b = min(view.shape[0], int(end * rate)) if end > 0 else view.shape[0]
+    if b - a < fft:
         raise media.MediaError(f"the range is shorter than the FFT size ({fft} samples)")
     w = np.hanning(fft)
     hop = fft // 2
-    frames = 1 + (x.shape[0] - fft) // hop
+    frames = 1 + (b - a - fft) // hop
+    step = max(1, FRAMES_AT_ONCE * 4096 // fft)
     power = np.zeros(fft // 2 + 1)
-    for c in range(x.shape[1]):
-        seg = x[np.arange(fft)[None, :] + hop * np.arange(frames)[:, None], c] * w
-        power += np.mean(np.abs(np.fft.rfft(seg, axis=1)) ** 2, axis=0)
-    power /= x.shape[1]
+    for first in range(0, frames, step):
+        count = min(step, frames - first)
+        x = _channel(view, channel, a + first * hop, a + (first + count - 1) * hop + fft)
+        at = np.arange(fft)[None, :] + hop * np.arange(count)[:, None]
+        for c in range(x.shape[1]):
+            power += np.sum(np.abs(np.fft.rfft(x[at, c] * w, axis=1)) ** 2, axis=0) / x.shape[1]
+    power /= frames
     ref = (np.sum(w) / 2) ** 2
     db = 10 * np.log10(power / ref + 1e-20)
     return {"fft": fft, "rate": rate, "frames": int(frames), "binHz": rate / fft, "db": [round(float(v), 2) for v in db]}
@@ -598,17 +624,11 @@ def _log_spectrogram_png(media_id: str, width: int, height: int, channel: str) -
     - y) / height). (ffmpeg's own log scale strayed from any pure log curve below 2 kHz, 69 px at 125 Hz on a 1024-row
     image, too far for selections drawn on it.) An 8192-point STFT per column keeps the low octaves resolved; each row
     shows the strongest bin in its band, or interpolates where its band is narrower than a bin; -120 to 0 dB."""
-    if channel in ("mid", "side"):
-        x, rate = _view_channel(media_id, channel)
-        mono = np.asarray(x[:, 0], dtype=np.float64)
-    else:
-        view, rate = _wav_view(media_id)
-        mono = np.asarray(view, dtype=np.float64).mean(axis=1)
+    view, rate = _wav_view(media_id)
+    size = view.shape[0]
     n = 8192 if rate > 32000 else 4096
     win = 0.5 - 0.5 * np.cos(2 * np.pi * np.arange(n) / n)
-    padded = np.concatenate([np.zeros(n // 2), mono, np.zeros(n // 2)])
-    starts = ((np.arange(width) + 0.5) * len(mono) / width).astype(int)
-    mag = np.abs(np.fft.rfft(padded[starts[:, None] + np.arange(n)[None, :]] * win, axis=1)) / (n / 4)
+    centred = ((np.arange(width) + 0.5) * size / width).astype(int)
     nyq, bins = rate / 2, n // 2 + 1
     edges = LOG_AXIS_LOW_HZ * (nyq / LOG_AXIS_LOW_HZ) ** (np.arange(height + 1) / height)  # bottom row first
     centres = LOG_AXIS_LOW_HZ * (nyq / LOG_AXIS_LOW_HZ) ** ((np.arange(height) + 0.5) / height)
@@ -616,12 +636,20 @@ def _log_spectrogram_png(media_id: str, width: int, height: int, channel: str) -
     hi = np.clip(np.ceil(edges[1:] * n / rate).astype(int), lo + 1, bins)
     rows = np.empty((height, width))
     pos = centres * n / rate
-    for r in range(height):
-        if hi[r] - lo[r] <= 2:
-            k = min(int(pos[r]), bins - 2)
-            rows[r] = mag[:, k] + (mag[:, k + 1] - mag[:, k]) * (pos[r] - k)
-        else:
-            rows[r] = mag[:, lo[r]:hi[r]].max(axis=1)
+    for first in range(0, width, FRAMES_AT_ONCE):
+        at = centred[first : first + FRAMES_AT_ONCE]
+        seg = np.zeros((len(at), n))
+        for i, middle in enumerate(at):
+            a, b = max(0, middle - n // 2), min(size, middle + n // 2)
+            seg[i, a - middle + n // 2 : b - middle + n // 2] = _channel(view, channel, a, b).mean(axis=1)
+        mag = np.abs(np.fft.rfft(seg * win, axis=1)) / (n / 4)
+        part = rows[:, first : first + len(at)]
+        for r in range(height):
+            if hi[r] - lo[r] <= 2:
+                k = min(int(pos[r]), bins - 2)
+                part[r] = mag[:, k] + (mag[:, k + 1] - mag[:, k]) * (pos[r] - k)
+            else:
+                part[r] = mag[:, lo[r]:hi[r]].max(axis=1)
     level = np.clip((20 * np.log10(rows[::-1] + 1e-12) + 120) / 120, 0, 1)  # top row first
     stops = np.array([[0, 0, 0], [30, 0, 70], [120, 0, 140], [220, 40, 60], [255, 160, 0], [255, 240, 120], [255, 255, 255]], dtype=float)
     at = np.linspace(0, 1, len(stops))
@@ -646,11 +674,14 @@ def spectrogram_png(media_id: str, width: int = 640, height: int = 240, legend: 
         out = Path(tmp) / "spectrogram.png"
         source = media_dir() / f"{media_id}.wav"
         if channel in ("mid", "side"):
-            from .aup_project import _wav_bytes
+            from .render import BLOCK, float32_head
 
-            x, rate = _view_channel(media_id, channel)
+            view, rate = _wav_view(media_id)
             source = Path(tmp) / "view.wav"
-            source.write_bytes(_wav_bytes([x[:, 0].astype(np.float32)], rate))
+            with source.open("wb") as f:
+                f.write(float32_head(4 * view.shape[0], rate, 1))
+                for a in range(0, view.shape[0], BLOCK):
+                    f.write(_channel(view, channel, a, a + BLOCK).astype("<f4"))
         return _run([media._tool("ffmpeg"), "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", str(source),
                      "-lavfi", f"showspectrumpic=s={width}x{height}:legend={1 if legend else 0}:color=intensity:scale=log", "-frames:v", "1", str(out)], out)
 
@@ -662,12 +693,12 @@ def clip_gain(media_id: str, gain_db: float, envelope: list[dict]) -> dict:
     import numpy as np
 
     from .aup_project import _wav_bytes
-    from .render import _clip_env_gain
+    from .render import BLOCK, _clip_env_gain
 
     view, rate = _wav_view(media_id)
-    x = np.asarray(view, dtype=np.float64)
-    frames = len(x)
-    gain = np.full(frames, 10 ** (float(gain_db) / 20))
+    frames = view.shape[0]
+    level = 10 ** (float(gain_db) / 20)
+    line = None
     points = sorted((int(p["at"]), float(p["db"])) for p in envelope or [])
     if points:
         knots = sorted({0, frames - 1, *[min(frames - 1, max(0, t)) for t, _ in points]})
@@ -677,9 +708,12 @@ def clip_gain(media_id: str, gain_db: float, envelope: list[dict]) -> dict:
             dense += [a + (b - a) * k // steps for k in range(steps)]
         dense.append(knots[-1])
         at = np.array(sorted(set(dense)), dtype=np.float64)
-        db = np.array([20 * np.log10(_clip_env_gain(points, t)) for t in at])
-        gain *= 10 ** (np.interp(np.arange(frames), at, db) / 20)
-    out = (x * gain[:, None]).astype(np.float32)
+        line = at, np.array([20 * np.log10(_clip_env_gain(points, t)) for t in at])
+    out = np.empty(view.shape, dtype=np.float32)
+    for a in range(0, frames, BLOCK):
+        x = np.asarray(view[a : a + BLOCK], dtype=np.float64)
+        gain = level if line is None else level * 10 ** (np.interp(np.arange(a, a + len(x)), *line) / 20)[:, None]
+        out[a : a + len(x)] = x * gain
     info = media.media_info(media_id)
     stem = str(info["name"]).rsplit(".", 1)[0]
     return media.import_wav(f"{stem} (clip gain).wav", _wav_bytes([out[:, c] for c in range(out.shape[1])], int(rate)))

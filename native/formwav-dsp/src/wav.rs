@@ -1,4 +1,6 @@
 use std::fmt;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SampleFormat {
@@ -94,8 +96,13 @@ fn u32le(b: &[u8], at: usize) -> Result<u32, WavError> {
     b.get(at..at + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]])).ok_or(WavError::Truncated)
 }
 
-fn layout(bytes: &[u8]) -> Result<Layout, WavError> {
-    if bytes.get(0..4) != Some(b"RIFF".as_slice()) {
+fn u64le(b: &[u8], at: usize) -> Result<u64, WavError> {
+    Ok(u64::from(u32le(b, at)?) | u64::from(u32le(b, at + 4)?) << 32)
+}
+
+/// Where the samples of a WAV `total` bytes long lie, read from its first `bytes`.
+fn layout(bytes: &[u8], total: usize) -> Result<Layout, WavError> {
+    if !matches!(bytes.get(0..4), Some(b"RIFF" | b"RF64")) {
         return Err(WavError::NotRiff);
     }
     if bytes.get(8..12) != Some(b"WAVE".as_slice()) {
@@ -104,12 +111,18 @@ fn layout(bytes: &[u8]) -> Result<Layout, WavError> {
     let mut at = 12usize;
     let mut fmt_chunk: Option<(u16, u16, u32, u16, u16)> = None;
     let mut data: Option<(usize, usize)> = None;
+    let mut long = 0usize;
     while at + 8 <= bytes.len() {
         let id = &bytes[at..at + 4];
-        let size = u32le(bytes, at + 4)? as usize;
+        let mut size = u32le(bytes, at + 4)? as usize;
         let body = at + 8;
-        let available = bytes.len() - body;
-        if id == b"fmt " {
+        let available = total - body;
+        if id == b"data" && size == u32::MAX as usize {
+            size = long;
+        }
+        if id == b"ds64" {
+            long = usize::try_from(u64le(bytes, body + 8)?).unwrap_or(usize::MAX);
+        } else if id == b"fmt " {
             if size < 16 {
                 return Err(WavError::BadFormat);
             }
@@ -164,20 +177,55 @@ fn layout(bytes: &[u8]) -> Result<Layout, WavError> {
 }
 
 pub fn probe_wav(bytes: &[u8]) -> Result<WavInfo, WavError> {
-    layout(bytes).map(|l| l.info)
+    layout(bytes, bytes.len()).map(|l| l.info)
 }
 
 pub fn decode_wav(bytes: &[u8]) -> Result<AudioBuffer, WavError> {
-    let l = layout(bytes)?;
-    let ch = l.info.channels as usize;
-    let frames = l.info.frames as usize;
-    let size = l.info.format.bytes();
-    let data = &bytes[l.data_start..l.data_start + l.data_len];
-    let mut channels = vec![Vec::with_capacity(frames); ch];
+    let l = layout(bytes, bytes.len())?;
+    Ok(planar(&l.info, &bytes[l.data_start..l.data_start + l.data_len]))
+}
+
+fn planar(info: &WavInfo, data: &[u8]) -> AudioBuffer {
+    let ch = info.channels as usize;
+    let size = info.format.bytes();
+    let mut channels = vec![Vec::with_capacity(data.len() / (size * ch)); ch];
     for (i, sample) in data.chunks_exact(size).enumerate() {
-        channels[i % ch].push(to_f32(l.info.format, sample));
+        channels[i % ch].push(to_f32(info.format, sample));
     }
-    Ok(AudioBuffer { sample_rate: l.info.sample_rate, channels })
+    AudioBuffer { sample_rate: info.sample_rate, channels }
+}
+
+fn file_layout(file: &mut std::fs::File) -> Result<Layout, String> {
+    let total = file.metadata().map_err(|e| e.to_string())?.len();
+    let mut head = Vec::new();
+    let mut want = 1u64 << 16;
+    loop {
+        file.by_ref().take(want - head.len() as u64).read_to_end(&mut head).map_err(|e| e.to_string())?;
+        match layout(&head, usize::try_from(total).map_err(|e| e.to_string())?) {
+            Err(WavError::MissingFormat | WavError::MissingData | WavError::Truncated) if want < total => want *= 8,
+            found => return found.map_err(|e| e.to_string()),
+        }
+    }
+}
+
+pub fn probe_wav_file(path: &Path) -> Result<WavInfo, String> {
+    file_layout(&mut std::fs::File::open(path).map_err(|e| e.to_string())?).map(|l| l.info)
+}
+
+/// A WAV file's samples handed over `frames` at a time, so a file of hours costs one block of memory.
+pub fn wav_file_blocks(path: &Path, frames: usize, mut each: impl FnMut(&AudioBuffer)) -> Result<WavInfo, String> {
+    let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let l = file_layout(&mut file)?;
+    file.seek(SeekFrom::Start(l.data_start as u64)).map_err(|e| e.to_string())?;
+    let mut bytes = vec![0u8; frames.max(1) * l.info.format.bytes() * l.info.channels as usize];
+    let mut left = l.data_len;
+    while left > 0 {
+        let n = bytes.len().min(left);
+        file.read_exact(&mut bytes[..n]).map_err(|e| e.to_string())?;
+        each(&planar(&l.info, &bytes[..n]));
+        left -= n;
+    }
+    Ok(l.info)
 }
 
 fn to_f32(format: SampleFormat, s: &[u8]) -> f32 {

@@ -1,0 +1,9 @@
+{
+  "These note clips could not be rendered": "Не вдалося відрендерити ці нотні кліпи",
+  "Could not export": "Не вдалося експортувати",
+  "Could not consolidate": "Не вдалося об’єднати",
+  "Could not commit": "Не вдалося зафіксувати",
+  "These note clips could not be rendered: {a}": "Не вдалося відрендерити ці нотні кліпи: {a}",
+  "These note clips could not be rendered: {a}, {b}": "Не вдалося відрендерити ці нотні кліпи: {a}, {b}",
+  "These note clips could not be rendered: {a}, {b}, {c}": "Не вдалося відрендерити ці нотні кліпи: {a}, {b}, {c}"
+}

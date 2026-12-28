@@ -1,0 +1,9 @@
+{
+  "These note clips could not be rendered": "De här notklippen kunde inte renderas",
+  "Could not export": "Kunde inte exportera",
+  "Could not consolidate": "Kunde inte konsolidera",
+  "Could not commit": "Kunde inte committa",
+  "These note clips could not be rendered: {a}": "De här notklippen kunde inte renderas: {a}",
+  "These note clips could not be rendered: {a}, {b}": "De här notklippen kunde inte renderas: {a}, {b}",
+  "These note clips could not be rendered: {a}, {b}, {c}": "De här notklippen kunde inte renderas: {a}, {b}, {c}"
+}

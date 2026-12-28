@@ -29,6 +29,55 @@ FormWav lines up everything that was recorded at one event, from any number of d
 - Very long days need a lot of memory: a session of 2.3 hours used about 3 GB in the window, and corrected takes add their own size. On a computer with 8 GB, line up a long day in parts.
 - A take whose corrected copy would be too large, such as 100 minutes of 24-bit stereo, is moved but its clock is not corrected; its row says so.
 
+## 2.49.2
+
+A fix release: sessions and takes are not lost, takes land where they were played, and files of hours import, play and export.
+
+### Improved
+
+- Audio of hours imports, and effects work on it: a file may be up to 16 GB. Before, everything over about 93 minutes in stereo was refused, a small MP3 of that length too.
+- Exporting an hour as WAV, AIFF or FLAC at 16 or 24 bits no longer needs about 9 GB of memory, and surround and ADM exports larger than 4 GB are written. Before, a 5.1 export over 62 minutes failed at the end.
+- FormWav keeps answering while it exports or imports: waveforms, the playback of long files and agents no longer wait until the end.
+- A slow or hanging plug-in no longer empties the plug-in list. The others are listed, the slow one shows why, and later starts read only what is new.
+- Surround, ambisonic and ADM exports follow the time track, as the stereo mix does.
+- Inputs that offer only 24-bit samples can be recorded through the engine.
+
+### Changed
+
+- Save writes the session file you opened. Before, FormWav saved a copy of its own and the file kept its old state. If the file has changed in the meantime, FormWav asks first. A session file dropped on the window or imported still opens as a copy, and FormWav now says so.
+- Record does not start when the input a track is set to is not connected, and names it. Before, it recorded the computer's default microphone without a word.
+- An export stops and names the note clips or the plug-in that could not be rendered. Before, it used the old notes, or left the plug-in out from there on, and said it was done.
+- Cutting or processing a warped clip makes the warp part of its audio, and a notice says so. Undo brings the markers back.
+
+### Fixed
+
+- Opening another session file from the file manager while FormWav runs asks before unsaved changes go, and so do Refresh and Back. Before, the open session was replaced without a question.
+- Unsaved work you did not recover stays on offer until you recover or discard it. Before, newer work replaced it. Changes made while a session is being saved are kept for recovery too.
+- Pressing Close again while FormWav asks, or while it saves, keeps the window open. Before, the window closed after eight seconds and the changes were lost.
+- A take that cannot be stored is held, and FormWav asks whether to put it in the session, save it as a WAV file or discard it. Before, it was gone.
+- When one track records nothing, the takes on the other tracks are kept. Unplugging the input during a take ends it, keeps what was recorded and says why.
+- After a take that failed to start, or a window loaded again during one, the engine can record again. Before, it refused every later take until FormWav was restarted.
+- Takes sit where they were played: through the engine they landed late by a different amount each time, and punch, pre-roll and loop takes were cut in the wrong place when the output ran at another rate than the session.
+- A punch leaves the rest of the clip as it was, with its pitch, effects, volume line and mute.
+- Long files play on through loops, rearranged parts and pitch changes. Before, they could go silent in the browser's output.
+- A split or trimmed note clip stays in place when a note or the instrument changes. Before, each part grew back into the whole clip about two seconds later.
+- Steps played with Step input stay. Before, a step played just as the clip was being rendered again could disappear.
+- An effect on a part of a pitched clip is heard. A warped clip that is split or processed keeps its sound, and choosing another of its takes plays that take.
+- After a stretch or a tempo change a clip's other takes play from the right place, and changing a session's sample rate converts its time track, filter lines, picture and other playlists too.
+- Insert time and Cut time on every track move the master's and the VCAs' automation, the time track and surround paths. Duplicate and Repeat copy mute, trim and send lines, and deleting the last automation point of a send keeps it pre-fader, muted and panned as it was.
+- An imported AAF keeps its clips in place when it has crossfades or files at different sample rates, and clips with a gain, a fade or a pan are read. What cannot be read is named.
+- WAV files from a recorder that was cut off, and 8-bit ones, play and take effects.
+- After reopening a session, writing the sound back into its video works, and field recordings keep their timecode.
+- Markers in an exported WAV stay on their sound when the session has a time track, and OpenTimelineIO files carry the session's regions.
+- Session files keep their names in every script when they are opened, and opening one from Home asks about unsaved changes once.
+- Saving to Google Drive works again after you change the account or delete the formwav folder.
+- Takes from guests who joined through the internet link appear by themselves.
+- A mono LV2 effect on a stereo track keeps both channels, and a plug-in that prints many messages no longer freezes its editor or the rendering of note clips. On a shared computer, a second user can use plug-ins with a saved state.
+
+### Removed
+
+- File > Share this session, which nobody could join.
+
 ## 2.49.1
 
 A small fix release.

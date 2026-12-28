@@ -69,7 +69,7 @@ export function mountImport(host: HTMLElement, engine: Engine, player: Player): 
     try {
       const doc = engine.get("document");
       const lower = file.name.toLowerCase();
-      const headerName = file.name.replace(/[^\x20-\x7e\xa0-\xff]/g, "_");
+      const headerName = encodeURIComponent(file.name);
       if (lower.endsWith(".aup")) throw new Error("zip the .aup together with its _data folder and import the zip");
       if (lower.endsWith(".fmw")) {
         // A formwav session picked or dropped here: the engine keeps it among the sessions, then it opens the way any
@@ -185,7 +185,7 @@ export function mountImport(host: HTMLElement, engine: Engine, player: Player): 
     }
     dismiss();
     if (!shown) setText(notice, final);
-    if (openAfter) host.dispatchEvent(new CustomEvent("fw-open-project", { detail: openAfter }));
+    if (openAfter) host.dispatchEvent(new CustomEvent("fw-open-project", { detail: { copy: openAfter } }));
   };
 
   const importAll = (files: FileList, at = 0) => {

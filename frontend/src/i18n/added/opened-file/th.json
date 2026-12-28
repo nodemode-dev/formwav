@@ -1,0 +1,6 @@
+{
+  "Opened a copy of {a}: Save writes the copy, not the file it came from": "เปิดสำเนาของ {a} แล้ว บันทึกจะเขียนลงในสำเนา ไม่ใช่ไฟล์ต้นทาง",
+  "The file has changed since formwav opened it. Replace it with this session? What it holds now will be lost.": "ไฟล์เปลี่ยนไปหลังจากที่ formwav เปิดไว้ ต้องการแทนที่ด้วยเซสชันนี้หรือไม่? เนื้อหาปัจจุบันของไฟล์จะหายไป",
+  "Not saved: the file was kept as it is": "ยังไม่ได้บันทึก ไฟล์ยังคงเหมือนเดิม",
+  "Opened {a}; Saved sessions has a later version of it, from when Save wrote a copy": "เปิด {a} แล้ว ในเซสชันที่บันทึกไว้มีเวอร์ชันที่ใหม่กว่า จากตอนที่บันทึกยังเขียนลงในสำเนา"
+}

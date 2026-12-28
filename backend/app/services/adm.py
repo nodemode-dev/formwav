@@ -6,17 +6,25 @@ from html import escape
 
 import numpy as np
 
+from . import export, render
+
 
 def azimuth_of(x: float, y: float) -> float:
     return round(math.degrees(math.atan2(-x, y)), 3) if (x or y) else 0.0
 
 
-def _pcm24(channels: list[np.ndarray], frames: int) -> bytes:
-    block = np.zeros((frames, len(channels)), dtype=np.float64)
-    for k, ch in enumerate(channels):
-        block[: len(ch), k] = ch[:frames]
-    ints = np.clip(np.round(block * 8388607.0), -8388608, 8388607).astype("<i4").reshape(-1)
-    return ints.view(np.uint8).reshape(-1, 4)[:, :3].tobytes()
+def _pcm24(channels: list[np.ndarray], frames: int):
+    """The channels' samples as interleaved 24-bit PCM, a block of frames at a time."""
+    out = np.empty((frames, len(channels), 3), dtype=np.uint8)
+    for a in range(0, frames, render.BLOCK):
+        n = min(render.BLOCK, frames - a)
+        block = np.zeros((n, len(channels)), dtype=np.float64)
+        for k, ch in enumerate(channels):
+            part = ch[a : a + n]
+            block[: len(part), k] = part
+        ints = np.clip(np.round(block * 8388607.0), -8388608, 8388607).astype("<i4")
+        out[a : a + n] = ints.view(np.uint8).reshape(n, len(channels), 4)[:, :, :3]
+    return out.reshape(-1).data
 
 
 def _chunk(tag: bytes, body: bytes) -> bytes:
@@ -97,18 +105,6 @@ def _chna(entries: list[tuple[str, str, str]]) -> bytes:
     return body
 
 
-def _float_wav(wav: bytes) -> tuple[np.ndarray, int]:
-    i, rate, channels = 12, 0, 0
-    while i + 8 <= len(wav):
-        tag, size = wav[i : i + 4], struct.unpack_from("<I", wav, i + 4)[0]
-        if tag == b"fmt ":
-            channels, rate = struct.unpack_from("<HI", wav, i + 10)
-        elif tag == b"data" and channels:
-            return np.frombuffer(wav, "<f4", count=size // 4, offset=i + 8).reshape(-1, channels), rate
-        i += 8 + size + (size % 2)
-    raise ValueError("the render held no audio")
-
-
 def export_session(document: dict, render_alone) -> bytes:
     """Objects from the tracks placed in the room (moving along their surround path when they have one, L2) and a 5.1 bed
     from the tracks marked as bed, mixed by render_51 as the session's 5.1 export mixes them."""
@@ -122,15 +118,17 @@ def export_session(document: dict, render_alone) -> bytes:
         if place.get("bed"):
             bed_tracks.append(track)
             continue
-        audio, rate = _float_wav(render_alone(i)["wav"])
+        audio, rate = export.frames_of(render_alone(i)["wav"])
         x, y = float(place.get("x", 0.0)), float(place.get("y", 1.0))
-        path = sorted(((float(p.get("at", 0)) / doc_rate, azimuth_of(float(p.get("x", 0.0)), float(p.get("y", 1.0))), float(p.get("el") or 0.0)) for p in place.get("path") or [] if isinstance(p, dict)), key=lambda p: p[0])
+        points = [p for p in place.get("path") or [] if isinstance(p, dict)]
+        times = render.output_frames(document, [int(p.get("at", 0)) for p in points])
+        path = sorted(((at / doc_rate, azimuth_of(float(p.get("x", 0.0)), float(p.get("y", 1.0))), float(p.get("el") or 0.0)) for at, p in zip(times, points)), key=lambda p: p[0])
         objects.append({"name": track.get("name") or f"Track {i + 1}", "samples": audio.mean(axis=1), "azimuth": azimuth_of(x, y), "elevation": float(place.get("el") or 0.0), "path": path})
     bed = None
     if bed_tracks:
         from . import surround
 
-        bed_audio, rate = _float_wav(surround.render_51({**document, "tracks": bed_tracks})["wav"])
+        bed_audio, rate = export.frames_of(surround.render_51({**document, "tracks": bed_tracks})["wav"])
         bed = [bed_audio[:, c] for c in range(6)]
     if not objects and bed is None:
         raise ValueError("place at least one track on the surround pad to export it as an object, or mark one as bed")
@@ -140,11 +138,13 @@ def export_session(document: dict, render_alone) -> bytes:
 def write_bwf(objects: list[dict], rate: int, bed: list[np.ndarray] | None = None) -> bytes:
     if not objects and bed is None:
         raise ValueError("no objects to write")
-    channels = (list(bed) if bed is not None else []) + [np.asarray(o["samples"], dtype=np.float64).reshape(-1) for o in objects]
+    channels = (list(bed) if bed is not None else []) + [np.asarray(o["samples"]).reshape(-1) for o in objects]
     frames = max(len(c) for c in channels)
     count = len(channels)
     first = 0x1002 if bed is not None else 0x1001
     entries = ([(f"ATU_{k + 1:08X}", BED_TRACKS[k], BED_PACK) for k in range(6)] if bed is not None else []) + [(f"ATU_{(6 if bed is not None else 0) + i + 1:08X}", f"AT_0003{first + i:04X}_01", f"AP_0003{first + i:04X}") for i in range(len(objects))]
     fmt = struct.pack("<HHIIHH", 1, count, rate, rate * count * 3, count * 3, 24)
-    body = b"WAVE" + _chunk(b"fmt ", fmt) + _chunk(b"chna", _chna(entries)) + _chunk(b"data", _pcm24(channels, frames)) + _chunk(b"axml", _axml(objects, rate, bed is not None, frames / rate))
-    return b"RIFF" + struct.pack("<I", len(body)) + body
+    data = _pcm24(channels, frames)
+    after = (b"\0" if len(data) % 2 else b"") + _chunk(b"axml", _axml(objects, rate, bed is not None, frames / rate))
+    head = render.wav_head(_chunk(b"fmt ", fmt) + _chunk(b"chna", _chna(entries)), len(data), frames, len(after), b"BW64")
+    return b"".join((head, data, after))

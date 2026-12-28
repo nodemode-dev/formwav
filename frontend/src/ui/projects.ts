@@ -1,9 +1,11 @@
 import type { Engine, SessionDoc } from "../engine";
 import type { Player } from "../audio/player";
-import { listProjects, openDemo, openProject, RevisionConflict, saveProject, type ProjectSummary } from "../io/projects-client";
+import { FileChanged, listProjects, openDemo, openFile, openProject, RevisionConflict, saveFile, saveProject, type OpenedProject, type ProjectSummary, type SessionFile } from "../io/projects-client";
 import { templateOf } from "../engine/template";
 import { emptyDocument } from "../engine/document";
 import { delayedIndicator, patchList, setText } from "../vendor/nodemode/dom-stable";
+import { dropWork } from "./autosave-slot";
+import { t } from "./i18n";
 import { currentView } from "./lanes";
 import { takeHeld } from "./record";
 import { KEPT_SESSION, mayReplace } from "./replace-guard";
@@ -22,10 +24,21 @@ function when(savedAt: string | null): string {
 let savedSession: () => string | null = () => null;
 export const savedSessionName = (): string | null => savedSession();
 
+/** The .fmw outside the saved sessions that Save writes, for a session opened from one, else null; and the one the name
+ *  savedSessionName gives stands for. */
+let openedFile: () => SessionFile | null = () => null;
+export const sessionFile = (): SessionFile | null => openedFile();
+let savedFile: () => string | null = () => null;
+export const savedSessionPath = (): string | null => savedFile();
+
 /** issue #48: whether the window may close now; with unsaved changes it asks first (save, close without saving, or
  *  stay), so the window's Close never drops work unasked. `asks` runs just before the question. */
 let guardClose: (asks: () => void) => Promise<boolean> = async () => true;
 export const confirmClose = (asks: () => void): Promise<boolean> => guardClose(asks);
+
+/** A .fmw the desktop app was asked to open while this page runs, by its path; unsaved changes are asked about first. */
+let giveFile: (path: string) => void = () => undefined;
+export const openGivenFile = (path: string): void => giveFile(path);
 
 export function mountProjects(host: HTMLElement, engine: Engine, player: Player): void {
   const nameField = host.querySelector<HTMLInputElement>("input.fw-session-name");
@@ -52,9 +65,13 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
   });
 
   let lastSaved: SessionDoc = engine.get("document");
-  let known: { name: string; revision: number } | null = null;
+  let known: { name: string; revision: number; file?: SessionFile } | null = null;
   let busy = false;
+  let waiting: (() => void) | null = null; // a session asked for while a save or another open runs
   const sessionName = () => nameField?.value.trim() || "Untitled session";
+  // the .fmw Save writes: the one the session was opened from, until the session is given another name
+  const ownFile = () => (known && known.name === sessionName() ? known.file ?? null : null);
+  openedFile = ownFile;
   const unsaved = () => {
     const doc = engine.get("document");
     return doc !== lastSaved && doc.tracks.length > 0;
@@ -81,6 +98,9 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
       if (!shown) setText(notice, final);
       busy = false;
     }
+    const next = waiting;
+    waiting = null;
+    next?.();
   };
 
   const save = () =>
@@ -88,17 +108,26 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
       const name = sessionName();
       const doc = engine.get("document");
       let base = known && known.name === name ? known.revision : 0;
+      let file = ownFile();
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           // AU-34: the view goes with what is sent, not into the engine's document (so it is not an unsaved change)
-          const saved = await saveProject(name, { ...doc, view: currentView(engine) }, base);
-          known = { name, revision: saved.revision };
+          const sent = { ...doc, view: currentView(engine) };
+          if (file) {
+            const saved = await saveFile(file, sent);
+            known = { name, revision: saved.revision, file: { path: file.path, stamp: saved.stamp } };
+          } else known = { name, revision: (await saveProject(name, sent, base)).revision };
           lastSaved = doc;
           savedAt = new Date();
           writeState();
-          host.dispatchEvent(new CustomEvent("fw-saved", { detail: name }));
+          host.dispatchEvent(new CustomEvent("fw-saved", { detail: { name, doc } }));
           return `Saved ${name}`;
         } catch (err) {
+          if (file && err instanceof FileChanged && attempt === 0) {
+            if (!window.confirm(t("The file has changed since formwav opened it. Replace it with this session? What it holds now will be lost."))) return "Not saved: the file was kept as it is";
+            file = { path: file.path, stamp: err.stamp };
+            continue;
+          }
           if (!(err instanceof RevisionConflict) || attempt > 0) return `Could not save: ${reason(err)}`;
           const question =
             base === 0
@@ -162,8 +191,38 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
     list.querySelector<HTMLButtonElement>(".fw-popover-row")?.focus();
   };
 
-  const open = (name: string) => {
+  const takeIn = (opened: OpenedProject, copied: boolean): string => {
+    player.stop();
+    if (opened.document.template) {
+      // S13: a template starts a new session; saving it never writes over the template
+      const { template: _t, ...fresh } = opened.document;
+      engine.loadDocument(fresh);
+      lastSaved = engine.get("document");
+      known = null;
+      savedAt = null;
+      writeState();
+      if (nameField && nameField.value !== "Untitled") nameField.value = "Untitled";
+      return `Started a new session from the template ${opened.name}`;
+    }
+    const name = opened.name.trim();
+    engine.loadDocument(opened.document);
+    lastSaved = engine.get("document");
+    host.dispatchEvent(new CustomEvent("fw-opened", { detail: name }));
+    known = { name, revision: opened.revision, ...(opened.file ? { file: { path: opened.file, stamp: opened.stamp ?? "" } } : {}) };
+    savedAt = null;
+    writeState();
+    if (nameField && nameField.value !== name) nameField.value = name;
+    // PLAN_v13 S15: a picture found neither in the store nor near the session is named
+    if (opened.missing?.length) return `Opened ${name}; the picture ${opened.missing[0]} was not found (put it beside the session and open it again)`;
+    if (opened.later) return `Opened ${name}; Saved sessions has a later version of it, from when Save wrote a copy`;
+    return copied ? `Opened a copy of ${name}: Save writes the copy, not the file it came from` : `Opened ${name}`;
+  };
+  const open = (name: string, copied = false) => {
     close();
+    if (busy) {
+      waiting = () => open(name, copied);
+      return;
+    }
     if (unsaved() && !window.confirm(`Open "${name}"? Unsaved changes to the current session will be lost.`)) return;
     const before = engine.get("document");
     void withNotice(`Opening ${name}`, async () => {
@@ -173,33 +232,17 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
       } catch (err) {
         return `Could not open ${name}: ${reason(err)}`;
       }
-      if (!mayReplace(engine, before)) return KEPT_SESSION;
-      player.stop();
-      if (opened.document.template) {
-        // S13: a template starts a new session; saving it never writes over the template
-        const { template: _t, ...fresh } = opened.document;
-        engine.loadDocument(fresh);
-        lastSaved = engine.get("document");
-        known = null;
-        savedAt = null;
-        writeState();
-        if (nameField && nameField.value !== "Untitled") nameField.value = "Untitled";
-        return `Started a new session from the template ${opened.name}`;
-      }
-      engine.loadDocument(opened.document);
-      lastSaved = engine.get("document");
-      host.dispatchEvent(new CustomEvent("fw-opened", { detail: opened.name }));
-      known = { name: opened.name, revision: opened.revision };
-      savedAt = null;
-      writeState();
-      if (nameField && nameField.value !== opened.name) nameField.value = opened.name;
-      // PLAN_v13 S15: a picture found neither in the store nor near the session is named
-      if (opened.missing?.length) return `Opened ${opened.name}; the picture ${opened.missing[0]} was not found (put it beside the session and open it again)`;
-      return `Opened ${opened.name}`;
+      return mayReplace(engine, before) ? takeIn(opened, copied) : KEPT_SESSION;
     });
   };
-  // The cloud (ui/cloud.ts) opens a session it brought in through the same path, unsaved-changes guard included
-  host.addEventListener("fw-open-project", (e) => open((e as CustomEvent<string>).detail));
+  // Home (ui/home.ts), the cloud (ui/cloud.ts) and a dropped .fmw (ui/import.ts, a copy: the page gets no path) open a
+  // session through the same path, unsaved-changes guard included
+  host.addEventListener("fw-open-project", (e) => {
+    const asked = (e as CustomEvent<string | { copy: string }>).detail;
+    if (!asked) return;
+    if (typeof asked === "string") open(asked);
+    else open(asked.copy, true);
+  });
   // PLAN_v13 S12: File > Open the demo session, a new unsaved session the engine makes in code
   host.querySelector('[data-action="demo"]')?.addEventListener("click", () => {
     if (unsaved() && !window.confirm("Open the demo session? Unsaved changes to the current session will be lost.")) return;
@@ -260,6 +303,7 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
   };
   host.querySelector('[data-action="new"]')?.addEventListener("click", startNew);
   savedSession = () => (known && !unsaved() ? known.name : null);
+  savedFile = () => (known && !unsaved() ? known.file?.path ?? null : null);
   guardClose = async (asks) => {
     if (takeHeld() || unsaved()) asks();
     if (takeHeld()) {
@@ -287,7 +331,7 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
       await save();
       return !unsaved();
     }
-    await fetch("/api/autosave", { method: "DELETE" }).catch(() => undefined);
+    await dropWork().catch(() => undefined);
     return true;
   };
   const docState = host.querySelector<HTMLElement>(".fw-doc-state");
@@ -307,6 +351,14 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
   nameField?.addEventListener("input", writeTitle);
   engine.subscribe("document", writeState);
   writeState();
+  // recovered work (ui/autosave.ts) is a session not saved yet: Save asks before it replaces one of the same name
+  // (or the .fmw it was opened from, when that has changed since)
+  host.addEventListener("fw-recovered", (e) => {
+    const { name, file } = (e as CustomEvent<{ name: string; file?: SessionFile | null }>).detail;
+    known = file ? { name, revision: 0, file } : null;
+    savedAt = null;
+    writeState();
+  });
 
   // The home screen of recent projects: the empty timeline lists the latest saved sessions.
   const emptyStage = host.querySelector<HTMLElement>(".fw-empty");
@@ -357,11 +409,6 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
     const row = (e.target as HTMLElement).closest<HTMLElement>(".fw-recent-row");
     if (row?.dataset.name) open(row.dataset.name);
   });
-  // the Home screen (ui/home.ts) opens a saved session through the same path, unsaved-changes guard included
-  host.addEventListener("fw-open-project", (e) => {
-    const name = (e as CustomEvent<string>).detail;
-    if (name) void open(name);
-  });
   let wasEmpty = true;
   engine.subscribe("document", (doc) => {
     const isEmpty = doc.tracks.length === 0;
@@ -396,7 +443,8 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
   host.querySelector('[data-action="revert"]')?.addEventListener("click", () => {
     if (!known) return setText(notice, "Nothing to revert to: this session has not been saved");
     if (!unsaved()) return setText(notice, `No changes since ${known.name} was saved`);
-    open(known.name);
+    if (known.file) giveFile(known.file.path);
+    else open(known.name);
   });
   openButton?.setAttribute("aria-expanded", "false");
   openButton?.addEventListener("click", () => (popover.hidden ? void show() : close()));
@@ -430,25 +478,34 @@ export function mountProjects(host: HTMLElement, engine: Engine, player: Player)
     }
   });
 
-  // The desktop app hands over a .fmw the user opened with it as ?open=<path> (src-tauri main.rs); the address is
-  // cleaned first so a reload does not open it again.
+  // The desktop app hands over a .fmw the user opened with it (src-tauri main.rs): as ?open=<path> when it starts, the
+  // address cleaned first so a reload does not open it again, and as an event while this page runs (ui/desktop.ts).
+  giveFile = (path) => {
+    if (busy) {
+      waiting = () => giveFile(path);
+      return;
+    }
+    if (takeHeld()) return setText(notice, "A take is being recorded: stop it, then open the file again");
+    const file = path.split(/[\\/]/).pop();
+    if (unsaved() && !window.confirm(`Open "${file}"? Unsaved changes to the current session will be lost.`)) return;
+    const before = engine.get("document");
+    void withNotice(`Opening ${file}`, async () => {
+      let opened;
+      try {
+        opened = await openFile(path);
+      } catch (err) {
+        return `Could not open ${path}: ${reason(err)}`;
+      }
+      return mayReplace(engine, before) ? takeIn(opened, false) : KEPT_SESSION;
+    });
+  };
   const handed = new URLSearchParams(location.search).get("open");
   if (handed) {
     history.replaceState(null, "", location.pathname);
-    const before = engine.get("document");
-    void withNotice(`Opening ${handed.split(/[\\/]/).pop()}`, async () => {
-      const res = await fetch("/api/projects/open-file", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: handed }) });
-      const out = await res.json().catch(() => ({}));
-      if (!res.ok) return `Could not open ${handed}: ${typeof out.detail === "string" ? out.detail : res.status}`;
-      if (!mayReplace(engine, before)) return KEPT_SESSION;
-      player.stop();
-      engine.loadDocument(out.document);
-      lastSaved = engine.get("document");
-      known = { name: out.name, revision: out.revision };
-      savedAt = null;
-      writeState();
-      if (nameField && nameField.value !== out.name) nameField.value = out.name;
-      return `Opened ${out.name}`;
-    });
+    giveFile(handed);
   }
+  // Refresh, Back and any other way of leaving the page; the window's Close asks through guardClose
+  window.addEventListener("beforeunload", (e) => {
+    if (unsaved()) e.preventDefault();
+  });
 }

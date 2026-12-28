@@ -24,6 +24,18 @@ formcompiler runs `./build_macos_app`, `build_windows_app.ps1` and `BUNDLES=deb,
 - `tsc`, `vite build`, `npm audit --audit-level=low` (0 vulnerabilities), the CI's ruff selection, `scripts/agents.py sync --check`, `scripts/notices.py --check` and the four Cargo locks are clean.
 - Not run: the shell, a frozen engine, Windows, macOS, Android, Firefox, real recordings, the download of formsync from its published release (a local archive with the pinned SHA-256 was used).
 
+## Checks run for 2.49.2 (2026-12-25)
+
+The window's core, the engine's core and `fwhost` change together in this version: a build needs all three made from this source.
+
+- On Linux, with the core built from this source: `backend/tests` with the interface tests in Chromium and the MCP server's and the ADM renderer's environments 751 passed, 18 skipped (models that are not installed here); the window smoke; the tests of the core, the plug-in host and the shell; `npm run build`; `cargo check --locked` for the shell, and for the plug-in host's Windows target; ruff, `scripts/notices.py --check`, `formwav agents sync --check`, `npm audit`.
+- Takes in Chromium with its stand-in microphone and a stand-in interface in the engine: two tracks, a punch at 48 and 96 kHz, a loop with 50 ms of latency, a store refused once and for good, the engine away, an input ended, a missing one, two interfaces, a reload during an engine take, a second window, and the playback speed at a half, at two and under a time track (each take on the playhead to the sample). Engine takes of 3 s landed within 4 ms, ten in a row; takes of 0.7 s on the loaded machine up to 33 ms out.
+- 40 minute stereo files in the browser's output: a loop over its wrap, a cut back to the start, a pitched clip, one file on two tracks and jumps, almost 9,000 reports without a silent one, 178 MB in the core.
+- The engine: a two hour stereo MP3 imported, read near its end and normalized, and a two hour take of 2.8 GB stored in 8 s; a 24-bit export of 10 minutes with 166 MB beside a 219 MB mix; AAF files with two rates, a dissolve and a gain; the long form of 5.1 and ADM files, forced on small ones; cue points under a time track; a plug-in helper that ends in a render, one that prints a megabyte, and a scan with a plug-in file that hangs; a made mono LV2 effect on a stereo track.
+- The session window against a stand-in shell: a second file asks, Close pressed again is held, an edit during a save is kept for recovery, unsaved work survives Cancel, other work and a save, and Save writes the opened file, which asks when it has changed.
+- With the CPU slowed five times: a refused Record, a held take's question, the take placed and a warped clip split, with no lane or clip rebuilt and no frame without lanes.
+- Not run: the shell itself (compiled, not started), Windows, macOS, Android, an audio interface, a real VST3 or LV2 editor, Google Drive itself, a file over 4 GB, and Firefox.
+
 ## Checks run for 2.49.1 (2026-12-23)
 
 - Right-clicks with a real mouse in Chrome on Linux, the built window with the source engine: 1,093 points over Home, the title bar, the lanes, every tab of the side columns and the editor, the four layouts, the menus, the palette, every section of Preferences and every dialog, then the splash, the latency probe in its frame and a terminal. The browser's menu opens only in text fields and the terminal; the track menu, Move to a folder and a launch cell's list still open. On 2.49.0 the probe and the splash showed the browser's menu and the terminal showed nothing.

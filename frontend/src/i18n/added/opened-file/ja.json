@@ -1,0 +1,6 @@
+{
+  "Opened a copy of {a}: Save writes the copy, not the file it came from": "{a} のコピーを開きました。「保存」で書き込まれるのはコピーで、元のファイルではありません",
+  "The file has changed since formwav opened it. Replace it with this session? What it holds now will be lost.": "formwav で開いた後にファイルが変更されています。このセッションで置き換えますか？ 現在の内容は失われます。",
+  "Not saved: the file was kept as it is": "保存していません。ファイルはそのままです",
+  "Opened {a}; Saved sessions has a later version of it, from when Save wrote a copy": "{a} を開きました。「保存」がコピーに書き込んでいた頃の新しいバージョンが、保存済みセッションにあります"
+}

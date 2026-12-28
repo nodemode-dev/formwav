@@ -2,7 +2,7 @@
  * PLAN_v13 S4's editing commands as pure functions of the session: each returns one command, a labelled batch that is
  * one undo step, or null when there is nothing to do. The interface dispatches what they return (ui/editing.ts).
  */
-import { applyCommand, copyLane, insertLane, mapLanes, memoryNumbers, pasteLane, sessionLength, type AutoPoint, type Clip, type Command, type FadeShape, type MediaRef, type SessionDoc } from "./document";
+import { applyCommand, copyLane, heldSteps, insertLane, mapHeld, mapLanes, MAX_PATH, memoryNumbers, pasteLane, sessionLength, unwarped, type AutoPoint, type Clip, type Command, type FadeShape, type MediaRef, type SessionDoc } from "./document";
 
 export interface EditRange {
   trackId: string;
@@ -32,7 +32,7 @@ export function clipPiece(doc: SessionDoc, c: Clip, a: number, b: number): Omit<
   const from = Math.max(a, c.start);
   const to = Math.min(b, c.start + c.length);
   const offset = Math.round((from - c.start) * rate(doc, c));
-  const { id: _id, groupId: _group, launched: _launched, ...rest } = c;
+  const { id: _id, groupId: _group, launched: _launched, ...rest } = to - from < c.length ? unwarped(c) : c;
   const fadeIn = from === c.start ? Math.min(c.fadeIn ?? 0, to - from) : 0;
   return {
     ...rest,
@@ -85,10 +85,15 @@ export function repeatSpan(doc: SessionDoc, target: EditTarget, count: number, s
     const lane = (points: readonly AutoPoint[], gain: boolean) => copyLane(shuffle ? insertLane(points, span.end, total, gain) : points, span.start, span.end, n, gain);
     const copied = mapLanes(track, lane);
     if (copied === track) continue;
-    for (const param of ["volume", "pan"] as const) {
+    for (const param of ["volume", "pan", "mute", "trim"] as const) {
       const points = copied.automation?.[param];
       if (points && points !== track.automation?.[param]) commands.push({ type: "set-automation", trackId, param, points: [...points] });
     }
+    copied.sends?.forEach((s, i) => {
+      if (s.automation && s.automation !== track.sends?.[i]?.automation) commands.push({ type: "set-send-automation", trackId, busId: s.busId, points: [...s.automation] });
+    });
+    const path = copied.surround?.path;
+    if (copied.surround && path && path !== track.surround?.path && path.length <= MAX_PATH) commands.push({ type: "set-track-surround", trackId, surround: copied.surround });
     copied.fx?.forEach((f, fxIndex) => {
       const before = track.fx?.[fxIndex];
       if (!("automation" in f) || !f.automation || !before || !("automation" in before)) return;
@@ -422,14 +427,16 @@ export function fadeToPlayhead(doc: SessionDoc, target: EditTarget, at: number, 
   return batch(edge === "start" ? "Faded in to the playhead" : "Faded out from the playhead", commands);
 }
 
-/** A copied range: the audio in it (starts counted from the range's start), its length, and its track's volume and pan
- *  lanes with where the range began on them. */
+/** A copied range: the audio in it (starts counted from the range's start), its length, and its track's volume, pan,
+ *  mute and trim lanes with where the range began on them. */
 export interface RangeClip {
   start: number;
   length: number;
   pieces: Omit<Clip, "id">[];
   volume?: AutoPoint[];
   pan?: AutoPoint[];
+  mute?: AutoPoint[];
+  trim?: AutoPoint[];
 }
 
 /** Range copy: what plays in the range, its automation with it. */
@@ -443,6 +450,8 @@ export function copyRange(doc: SessionDoc, range: EditRange): RangeClip | null {
     pieces: span.pieces.map((p) => ({ ...p.clip, start: p.clip.start - span.start })),
     ...(track.automation?.volume?.length ? { volume: [...track.automation.volume] } : {}),
     ...(track.automation?.pan?.length ? { pan: [...track.automation.pan] } : {}),
+    ...(track.automation?.mute?.length ? { mute: [...track.automation.mute] } : {}),
+    ...(track.automation?.trim?.length ? { trim: [...track.automation.trim] } : {}),
   };
 }
 
@@ -457,11 +466,13 @@ export function pasteRange(doc: SessionDoc, copied: RangeClip, trackId: string, 
     ...copied.pieces.map((p): Command => ({ type: "paste-clip", trackId, clip: { ...p, start: p.start + a } })),
   ];
   const opened = shuffle ? mapLanes(track, (points, gain) => insertLane(points, a, copied.length, gain)) : track;
-  for (const param of ["volume", "pan"] as const) {
+  for (const param of ["volume", "pan", "mute", "trim"] as const) {
     const source = copied[param];
     if (!source?.length) continue;
-    const flat = param === "volume" ? track.gainDb : (track.pan ?? 0);
-    commands.push({ type: "set-automation", trackId, param, points: pasteLane(opened.automation?.[param] ?? [], flat, source, copied.start, copied.length, a, param === "volume") });
+    const flat = param === "volume" ? track.gainDb : param === "pan" ? (track.pan ?? 0) : 0;
+    const lane = opened.automation?.[param] ?? [];
+    const paste = (onto: readonly AutoPoint[], from: readonly AutoPoint[]) => pasteLane(onto, flat, from, copied.start, copied.length, a, param === "volume" || param === "trim");
+    commands.push({ type: "set-automation", trackId, param, points: param === "mute" ? mapHeld(lane, (steps) => paste(steps, heldSteps(source))) : paste(lane, source) });
   }
   return batch("Pasted a range", commands, true);
 }

@@ -1,0 +1,6 @@
+{
+  "Opened a copy of {a}: Save writes the copy, not the file it came from": "Đã mở một bản sao của {a}: Lưu sẽ ghi vào bản sao, không ghi vào tệp gốc",
+  "The file has changed since formwav opened it. Replace it with this session? What it holds now will be lost.": "Tệp đã thay đổi kể từ khi formwav mở nó. Thay thế bằng phiên này? Nội dung hiện có trong tệp sẽ bị mất.",
+  "Not saved: the file was kept as it is": "Chưa lưu: tệp được giữ nguyên",
+  "Opened {a}; Saved sessions has a later version of it, from when Save wrote a copy": "Đã mở {a}; trong Phiên đã lưu có một phiên bản mới hơn, từ khi Lưu còn ghi vào bản sao"
+}

@@ -12,7 +12,7 @@ import { clipGainToVolume, glideLane, thinLane, volumeToClipGain, writeLane } fr
 import { clipTransients, consolidate, createFades, deleteFades, editSpan, fadeToPlayhead, findMemory, healSeparations, insertSilence, lockClips, muteClips, nextMemory, nextStop, nudgeClips, repeatSpan, separateOnGrid, shiftClips, snapClips, spaceClips, stripGaps, timeOperation, trimToFile, trimToFill, trimToPlayhead, trimToRange, type EditRange, type EditTarget, type MemoryLocation } from "../engine/editing";
 import { gridStepOf, NUDGE_DEFAULT, parseGrid } from "../engine/grid";
 import { setText } from "../vendor/nodemode/dom-stable";
-import { bounceNow } from "../audio/notes";
+import { notesRendered } from "../audio/notes";
 import { mountBigCounter } from "./big-counter";
 import { mountRendererPanel } from "./renderer-panel";
 import { commands } from "./commands";
@@ -226,7 +226,7 @@ export function mountEditing(host: HTMLElement, engine: Engine, player: Player):
   };
   // PLAN_v13 S6: Consolidate and Commit have the engine render the track (services/bounce.py) and place what comes back
   const bounceTrack = async (params: Record<string, string>): Promise<MediaRef> => {
-    await bounceNow(engine);
+    await notesRendered(engine, (t, c) => t.id === params.trackId && !c.mute);
     const res = await fetch(`/api/render/bounce?${new URLSearchParams(params)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(engine.get("document")) });
     const out = (await res.json().catch(() => ({}))) as { detail?: unknown; id?: string };
     if (!res.ok || !out.id) throw new Error(typeof out.detail === "string" ? out.detail : `the engine answered ${res.status}`);
@@ -375,8 +375,8 @@ export function mountEditing(host: HTMLElement, engine: Engine, player: Player):
     item("Consolidate", "⌥⇧3", "Render what plays in the range, or across the selected clips, into one clip in their place", () => void consolidateSelection()),
     item("Strip silence...", "", "Remove the silent stretches from the selected clips or the range, with a threshold, minimum length and pads", () => void stripSilence()),
     sep(),
-    item("Insert time on every track", "", "Open the selection's length of time at its start on every track, moving markers, regions, the loop and automation after it", () => timeOp("insert")),
-    item("Cut time from every track", "", "Remove the selection's time from every track, closing the gap and moving markers, regions, the loop and automation with it", () => timeOp("cut")),
+    item("Insert time on every track", "", "Open the selection's length of time at its start on every track, moving markers, regions, the loop and automation after it; the picture stays where it is", () => timeOp("insert")),
+    item("Cut time from every track", "", "Remove the selection's time from every track, closing the gap and moving markers, regions, the loop and automation with it; the picture stays where it is", () => timeOp("cut")),
   );
 
   const presetRow = document.createElement("div");

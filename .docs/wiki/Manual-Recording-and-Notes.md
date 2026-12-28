@@ -8,6 +8,8 @@
 
 Each take lands on the armed track. Takes recorded over the same span stack on one clip; the clip's takes can be comped by range. Preferences, Recording sets Recording latency, Pre-roll and Post-roll. The monitor button on a strip plays the input while it records. In the desktop app, Preferences, Audio and Devices, Output picks the Browser or a device of this computer, and native interfaces appear as inputs.
 
+When the input a track is set to is not connected, Record names it and does not start: connect it or choose another. An input that is unplugged during a take ends the take, and what was recorded until then is kept. A take that could not be stored, on a full disk for example, is held: FormWav asks whether to put it in the session, save it as a WAV file or discard it, and after Cancel the Record button brings the question back.
+
 ## The recording room
 
 With Settings > Devices on this network… on, phones and other computers on the same network can be paired with a six-digit code. The **Room** button opens the Recording room: guests appear as they join, **Start take** begins a take and **Stop take** ends it. Each guest records its own microphone and sends the take, which lands on a track of its own, lined up in time. A guest link through your own `cloudflared` lets guests join from anywhere.

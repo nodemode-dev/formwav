@@ -82,8 +82,10 @@ def into_video(doc: object, media_id: str, at: float = 0.0) -> bytes:
     info = media.media_info(media_id)
     suffix = info.get("video")
     source = media_dir() / f"{media_id}.video{suffix}" if suffix else None
-    if not source or not source.exists():
-        raise media.MediaError("this audio did not come from a video, or its video is no longer stored")
+    if not source:
+        raise media.MediaError("this audio did not come from a video")
+    if not source.exists():
+        raise media.MediaError("the video this audio came from is not on this computer; import it here again")
     mix = render.render(doc)
     with tempfile.TemporaryDirectory() as tmp:
         src, out = Path(tmp) / "mix.wav", Path(tmp) / "out.mp4"

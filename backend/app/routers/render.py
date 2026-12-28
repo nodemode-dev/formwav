@@ -108,12 +108,14 @@ def _platform_gain(path: str, platform: str) -> tuple[float, float, float]:
 def _with_cues(wav: bytes, document: dict, start: int = 0, frames: int | None = None) -> bytes:
     """RX-29: the session's markers and regions written into a WAV as the cue points other editors read (a `cue `
     chunk, and a LIST adtl chunk with a `labl` per point and an `ltxt` giving each region its length), the RIFF size
-    (or an RF64's ds64 size) updated; sample positions are the mix's frames, counted from a range's `start` and kept
-    when they fall inside it."""
+    (or an RF64's ds64 size) updated; sample positions are the mix's frames (where the time track puts them, when the
+    session has one), counted from a range's `start` and kept when they fall inside it."""
     import struct
 
-    points = [(int(m.get("at", 0)), str(m.get("label") or ""), 0) for m in (document.get("markers") or [])]
-    points += [(int(r.get("start", 0)), str(r.get("label") or ""), max(0, int(r.get("end", 0)) - int(r.get("start", 0)))) for r in (document.get("regions") or [])]
+    spans = [(int(m.get("at", 0)), int(m.get("at", 0)), str(m.get("label") or "")) for m in (document.get("markers") or [])]
+    spans += [(int(r.get("start", 0)), max(int(r.get("start", 0)), int(r.get("end", 0))), str(r.get("label") or "")) for r in (document.get("regions") or [])]
+    places = render.output_frames(document, [p for first, last, _ in spans for p in (first, last)])
+    points = [(first, label, last - first) for (_, _, label), first, last in zip(spans, places[::2], places[1::2])]
     if start or frames is not None:
         limit = frames if frames is not None else 1 << 62
         points = [(at - start, label, min(length, limit - (at - start))) for at, label, length in points if 0 <= at - start < limit]
@@ -128,12 +130,12 @@ def _with_cues(wav: bytes, document: dict, start: int = 0, frames: int | None = 
         if length:
             adtl += b"ltxt" + struct.pack("<I", 20) + struct.pack("<II4sHHHH", i + 1, length, b"rgn ", 0, 0, 0, 0)
     extra = b"cue " + struct.pack("<I", len(cue)) + cue + b"LIST" + struct.pack("<I", len(adtl)) + adtl
-    out = bytearray(wav + extra)
-    if out[:4] == b"RF64" and out[12:16] == b"ds64":
-        out[20:28] = struct.pack("<Q", len(out) - 8)
+    head, size = bytearray(wav[:28]), len(wav) + len(extra) - 8
+    if head[:4] == b"RF64" and head[12:16] == b"ds64":
+        head[20:28] = struct.pack("<Q", size)
     else:
-        out[4:8] = struct.pack("<I", len(out) - 8)
-    return bytes(out)
+        head[4:8] = struct.pack("<I", size)
+    return b"".join((head, memoryview(wav)[28:], extra))
 
 
 def _bext(document: dict, start: int, description: str) -> dict[str, str]:
@@ -163,7 +165,7 @@ def _measure(wav: bytes) -> tuple[float, float, float | None, float | None]:
     x, rate = export.frames_of(wav)
     raw = np.ascontiguousarray(x).tobytes()
     native = media._require_core()
-    return float(np.abs(x[:, 0]).max(initial=0.0)), float(np.abs(x[:, -1]).max(initial=0.0)), native.true_peak(raw, x.shape[1], rate), native.loudness(raw, x.shape[1], rate)
+    return render.peak_of(x[:, 0]), render.peak_of(x[:, -1]), native.true_peak(raw, x.shape[1], rate), native.loudness(raw, x.shape[1], rate)
 
 
 @router.get("/surround/layouts")
@@ -233,11 +235,15 @@ def render_session(document: dict = Body(...), format: str = "wav", what: str = 
             tracks = list(document.get("tracks") or [])
             if not tracks:
                 raise render.RenderError("there are no tracks to export")
-            stems_out = [
-                render.render({**document, "tracks": [{**t, "solo": False, "mute": bool(t.get("mute")) if j == i else True} for j, t in enumerate(tracks)]}, a, end)
-                for i in range(len(tracks))
-            ]
-            stems = [s["wav"] for s in stems_out]
+
+            def stem_document(i: int) -> dict:
+                return {**document, "tracks": [{**t, "solo": False, "mute": bool(t.get("mute")) if j == i else True} for j, t in enumerate(tracks)]}
+
+            def stem(i: int) -> bytes:
+                return render.render(stem_document(i), a, end)["wav"]
+
+            session_frames = max(render.mix_frames(stem_document(i), a, end) for i in range(len(tracks)))
+            order = list(range(len(tracks)))
             if what == "multichannel":
                 if channels.strip():
                     # AU-50: the output's channels by track number (1 is the first track), in order; a track may
@@ -246,19 +252,18 @@ def render_session(document: dict = Body(...), format: str = "wav", what: str = 
                         order = [int(c) for c in channels.split(",") if c.strip()]
                     except ValueError as err:
                         raise HTTPException(422, "the channel order is a comma list of track numbers") from err
-                    if not order or len(order) > 32 or any(i < 1 or i > len(stems) for i in order):
-                        raise HTTPException(422, f"each channel names a track from 1 to {len(stems)} (32 channels at most)")
-                    stems = [stems[i - 1] for i in order]
-                data, ext, mime = export.multichannel(stems, format, max(s["frames"] for s in stems_out), dither=dither, bext=_bext(document, a, "formwav multichannel, a channel per track"))
-                headers = {"X-Stems": str(len(stems)), "Content-Disposition": f'attachment; filename="multichannel.{ext}"'}
+                    if not order or len(order) > 32 or any(i < 1 or i > len(tracks) for i in order):
+                        raise HTTPException(422, f"each channel names a track from 1 to {len(tracks)} (32 channels at most)")
+                    order = [i - 1 for i in order]
+                data, ext, mime = export.multichannel(stem, order, format, session_frames, dither=dither, bext=_bext(document, a, "formwav multichannel, a channel per track"))
+                headers = {"X-Stems": str(len(order)), "Content-Disposition": f'attachment; filename="multichannel.{ext}"'}
                 return Response(content=data, media_type=mime, headers=headers)
-            session_frames = max(s["frames"] for s in stems_out)
             buffer = io.BytesIO()
             with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as bundle:
-                for i, (t, wav) in enumerate(zip(tracks, stems), start=1):
-                    data, ext, _ = export.encode(wav, format, session_frames, dither=dither, bext=_bext(document, a, f"formwav stem {i}: {t.get('name') or 'track'}"), seed=i)
+                for i, t in enumerate(tracks, start=1):
+                    data, ext, _ = export.encode(stem(i - 1), format, session_frames, dither=dither, bext=_bext(document, a, f"formwav stem {i}: {t.get('name') or 'track'}"), seed=i)
                     bundle.writestr(f"{i:02d} {_safe(str(t.get('name') or 'track'))}.{ext}", data)
-            return Response(content=buffer.getvalue(), media_type="application/zip", headers={"X-Stems": str(len(stems)), "Content-Disposition": 'attachment; filename="stems.zip"'})
+            return Response(content=buffer.getvalue(), media_type="application/zip", headers={"X-Stems": str(len(tracks)), "Content-Disposition": 'attachment; filename="stems.zip"'})
         result = render.render(document, a, end)
         if what == "preview":
             # The streaming preview: the mix as it sounds after a lossy codec, decoded back into new media.

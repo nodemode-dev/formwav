@@ -1,0 +1,6 @@
+{
+  "Opened a copy of {a}: Save writes the copy, not the file it came from": "{a}의 사본을 열었습니다. 저장은 원본 파일이 아니라 사본에 기록됩니다",
+  "The file has changed since formwav opened it. Replace it with this session? What it holds now will be lost.": "formwav에서 연 이후 파일이 바뀌었습니다. 이 세션으로 바꿀까요? 지금 들어 있는 내용은 사라집니다.",
+  "Not saved: the file was kept as it is": "저장하지 않았습니다. 파일은 그대로 두었습니다",
+  "Opened {a}; Saved sessions has a later version of it, from when Save wrote a copy": "{a}을(를) 열었습니다. 저장이 사본에 기록되던 때의 더 새로운 버전이 저장된 세션에 있습니다"
+}

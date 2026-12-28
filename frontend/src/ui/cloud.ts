@@ -1,5 +1,5 @@
 import type { Engine, MediaRef } from "../engine";
-import { savedSessionName } from "./projects";
+import { savedSessionName, savedSessionPath } from "./projects";
 import { setText } from "../vendor/nodemode/dom-stable";
 
 /**
@@ -176,7 +176,7 @@ export function mountCloud(host: HTMLElement, engine: Engine): void {
         }
         b.disabled = true;
         note(`Saving ${name} to ${LABEL[service]}...`);
-        await send(`/api/cloud/${service}/upload`, "POST", { project: name });
+        await send(`/api/cloud/${service}/upload`, "POST", { project: name, file: savedSessionPath() });
         note(`Saved ${name}.fmw to the formwav folder in ${LABEL[service]}.`);
         b.disabled = false;
         await list();

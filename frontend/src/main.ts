@@ -101,7 +101,6 @@ import { mountProjects } from "./ui/projects";
 import { mountCloud } from "./ui/cloud";
 import { bindInputs, inputDeviceNames } from "./ui/inputs";
 import { mountRoom } from "./ui/room";
-import { mountShare } from "./ui/share";
 import { mountAgents } from "./ui/agents";
 import { Player, type OutputChoice } from "./audio/player";
 import { revealApp } from "./vendor/nodemode/dom-stable";
@@ -246,7 +245,6 @@ if (host) {
   mountRoom(host, engine);
   mountMidiSettings(host, engine); // P2: Settings > MIDI…: clock out and follow, learned controllers
   mountMidiOut(engine); // P2: External MIDI tracks and the clock sent while the transport plays
-  mountShare(host, engine, player);
   mountAgents(host);
   mountPreferences(host, engine); // formvis's Preferences: Settings > Preferences…, Cmd or Ctrl comma
   mountMusical(host, engine);

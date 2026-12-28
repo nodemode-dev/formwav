@@ -1041,7 +1041,7 @@ export type Command =
   | { type: "set-singer"; singer: string }
   | { type: "add-singer"; id: string; name: string; permission: { at: string; media: string } }
   | { type: "clear-ranges"; trackIds: string[]; ranges: { start: number; end: number }[]; ripple: boolean; smooth?: number; follow?: "tracks" | "session" }
-  | { type: "set-range-media"; trackId: string; clipId: string; start: number; end: number; media: MediaRef; feather?: number }
+  | { type: "set-range-media"; trackId: string; clipId: string; start: number; end: number; media: MediaRef; feather?: number; pitchMedia?: MediaRef }
   | { type: "remove-marker"; markerId: string }
   | { type: "set-marker"; markerId: string; at?: number; label?: string; number?: number; comment?: string; color?: string }
   | { type: "set-region"; regionId: string; start?: number; end?: number; label?: string; number?: number; comment?: string; color?: string }
@@ -1131,6 +1131,63 @@ export function emptyDocument(sampleRate: number): SessionDoc {
 
 export function sessionLength(media: MediaRef, sessionRate: number): number {
   return Math.round((media.frames * sessionRate) / media.sampleRate);
+}
+
+const lastNoteEnd = (notes: readonly NoteEvent[] | undefined) => (notes ?? []).reduce((m, n) => Math.max(m, n.at + n.length), 0);
+
+/** A clip whose warp has become part of its audio: `warp` describes the whole clip as it was first marked, so a clip
+ *  that is cut or gets other media keeps its sound and loses the markers, and with them its other takes, which only the
+ *  warp's source holds. */
+export function unwarped<C extends Pick<Clip, "warp" | "mediaId" | "takes" | "take">>(clip: C): C {
+  if (!clip.warp) return clip;
+  const { warp, ...rest } = clip;
+  if (clip.mediaId === warp.source) return rest as C;
+  const { takes: _takes, take: _take, ...sound } = rest;
+  return sound as C;
+}
+
+/** What a clip keeps at positions in its media (its takes, volume line, notes, controllers and sung pitch), each
+ *  position passed through `fn`, for media that lasts longer or runs at another rate. */
+function inMedia(c: Clip, fn: (n: number) => number): Partial<Clip> {
+  return {
+    ...(c.takes ? { takes: c.takes.map(fn) } : {}),
+    ...(c.envelope ? { envelope: c.envelope.map((p) => ({ ...p, at: fn(p.at) })) } : {}),
+    ...(c.notes ? { notes: c.notes.map((n) => ({ ...n, at: fn(n.at), length: Math.max(1, fn(n.length)) })) } : {}),
+    ...(c.controllers ? { controllers: c.controllers.map((e) => ({ ...e, at: fn(e.at) })) } : {}),
+    ...(c.pitchCurve ? { pitchCurve: c.pitchCurve.map(([a, p]) => [fn(a), p] as const) } : {}),
+  };
+}
+
+/** Every media a clip names: what it plays, its pitch render, the audio before its effects and its warp's source. */
+export function clipMedia(c: Clip): string[] {
+  return [c.mediaId, c.pitchMediaId, c.original, c.warp?.source].filter((id): id is string => !!id);
+}
+
+/** Every media the session needs: its clips' (in every playlist), the launcher's slots' and the samplers'. */
+function mediaInUse(doc: SessionDoc): Set<string> {
+  const ids = new Set(doc.tracks.flatMap((t) => [...t.clips, ...(t.playlists ?? []).flatMap((p) => p.clips)].flatMap(clipMedia)));
+  for (const slots of Object.values(doc.launcher?.slots ?? {})) for (const id of slots) if (id) ids.add(id);
+  for (const { instrument } of doc.tracks) if (instrument?.kind === "sampler") for (const id of [instrument.media, ...(instrument.zones ?? []).map((z) => z.media)]) ids.add(id);
+  return ids;
+}
+
+/** Whether a clip still is what its warp describes: the marked span itself, or the whole of its rendering. */
+export function warpHolds(doc: SessionDoc, clip: Clip): boolean {
+  const w = clip.warp;
+  if (!w) return false;
+  if (clip.mediaId === w.source) return clip.sourceIn === w.sourceIn && clip.length === w.sourceLength;
+  return clip.sourceIn === 0 && Math.abs(clip.length - (doc.media[clip.mediaId]?.frames ?? 0)) <= 2;
+}
+
+/** Whether a note clip gets longer to hold `notes`: never while it hides notes past its end, and one cut short of its
+ *  rendering only for a note that passes its end. */
+function growsWithNotes(doc: SessionDoc, clip: Clip, notes: readonly NoteEvent[]): boolean {
+  const media = doc.media[clip.mediaId];
+  const ratio = media ? media.sampleRate / doc.sampleRate : 1;
+  const end = clip.sourceIn + clip.length * ratio;
+  if (lastNoteEnd(clip.notes) > end + ratio) return false;
+  const cut = !!media && end < media.frames - ratio;
+  return !cut || lastNoteEnd(notes) > end + ratio;
 }
 
 export function documentLength(doc: SessionDoc): number {
@@ -1336,13 +1393,17 @@ function refusedByLock(doc: SessionDoc, cmd: Command): boolean {
     case "set-range-media":
     case "set-clip-warp":
     case "set-clip-pitch":
-    case "set-clip-notes":
     case "set-note-lyrics":
     case "shift-lyrics":
     case "set-note-phonemes":
     case "set-clip-take":
     case "comp-range":
       return sealed(clip(cmd.trackId, cmd.clipId));
+    case "set-clip-notes": {
+      const c = clip(cmd.trackId, cmd.clipId);
+      const rendering = !!cmd.media && !!c?.stale && JSON.stringify(c.notes ?? []) === JSON.stringify(cmd.notes);
+      return sealed(c) && !rendering;
+    }
     case "crossfade":
       return sealed(clip(cmd.trackId, cmd.leftClipId)) || sealed(clip(cmd.trackId, cmd.rightClipId));
     case "clear-range":
@@ -1358,20 +1419,31 @@ function refusedByLock(doc: SessionDoc, cmd: Command): boolean {
   }
 }
 
-/** A track with each automation lane (volume in gain, pan and the filters' parameters as they are) passed through
- *  `fn`; the same track comes back when no lane changed. */
+/** A held lane (mute: each value kept until the next point) passed through `fn`, which reads a lane as ramps: each step
+ *  is given its foot one sample earlier, and points that repeat the value before them are left out after. */
+export function mapHeld(points: readonly AutoPoint[], fn: (steps: readonly AutoPoint[]) => AutoPoint[]): AutoPoint[] {
+  const steps = heldSteps(points);
+  const next = fn(steps);
+  return sameLane(next, steps) ? [...points] : next.filter((p, i) => i === 0 || p.value !== next[i - 1].value);
+}
+
+export function heldSteps(points: readonly AutoPoint[]): AutoPoint[] {
+  return points.flatMap((p, i) => (i > 0 && points[i - 1].value !== p.value && p.time - 1 > points[i - 1].time ? [{ time: p.time - 1, value: points[i - 1].value }, p] : [p]));
+}
+
+/** A track with each automation lane (volume and trim in gain, mute held, pan and the filters' parameters as they are)
+ *  passed through `fn`; the same track comes back when no lane changed. */
 export function mapLanes(track: Track, fn: (points: readonly AutoPoint[], gain: boolean) => AutoPoint[]): Track {
   let changed = false;
-  const lane = <T extends readonly AutoPoint[] | undefined>(points: T, gain: boolean): T => {
+  const lane = <T extends readonly AutoPoint[] | undefined>(points: T, gain: boolean, held = false): T => {
     if (!points?.length) return points;
-    const next = fn(points, gain);
+    const next = held ? mapHeld(points, (steps) => fn(steps, gain)) : fn(points, gain);
     if (next.length === points.length && next.every((p, i) => p.time === points[i].time && p.value === points[i].value)) return points;
     changed = true;
     return next as unknown as T;
   };
-  const stepped = (points: AutoPoint[] | undefined) => points?.map((p) => (p.value === 0 || p.value === 1 ? p : { ...p, value: p.value >= 0.5 ? 1 : 0 }));
   const automation = track.automation
-    ? { ...track.automation, volume: lane(track.automation.volume, true), pan: lane(track.automation.pan, false), mute: stepped(lane(track.automation.mute, false)), trim: lane(track.automation.trim, false) }
+    ? { ...track.automation, volume: lane(track.automation.volume, true), pan: lane(track.automation.pan, false), mute: lane(track.automation.mute, false, true), trim: lane(track.automation.trim, true) }
     : undefined;
   const sends = track.sends?.map((s) => {
     const next = lane(s.automation, true);
@@ -1382,15 +1454,58 @@ export function mapLanes(track: Track, fn: (points: readonly AutoPoint[], gain: 
     const auto = { ...f.automation, freq: lane(f.automation.freq, false), gain: lane(f.automation.gain, false), q: lane(f.automation.q, false) };
     return auto.freq === f.automation.freq && auto.gain === f.automation.gain && auto.q === f.automation.q ? f : { ...f, automation: auto };
   });
-  return changed ? { ...track, ...(automation ? { automation } : {}), ...(fx ? { fx } : {}), ...(sends ? { sends } : {}) } : track;
+  const surround = track.surround?.path?.length ? { ...track.surround, path: mapPath(track.surround.path, fn) } : undefined;
+  if (surround && surround.path !== track.surround?.path) changed = true;
+  return changed ? { ...track, ...(automation ? { automation } : {}), ...(fx ? { fx } : {}), ...(sends ? { sends } : {}), ...(surround ? { surround } : {}) } : track;
 }
 
-/** Markers (but those on a clip, which follow it), regions and the loop with `length` samples opened at `at`. */
+export const MAX_PATH = 512;
+type LaneMap = (points: readonly AutoPoint[], gain: boolean) => AutoPoint[];
+type SurroundPath = NonNullable<NonNullable<Track["surround"]>["path"]>;
+
+/** A surround path's x, y and height each passed through `fn` as a lane; the same path comes back when none changed. */
+function mapPath(path: SurroundPath, fn: LaneMap): SurroundPath {
+  const before = (["x", "y", "el"] as const).map((k) => path.map((p) => ({ time: p.at, value: p[k] ?? 0 })));
+  const after = before.map((points) => fn(points, false));
+  if (after.every((points, i) => sameLane(points, before[i]))) return path;
+  const times = [...new Set(after.flatMap((points) => points.map((p) => p.time)))].sort((a, b) => a - b);
+  return times.map((at) => {
+    const [x, y, el] = after.map((points) => laneValue(points, at, false));
+    return { at, x, y, ...(el ? { el } : {}) };
+  });
+}
+
+/** The session's own lanes (the master's, each VCA's and the time track) passed through `fn`, each written only when
+ *  it changed; a time track's logarithmic ramp keeps its shape. */
+function mapSessionLanes(doc: SessionDoc, fn: LaneMap): SessionDoc {
+  let next = doc;
+  if (doc.masterAutomation?.length) {
+    const lane = fn(doc.masterAutomation, true);
+    if (!sameLane(lane, doc.masterAutomation)) next = { ...next, masterAutomation: lane };
+  }
+  const vcas = doc.vcas?.map((v) => {
+    if (!v.automation?.length) return v;
+    const lane = fn(v.automation, true);
+    return sameLane(lane, v.automation) ? v : { ...v, automation: lane };
+  });
+  if (vcas?.some((v, i) => v !== doc.vcas?.[i])) next = { ...next, vcas };
+  const speeds = doc.timeTrack ?? [];
+  if (speeds.length) {
+    const points = speeds.map((p) => ({ time: p.at, value: doc.timeTrackLog ? Math.log(p.speed) : p.speed }));
+    const lane = fn(points, false);
+    const kept = new Map(points.map((p, i) => [p.value, speeds[i].speed]));
+    if (!sameLane(lane, points)) next = { ...next, timeTrack: lane.map((p) => ({ at: p.time, speed: kept.get(p.value) ?? (doc.timeTrackLog ? Math.exp(p.value) : p.value) })) };
+  }
+  return next;
+}
+
+/** Markers (but those on a clip, which follow it), regions, the loop and the session's own lanes with `length` samples
+ *  opened at `at`. */
 function insertMarks(doc: SessionDoc, at: number, length: number): SessionDoc {
   const shift = (x: number) => (x >= at ? x + length : x);
   const span = <R extends { start: number; end: number }>(r: R): R => (r.start >= at ? { ...r, start: r.start + length, end: r.end + length } : r.end > at ? { ...r, end: r.end + length } : r);
   return {
-    ...doc,
+    ...mapSessionLanes(doc, (points, gain) => insertLane(points, at, length, gain)),
     markers: doc.markers.map((m) => (m.clipId || m.at < at ? m : { ...m, at: shift(m.at) })),
     ...(doc.regions ? { regions: doc.regions.map(span) } : {}),
     ...(doc.loop ? { loop: span(doc.loop) } : {}),
@@ -1398,14 +1513,15 @@ function insertMarks(doc: SessionDoc, at: number, length: number): SessionDoc {
 }
 
 /** Markers, regions and the loop with the time from a to b taken out: what lay inside goes (a region or the loop
- *  keeps what lay outside), what came after moves earlier; markers on a clip follow their clip instead. */
+ *  keeps what lay outside), what came after moves earlier; markers on a clip follow their clip instead. The session's
+ *  own lanes lose the same time. */
 function cutMarks(doc: SessionDoc, a: number, b: number): SessionDoc {
   const span = b - a;
   const at = (x: number) => (x >= b ? x - span : Math.min(x, a));
   const keep = <R extends { start: number; end: number }>(r: R): R => ({ ...r, start: at(r.start), end: at(r.end) });
   const regions = doc.regions?.map(keep).filter((r) => r.end > r.start);
   const loop = doc.loop ? keep(doc.loop) : undefined;
-  const { loop: _old, ...rest } = doc;
+  const { loop: _old, ...rest } = mapSessionLanes(doc, (points, gain) => cutLane(points, a, b, gain));
   return {
     ...rest,
     markers: doc.markers.filter((m) => m.clipId || m.at < a || m.at >= b).map((m) => (m.clipId || m.at < b ? m : { ...m, at: m.at - span })),
@@ -1478,7 +1594,7 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
           const piece = (a: number, b: number, id: string, mediaId: string): Clip => {
             const offset = Math.round((a - c.start) * ratio);
             return {
-              ...c,
+              ...unwarped(c),
               id,
               mediaId,
               original: c.original ?? c.mediaId,
@@ -1497,26 +1613,27 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
           const fl = hasLeft ? f : 0;
           const fr = hasRight ? f : 0;
           if (hasLeft) out.push({ ...piece(c.start, from, c.id, c.mediaId), ...(fl ? { fadeOut: fl } : {}) });
-          out.push({ ...piece(from - fl, to + fr, hasLeft ? newId() : c.id, cmd.media.id), ...(fl ? { fadeIn: fl } : {}), ...(fr ? { fadeOut: fr } : {}) });
+          const { pitch, pitchMediaId: _old, ...middle } = piece(from - fl, to + fr, hasLeft ? newId() : c.id, cmd.media.id);
+          out.push({ ...middle, ...(pitch && cmd.pitchMedia ? { pitch, pitchMediaId: cmd.pitchMedia.id } : {}), ...(fl ? { fadeIn: fl } : {}), ...(fr ? { fadeOut: fr } : {}) });
           if (hasRight) out.push({ ...piece(to, end, newId(), c.mediaId), ...(fr ? { fadeIn: fr } : {}) });
           return out;
         }),
       }));
-      return changed ? { ...next, media: { ...doc.media, [cmd.media.id]: cmd.media } } : doc;
+      return changed ? { ...next, media: { ...doc.media, [cmd.media.id]: cmd.media, ...(cmd.pitchMedia ? { [cmd.pitchMedia.id]: cmd.pitchMedia } : {}) } } : doc;
     }
     case "set-clip-notes": {
-      // the notes are the truth and the media their rendering: both change at once, and the clip (untrimmed, as the
-      // instrument renders from the first note's time) covers the whole new rendering, release included
+      // the notes are the truth and the media their rendering: both change at once; a clip cut at its start or end keeps
+      // its place in the new rendering, any other covers it to its end, release included
       const notes = cmd.notes.map((n) => ({ at: Math.max(0, Math.round(n.at)), length: Math.max(1, Math.round(n.length)), pitch: Math.min(127, Math.max(0, Math.round(n.pitch))), velocity: Math.min(127, Math.max(1, Math.round(n.velocity))), ...sungFields(n) }));
       const before = doc.tracks.find((t) => t.id === cmd.trackId)?.clips.find((c) => c.id === cmd.clipId);
       const previous = before?.mediaId;
+      const grows = !!before && growsWithNotes(doc, before, notes);
       if (!cmd.media) {
         // v2.41.0: the notes alone, the clip grown to hold its last note and half a second of release (in session
         // frames, its media's rate scaled), its media kept until the bounce replaces it
         if (!before || (before.stale && JSON.stringify(before.notes ?? []) === JSON.stringify(notes))) return doc;
         const rate = doc.media[before.mediaId]?.sampleRate ?? doc.sampleRate;
-        const last = notes.reduce((m, n) => Math.max(m, n.at + n.length), 0);
-        const need = Math.round(((last + rate / 2 - before.sourceIn) * doc.sampleRate) / rate);
+        const need = grows ? Math.round(((lastNoteEnd(notes) + rate / 2 - before.sourceIn) * doc.sampleRate) / rate) : 0;
         return mapTrack(doc, cmd.trackId, (t) => ({ ...t, clips: t.clips.map((c) => (c.id === cmd.clipId ? { ...c, notes, stale: true, length: Math.max(c.length, need) } : c)) }));
       }
       const media0 = cmd.media;
@@ -1525,13 +1642,16 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
         clips: t.clips.map((c) => {
           if (c.id !== cmd.clipId) return c;
           const { stale: _was, ...rest } = c;
-          return { ...rest, notes, mediaId: media0.id, sourceIn: 0, length: sessionLength(media0, doc.sampleRate) };
+          const whole = sessionLength(media0, doc.sampleRate);
+          const available = whole - Math.round((c.sourceIn * doc.sampleRate) / media0.sampleRate);
+          if (available < 1) return { ...rest, notes, mediaId: media0.id, sourceIn: 0, length: whole };
+          return { ...rest, notes, mediaId: media0.id, length: grows ? available : Math.min(c.length, available) };
         }),
       }));
       if (next === doc) return doc;
       const media: Record<string, MediaRef> = { ...next.media, [media0.id]: media0 };
       // the rendering it replaces leaves the media list once no clip plays it (undo restores the whole earlier session)
-      if (previous && previous !== media0.id && !next.tracks.some((t) => t.clips.some((c) => c.mediaId === previous || c.pitchMediaId === previous))) delete media[previous];
+      if (previous && previous !== media0.id && !mediaInUse(next).has(previous)) delete media[previous];
       return { ...next, media };
     }
     case "set-note-lyrics":
@@ -1573,7 +1693,8 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
       if (sung) {
         const previous = sung.clips.map((c) => c.mediaId).filter((id) => id !== cmd.media.id);
         const tracks = doc.tracks.map((t) => (t.id === sung.id ? { ...t, clips: [clip], sungSig: cmd.sig } : t));
-        for (const id of previous) if (!tracks.some((t) => t.clips.some((c) => c.mediaId === id || c.pitchMediaId === id))) delete media[id];
+        const used = mediaInUse({ ...doc, tracks });
+        for (const id of previous) if (!used.has(id)) delete media[id];
         return { ...doc, media, tracks };
       }
       const track: Track = { id: newId(), name: (cmd.name ?? "").trim().slice(0, 80) || "Sung", channels: cmd.media.channels === 1 ? 1 : 2, gainDb: 0, mute: false, solo: false, clips: [clip], sungFrom: cmd.noteClipId, sungSig: cmd.sig };
@@ -1630,12 +1751,12 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
           // were, cutting a slowed clip short and leaving a sped-up one running past its audio).
           const before = old(c);
           // A pitch render was made from the old media, so new media leaves the clip unpitched (set the pitch again).
-          const { pitch: _p, pitchMediaId: _pm, ...base } = c;
+          const { pitch: _p, pitchMediaId: _pm, ...base } = unwarped(c);
           const r = before && before.frames > 0 && cmd.media.frames > 0 ? cmd.media.frames / before.frames : 1;
           if (Math.abs(r - 1) < 1e-9) return { ...base, original: c.original ?? c.mediaId, mediaId: cmd.media.id };
           delete (base as { original?: string }).original; // re-timed media no longer lines up with the original
           const scale = (n: number | undefined) => (n === undefined ? undefined : Math.max(0, Math.round(n * r)));
-          return { ...base, mediaId: cmd.media.id, sourceIn: scale(c.sourceIn) ?? 0, length: Math.max(1, scale(c.length) ?? c.length), fadeIn: scale(c.fadeIn), fadeOut: scale(c.fadeOut), ...(c.takes ? { takes: c.takes.map((o) => scale(o) ?? 0) } : {}), ...(c.envelope ? { envelope: c.envelope.map((p) => ({ at: scale(p.at) ?? 0, db: p.db })) } : {}) };
+          return { ...base, mediaId: cmd.media.id, sourceIn: scale(c.sourceIn) ?? 0, length: Math.max(1, scale(c.length) ?? c.length), fadeIn: scale(c.fadeIn), fadeOut: scale(c.fadeOut), ...inMedia(unwarped(c), (n) => scale(n) ?? 0) };
         }),
       }));
       return changed ? { ...next, media: { ...doc.media, [cmd.media.id]: cmd.media } } : doc;
@@ -1646,55 +1767,50 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
       if (r === 1 && swaps.size === 0) return doc;
       const at = (n: number) => Math.round(n * r);
       const media: Record<string, MediaRef> = { ...doc.media };
-      for (const s of cmd.swaps) {
-        delete media[s.from];
-        media[s.to.id] = s.to;
-      }
+      for (const s of cmd.swaps) media[s.to.id] = s.to;
+      const swapped = (id: string) => swaps.get(id)?.id ?? id;
+      const sourceOf = (id: string) => {
+        const to = swaps.get(id);
+        const from = doc.media[id];
+        const k = to && from ? to.sampleRate / from.sampleRate : 1;
+        return (n: number) => Math.round(n * k);
+      };
+      const convert = (c: Clip): Clip => {
+        const source = sourceOf(c.mediaId);
+        return {
+          ...c,
+          mediaId: swapped(c.mediaId),
+          start: at(c.start),
+          length: Math.max(1, at(c.length)),
+          sourceIn: source(c.sourceIn),
+          ...(c.fadeIn !== undefined ? { fadeIn: at(c.fadeIn) } : {}),
+          ...(c.fadeOut !== undefined ? { fadeOut: at(c.fadeOut) } : {}),
+          ...inMedia(c, source),
+          ...(c.pitchMediaId ? { pitchMediaId: swapped(c.pitchMediaId) } : {}),
+          ...(c.original ? { original: swapped(c.original) } : {}),
+          ...(c.warp ? { warp: { source: swapped(c.warp.source), sourceIn: sourceOf(c.warp.source)(c.warp.sourceIn), sourceLength: at(c.warp.sourceLength), markers: c.warp.markers.map((m) => ({ src: at(m.src), dst: at(m.dst) })) } } : {}),
+        };
+      };
+      const timed: LaneMap = (points) => points.map((p) => ({ ...p, time: at(p.time) }));
       const tracks = doc.tracks.map((t) => ({
-        ...t,
-        clips: t.clips.map((c) => {
-          const to = swaps.get(c.mediaId);
-          const from = doc.media[c.mediaId];
-          const k = to && from ? to.sampleRate / from.sampleRate : 1;
-          const source = (n: number) => Math.round(n * k);
-          return {
-            ...c,
-            mediaId: to ? to.id : c.mediaId,
-            start: at(c.start),
-            length: Math.max(1, at(c.length)),
-            sourceIn: source(c.sourceIn),
-            ...(c.fadeIn !== undefined ? { fadeIn: at(c.fadeIn) } : {}),
-            ...(c.fadeOut !== undefined ? { fadeOut: at(c.fadeOut) } : {}),
-            ...(c.takes ? { takes: c.takes.map(source) } : {}),
-            ...(c.envelope ? { envelope: c.envelope.map((p) => ({ ...p, at: source(p.at) })) } : {}),
-            ...(c.notes ? { notes: c.notes.map((n) => ({ ...n, at: source(n.at), length: Math.max(1, source(n.length)) })) } : {}),
-            ...(c.controllers ? { controllers: c.controllers.map((e) => ({ ...e, at: source(e.at) })) } : {}),
-            ...(c.pitchCurve ? { pitchCurve: c.pitchCurve.map(([a, p]) => [source(a), p] as const) } : {}),
-          };
-        }),
-        ...(t.automation
-          ? {
-              automation: {
-                volume: t.automation.volume?.map((p) => ({ ...p, time: at(p.time) })),
-                pan: t.automation.pan?.map((p) => ({ ...p, time: at(p.time) })),
-                mute: t.automation.mute?.map((p) => ({ ...p, time: at(p.time) })),
-                trim: t.automation.trim?.map((p) => ({ ...p, time: at(p.time) })),
-              },
-            }
-          : {}),
-        ...(t.sends ? { sends: t.sends.map((s) => (s.automation ? { ...s, automation: s.automation.map((p) => ({ ...p, time: at(p.time) })) } : s)) } : {}),
+        ...mapLanes(t, timed),
+        clips: t.clips.map(convert),
+        ...(t.playlists ? { playlists: t.playlists.map((p) => ({ ...p, clips: p.clips.map(convert) })) } : {}),
       }));
-      return {
-        ...doc,
+      const next: SessionDoc = {
+        ...mapSessionLanes(doc, timed),
         sampleRate: cmd.sampleRate,
-        media,
         tracks,
-        ...(doc.vcas ? { vcas: doc.vcas.map((v) => (v.automation ? { ...v, automation: v.automation.map((p) => ({ ...p, time: at(p.time) })) } : v)) } : {}),
-        ...(doc.masterAutomation ? { masterAutomation: doc.masterAutomation.map((p) => ({ ...p, time: at(p.time) })) } : {}),
         markers: doc.markers.map((m) => ({ ...m, at: at(m.at) })),
         ...(doc.regions ? { regions: doc.regions.map((g) => ({ ...g, start: at(g.start), end: at(g.end) })) } : {}),
         ...(doc.loop ? { loop: { ...doc.loop, start: at(doc.loop.start), end: at(doc.loop.end) } } : {}),
+        ...(doc.picture ? { picture: { ...doc.picture, start: at(doc.picture.start) } } : {}),
+        ...(doc.launcher ? { launcher: { ...doc.launcher, slots: Object.fromEntries(Object.entries(doc.launcher.slots).map(([id, slots]) => [id, slots.map((m) => m && swapped(m))])) } } : {}),
+        ...(doc.mediaFolders ? { mediaFolders: { ...doc.mediaFolders, ...Object.fromEntries(cmd.swaps.flatMap((s) => (doc.mediaFolders?.[s.from] ? [[s.to.id, doc.mediaFolders[s.from]]] : []))) } } : {}),
       };
+      const used = mediaInUse(next);
+      for (const s of cmd.swaps) if (s.from !== s.to.id && !used.has(s.from)) delete media[s.from];
+      return { ...next, media };
     }
     case "set-clip-pitch": {
       const st = Math.max(-12, Math.min(12, Math.round(cmd.semitones)));
@@ -1744,13 +1860,13 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
             continue;
           }
           changed = true;
-          if (c.start < from) clips.push({ ...c, length: from - c.start, fadeIn: Math.min(c.fadeIn ?? 0, from - c.start), fadeOut: 0 });
+          if (c.start < from) clips.push({ ...unwarped(c), length: from - c.start, fadeIn: Math.min(c.fadeIn ?? 0, from - c.start), fadeOut: 0 });
           if (end > to) {
             const media = doc.media[c.mediaId];
             const ratio = media ? media.sampleRate / doc.sampleRate : 1;
             const offset = Math.round((to - c.start) * ratio);
             clips.push({
-              ...c,
+              ...unwarped(c),
               id: c.start < from ? newId() : c.id,
               start: cmd.ripple ? from : to,
               sourceIn: c.sourceIn + offset,
@@ -1890,7 +2006,7 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
         const centre = s.centre !== undefined && Number.isFinite(s.centre) && s.centre < 100 ? { centre: clamp(s.centre, 0, 100) } : {};
         // L2: a path's points held in the room, in order, at most 512; the bed flag kept only when set
         const path = Array.isArray(s.path) && s.path.length
-          ? { path: s.path.filter((p) => Number.isFinite(p.at) && p.at >= 0).slice(0, 512).map((p) => ({ at: Math.round(p.at), x: clamp(p.x, -1, 1), y: clamp(p.y, -1, 1), ...(p.el ? { el: clamp(p.el, -90, 90) } : {}) })).sort((a, b) => a.at - b.at) }
+          ? { path: s.path.filter((p) => Number.isFinite(p.at) && p.at >= 0).slice(0, MAX_PATH).map((p) => ({ at: Math.round(p.at), x: clamp(p.x, -1, 1), y: clamp(p.y, -1, 1), ...(p.el ? { el: clamp(p.el, -90, 90) } : {}) })).sort((a, b) => a.at - b.at) }
           : {};
         return { ...rest, surround: { x: clamp(s.x, -1, 1), y: clamp(s.y, -1, 1), ...lfe, ...el, ...div, ...centre, ...path, ...(s.bed ? { bed: true } : {}) } };
       });
@@ -2102,7 +2218,8 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
       return mapTrack(doc, cmd.trackId, (t) => {
         const send = (t.sends ?? []).find((s) => s.busId === cmd.busId);
         if (!send || sameLane(points, send.automation ?? [])) return t;
-        return { ...t, sends: (t.sends ?? []).map((s) => (s.busId !== cmd.busId ? s : points.length ? { ...s, automation: points } : { busId: s.busId, gainDb: s.gainDb })) };
+        const { automation: _old, ...rest } = send;
+        return { ...t, sends: (t.sends ?? []).map((s) => (s !== send ? s : points.length ? { ...rest, automation: points } : rest)) };
       });
     }
     case "coalesce-vca": {
@@ -2136,7 +2253,7 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
     case "comp-range":
       return mapTrack(doc, cmd.trackId, (t) => {
         const index = t.clips.findIndex((c) => c.id === cmd.clipId);
-        const c = t.clips[index];
+        const c = t.clips[index] && unwarped(t.clips[index]);
         if (!c || !c.takes || c.takes.length < 2) return t;
         const takes = c.takes;
         const end = c.start + c.length;
@@ -2164,6 +2281,13 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
         const clips = t.clips.map((c) => {
           if (c.id !== cmd.clipId || !c.takes || !c.takes.length) return c;
           const take = ((Math.round(cmd.take) % c.takes.length) + c.takes.length) % c.takes.length;
+          if (c.warp && c.mediaId !== c.warp.source) {
+            // the warped audio is one take's: another one plays from the source, unwarped
+            if (take === (c.take ?? c.takes.length - 1)) return c;
+            changed = true;
+            const { warp, pitch: _p, pitchMediaId: _pm, ...rest } = c;
+            return { ...rest, take, mediaId: warp.source, sourceIn: c.takes[take], length: warp.sourceLength };
+          }
           if (take === (c.take ?? c.takes.length - 1) && c.sourceIn === c.takes[take]) return c;
           changed = true;
           return { ...c, take, sourceIn: c.takes[take] };
@@ -2558,7 +2682,7 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
       return mapTrack(doc, cmd.trackId, (t) => {
         const index = t.clips.findIndex((c) => c.id === cmd.clipId);
         if (index < 0) return t;
-        const c = t.clips[index];
+        const c = unwarped(t.clips[index]);
         const offset = Math.round(cmd.at) - c.start;
         if (offset <= 0 || offset >= c.length) return t;
         const media = doc.media[c.mediaId];
@@ -2597,7 +2721,8 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
           if (takes && takes.some((t) => t < 0 || t + length > mediaLength)) return c;
           changed = true;
           const fadeIn = Math.min(c.fadeIn ?? 0, length);
-          return { ...c, start, sourceIn, length, fadeIn, fadeOut: Math.min(c.fadeOut ?? 0, length - fadeIn), ...(takes ? { takes } : {}), ...(past ? { stale: true } : {}) };
+          const kept = sourceIn === c.sourceIn && length === c.length ? c : unwarped(c);
+          return { ...kept, start, sourceIn, length, fadeIn, fadeOut: Math.min(c.fadeOut ?? 0, length - fadeIn), ...(takes ? { takes } : {}), ...(past ? { stale: true } : {}) };
         });
         return changed ? { ...t, clips } : t;
       });
@@ -2819,7 +2944,13 @@ export function applyCommand(doc: SessionDoc, cmd: Command, newId: () => string)
         ...t,
         clips: t.clips.map((c) => {
           if (c.id !== cmd.clipId) return c;
-          const { warp: old, ...base } = c;
+          const { warp: old, ...rest } = c;
+          if (old && !warpHolds(doc, c)) {
+            changed = true;
+            return rest;
+          }
+          const { pitch: _p, pitchMediaId: _pm, ...unpitched } = rest;
+          const base = (cmd.warp ? cmd.media?.id ?? c.mediaId : old?.source) === c.mediaId ? rest : unpitched;
           if (!cmd.warp) {
             if (!old) return c;
             changed = true;

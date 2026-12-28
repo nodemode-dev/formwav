@@ -1,0 +1,6 @@
+{
+  "Opened a copy of {a}: Save writes the copy, not the file it came from": "Otevřena kopie {a}: Uložit zapisuje do kopie, ne do původního souboru",
+  "The file has changed since formwav opened it. Replace it with this session? What it holds now will be lost.": "Soubor se od otevření ve formwav změnil. Nahradit ho touto relací? Jeho současný obsah bude ztracen.",
+  "Not saved: the file was kept as it is": "Neuloženo: soubor zůstal, jak je",
+  "Opened {a}; Saved sessions has a later version of it, from when Save wrote a copy": "Otevřeno {a}; v Uložených relacích je jeho novější verze z doby, kdy se ukládalo do kopie"
+}

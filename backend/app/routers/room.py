@@ -7,6 +7,7 @@ when on the engine's clock its first sample was taken; the take's offset is that
 is in memory: a room lasts as long as the engine runs, and takes are media like any other once they arrive.
 """
 
+import asyncio
 import threading
 import time
 import uuid
@@ -96,7 +97,7 @@ async def take(request: Request, take: str, started: float) -> dict:
     if not body or len(body) > MAX_TAKE:
         raise HTTPException(413, "the take is empty or larger than 2 GB")
     try:
-        ref = media.import_audio(f"{device['name']} (room take).wav", body)
+        ref = await asyncio.to_thread(media.import_audio, f"{device['name']} (room take).wav", body)
     except media.MediaError as err:
         raise HTTPException(415, str(err)) from err
     offset = round(started - current["started"], 4)

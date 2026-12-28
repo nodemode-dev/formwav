@@ -787,7 +787,22 @@ fn main() {
         }
         (Some("scan"), _) => {
             let dirs: Vec<std::path::PathBuf> = if args.len() > 2 { args[2..].iter().map(std::path::PathBuf::from).collect() } else { offline::default_dirs() };
-            println!("[{}]", offline::scan(&dirs).join(",\n "));
+            use std::io::Write;
+            let known = std::env::var_os("FWHOST_SCAN_KNOWN").map(|list| std::fs::read_to_string(list).unwrap_or_default().lines().map(str::to_string).collect());
+            let mut open = false;
+            offline::scan(&dirs, known.as_ref(), &mut |entries| {
+                let mut out = std::io::stdout().lock();
+                for entry in entries {
+                    let _ = write!(out, "{}{entry}", if open { "," } else { "[" });
+                    open = true;
+                    let _ = out.write_all(b"\n");
+                }
+                if entries.is_empty() {
+                    let _ = out.write_all(b"\n");
+                }
+                let _ = out.flush();
+            });
+            println!("{}", if open { "]" } else { "[]" });
             Ok(())
         }
         (Some("process"), Some(format)) if args.len() >= 6 => wav::read(&args[4]).and_then(|input| {

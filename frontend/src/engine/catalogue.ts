@@ -55,7 +55,7 @@ export const COMMAND_PARAMS: Record<Command["type"], string> = {
   "add-singer": "id: string (own_ and 16 hex digits, from POST /api/midi/singers); name: string; permission: { at: string; media: string } (the person's permission, confirmed)",
   "set-note-phonemes": "trackId: string; clipId: string; index: number (into the clip's notes); phonemes: string[] (ARPAbet, vowels with a stress digit: ['T', 'W', 'IH1', 'NG']) | null (back to the lyric's own)",
   "clear-ranges": `trackIds: string[]; ranges: { start: number; end: number }[]; ripple: boolean; smooth?: number; follow?: "tracks" | "session"`,
-  "set-range-media": "trackId: string; clipId: string; start: number; end: number; media: MediaRef; feather?: number",
+  "set-range-media": "trackId: string; clipId: string; start: number; end: number; media: MediaRef; feather?: number; pitchMedia?: MediaRef (media rendered at the clip's pitch, for a pitched clip; without it the range plays unpitched)",
   "remove-marker": "markerId: string",
   "set-marker": "markerId: string; at?: number; label?: string; number?: number; comment?: string; color?: string",
   "set-region": "regionId: string; start?: number; end?: number; label?: string; number?: number; comment?: string; color?: string",

@@ -61,6 +61,19 @@ def native_plugins(chains: list[tuple]) -> tuple[list[tuple], list[tuple]]:
     return out, found
 
 
+def core_mix(native, hosted: list[tuple], *args) -> tuple:
+    """The core's render of a plan. A plug-in that will not start, or stops halfway, ends it with a message that names
+    the plug-in: a mix that lacks it from there on is not the mix asked for."""
+    from . import plugins
+
+    try:
+        return native.render(*args)
+    except ValueError as err:
+        text = str(err)
+        path = next((p for p, _, _ in hosted if text.startswith(f"{p}: ")), None)
+        raise RenderError(text if path is None else plugins.insert_label(path) + text[len(path):]) from err
+
+
 def _stage(f: dict) -> tuple | None:
     """An effect entry as a core stage (kind, a, b, c, d, e); None when bypassed or unknown. Filters carry frequency,
     gain and Q; the compressor carries threshold, ratio, attack and release (ms) and makeup gain."""
@@ -463,17 +476,126 @@ def plan(doc: object, own_buses: list | None = None, routes: list | None = None,
 RF64_ABOVE = 0xFFFFFFFF - 36
 
 
-def wav_float32_stereo(interleaved: bytes, rate: int, channels: int = 2) -> bytes:
-    data_bytes = len(interleaved)
+def wav_head(chunks: bytes, data_bytes: int, frames: int, after: int = 0, wide: bytes = b"RF64") -> bytes:
+    """A WAV up to its first sample: `chunks` ahead of `data_bytes` of samples, with `after` bytes of chunks to come
+    behind them. Where 32 bits cannot hold the size (EBU Tech 3306, and ITU-R BS.2088 with `wide` BW64), both sizes read
+    0xFFFFFFFF and a ds64 chunk holds them, with the frame count, in 64 bits."""
+    size = 4 + len(chunks) + 8 + data_bytes + after
+    if size - 36 > RF64_ABOVE:
+        ds64 = b"ds64" + struct.pack("<IQQQI", 28, size + 36, data_bytes, frames, 0)
+        return wide + struct.pack("<I", 0xFFFFFFFF) + b"WAVE" + ds64 + chunks + b"data" + struct.pack("<I", 0xFFFFFFFF)
+    return b"RIFF" + struct.pack("<I", size) + b"WAVE" + chunks + b"data" + struct.pack("<I", data_bytes)
+
+
+def float32_head(data_bytes: int, rate: int, channels: int = 2) -> bytes:
     fmt = b"fmt " + struct.pack("<IHHIIHH", 16, 3, channels, rate, rate * 4 * channels, 4 * channels, 32)
-    if data_bytes > RF64_ABOVE:
-        # EBU Tech 3306: both sizes read 0xFFFFFFFF and a ds64 chunk holds them, with the frame count, in 64 bits
-        ds64 = b"ds64" + struct.pack("<IQQQI", 28, 4 + 36 + len(fmt) + 8 + data_bytes, data_bytes, data_bytes // (4 * channels), 0)
-        return b"RF64" + struct.pack("<I", 0xFFFFFFFF) + b"WAVE" + ds64 + fmt + b"data" + struct.pack("<I", 0xFFFFFFFF) + interleaved
-    header = b"RIFF" + struct.pack("<I", 36 + data_bytes) + b"WAVE"
-    header += fmt
-    header += b"data" + struct.pack("<I", data_bytes)
-    return header + interleaved
+    return wav_head(fmt, data_bytes, data_bytes // (4 * channels))
+
+
+def wav_float32_stereo(interleaved: bytes, rate: int, channels: int = 2) -> bytes:
+    return float32_head(len(interleaved), rate, channels) + interleaved
+
+
+def as_bytes(samples) -> memoryview:
+    """An array's samples as little-endian 32-bit float bytes, frame by frame, without another copy where it holds them so."""
+    import numpy as np
+
+    return np.ascontiguousarray(samples, dtype="<f4").reshape(-1).view(np.uint8).data
+
+
+#: Frames worked on at once where a whole mix would need several times its size beside it.
+BLOCK = 1 << 18
+
+
+def _speeds(doc: dict):
+    """AU-36: the time track as playback speed at session positions (linear between its points, or a steady ratio with
+    timeTrackLog, held outside them), as playback reads it; None without one."""
+    import numpy as np
+
+    curve = [(float(p.get("at", 0)), float(p.get("speed", 1))) for p in (doc.get("timeTrack") or [])]
+    if not curve:
+        return None
+    at = np.array([a for a, _ in curve])
+    speed = np.clip(np.array([s for _, s in curve]), 0.25, 4.0)
+    if doc.get("timeTrackLog"):
+        return lambda pos: np.exp(np.interp(pos, at, np.log(speed)))
+    return lambda pos: np.interp(pos, at, speed)
+
+
+def _output_times(speeds, length: int):
+    """The output time of session positions, the integral of 1 / speed, block by block: each block's first position, and
+    the times of its positions and of the one after them."""
+    import numpy as np
+
+    reached = 0.0
+    for a in range(0, length, BLOCK):
+        pos = np.arange(a, min(length, a + BLOCK), dtype=np.float64)
+        times = np.cumsum(np.concatenate([[reached], 1.0 / speeds(pos)]))
+        yield a, times
+        reached = float(times[-1])
+
+
+def check_range(start: int, stop: int | None) -> None:
+    if start < 0 or (stop is not None and stop <= start):
+        raise RenderError("the range must start at 0 or later and end after it starts")
+
+
+def _output_length(speeds, length: int) -> int:
+    return int([times[-2] for _, times in _output_times(speeds, length)][-1]) + 1
+
+
+def mix_frames(doc: dict, start: int = 0, stop: int | None = None) -> int:
+    """How many frames `render` gives for the session, or for a range of it, without rendering it."""
+    check_range(start, stop)
+    if stop is not None:
+        return int(stop) - int(start)
+    length, speeds = max(1, plan(doc)[3]), _speeds(doc)
+    return (length if speeds is None else _output_length(speeds, length)) - int(start)
+
+
+def output_frames(doc: dict, positions: list[int]) -> list[int]:
+    """Where session positions lie in an export that follows the time track; the positions themselves without one."""
+    import numpy as np
+
+    speeds = _speeds(doc)
+    if speeds is None or not positions:
+        return list(positions)
+    wanted = np.maximum(np.array(positions, dtype=np.int64), 0)
+    out = np.zeros(len(wanted))
+    for a, times in _output_times(speeds, int(wanted.max()) + 1):
+        here = (wanted >= a) & (wanted < a + len(times) - 1)
+        out[here] = times[wanted[here] - a]
+    return [round(float(t)) for t in out]
+
+
+def follow_time_track(doc: dict, mix):
+    """AU-36: a mix (frames by channels) read at the time track's speed, pitch following, as playback plays it: output
+    time to session position is inverted by interpolation, and the samples are read between frames the same way."""
+    import numpy as np
+
+    speeds = _speeds(doc)
+    if speeds is None:
+        return mix
+    length = len(mix)
+    frames = _output_length(speeds, length)
+    out = np.empty((frames, mix.shape[1]), dtype="<f4")
+    done = 0
+    for a, times in _output_times(speeds, length):
+        last = min(a + BLOCK, length - 1)
+        times = times[: last - a + 1]
+        until = frames if a + BLOCK >= length else min(frames, math.ceil(times[-1]))
+        if until <= done:
+            continue
+        pos = np.arange(a, last + 1, dtype=np.float64)
+        source = np.interp(np.arange(done, until, dtype=np.float64), times, pos)
+        for c in range(mix.shape[1]):
+            out[done:until, c] = np.interp(source, pos, mix[a : last + 1, c])
+        done = until
+    return out
+
+
+def peak_of(samples) -> float:
+    return max(float(samples.max()), -float(samples.min())) if samples.size else 0.0
 
 
 def dbfs(peak: float) -> str:
@@ -488,9 +610,8 @@ def render(doc: object, start: int = 0, stop: int | None = None) -> dict:
     routes: list = []
     keys: list = []
     rate, sources, clips, end, skipped, buses, envelopes, fx, chains, fx_auto, comps, owners, bus_auto = plan(doc, own_buses, routes, keys)
-    if start < 0 or (stop is not None and stop <= start):
-        raise RenderError("the range must start at 0 or later and end after it starts")
-    length = max(1, end) if stop is None or len(doc.get("timeTrack") or []) >= 2 else max(1, end, int(stop))
+    check_range(start, stop)
+    length = max(1, end) if stop is None or doc.get("timeTrack") else max(1, end, int(stop))
     loaded = []
     for media_id, source in sources.items():
         media._check_id(media_id)
@@ -515,28 +636,16 @@ def render(doc: object, start: int = 0, stop: int | None = None) -> dict:
     master_db, master_pts = master_lane(doc)
     if master_pts:
         envelopes.append((master_pts, True))
-    interleaved, peak_left, peak_right = native.render(loaded, clips, length, buses, envelopes, master_db, float(rate), fx, [], chains, fx_auto, comps, places, bool(places), spatial, processors, bus_auto, PAN_LAWS.get(doc.get("panLaw"), 0), len(envelopes) if master_pts else 0, bus_outs(doc) + routes, on_buses, hosted, keys)
+    interleaved, peak_left, peak_right = core_mix(native, hosted, loaded, clips, length, buses, envelopes, master_db, float(rate), fx, [], chains, fx_auto, comps, places, bool(places), spatial, processors, bus_auto, PAN_LAWS.get(doc.get("panLaw"), 0), len(envelopes) if master_pts else 0, bus_outs(doc) + routes, on_buses, hosted, keys)
     frames = length
-    curve = [(float(p.get("at", 0)), float(p.get("speed", 1))) for p in (doc.get("timeTrack") or [])]
-    if len(curve) >= 2:
-        # AU-36: the time track in exports, as playback plays it: the session read at speed(position) samples per output
-        # sample (linear, or a steady ratio with timeTrackLog, held outside the points), pitch following; output time to
-        # position p is the integral of 1 / speed, inverted by interpolation
+    if doc.get("timeTrack"):
         import numpy as np
 
-        # the core returns the mix as interleaved float32 bytes
-        mix = np.frombuffer(bytes(interleaved), dtype="<f4").astype(np.float64).reshape(-1, 2)
-        pos = np.arange(mix.shape[0], dtype=np.float64)
-        at = np.array([a for a, _ in curve])
-        sp = np.clip(np.array([s for _, s in curve]), 0.25, 4.0)
-        speed = np.exp(np.interp(pos, at, np.log(sp))) if doc.get("timeTrackLog") else np.interp(pos, at, sp)
-        out_time = np.concatenate([[0.0], np.cumsum(1.0 / speed)])[:-1]
-        n_out = int(out_time[-1]) + 1
-        src = np.interp(np.arange(n_out, dtype=np.float64), out_time, pos)
-        warped = np.stack([np.interp(src, pos, mix[:, c]) for c in range(2)], axis=1).astype(np.float32)
-        interleaved = warped.reshape(-1).astype("<f4").tobytes()
-        peak_left, peak_right = float(np.abs(warped[:, 0]).max()), float(np.abs(warped[:, 1]).max())
-        frames = n_out
+        warped = follow_time_track(doc, np.frombuffer(bytes(interleaved), dtype="<f4").reshape(-1, 2))
+        interleaved = warped.tobytes()
+        peak_left, peak_right = peak_of(warped[:, 0]), peak_of(warped[:, 1])
+        frames = len(warped)
+        del warped
     if start or stop is not None:
         import numpy as np
 
@@ -547,9 +656,11 @@ def render(doc: object, start: int = 0, stop: int | None = None) -> dict:
             raise RenderError("the range starts after the session ends")
         part = np.zeros((b - a, 2), dtype=np.float32)
         part[: min(b, len(mix)) - a] = mix[a : min(b, len(mix))]
-        interleaved = part.reshape(-1).tobytes()
-        peak_left, peak_right = float(np.abs(part[:, 0]).max()), float(np.abs(part[:, 1]).max())
+        del mix
+        interleaved = part.tobytes()
+        peak_left, peak_right = peak_of(part[:, 0]), peak_of(part[:, 1])
         frames = b - a
+        del part
     loudness = native.loudness(interleaved, 2, rate)
     return {
         "wav": wav_float32_stereo(interleaved, rate),

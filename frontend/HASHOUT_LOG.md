@@ -4,6 +4,7 @@ Living log of all comment content, explainers, rationale, TODOs and removed code
 
 Current build version: v2.50.0
 Last updated: 2026-12-26 · v2.50.0: Line up by sound works over the whole session, with clock drift, progress, Cancel and a result for each clip (#line-up).
+Last updated: 2026-12-25 · v2.49.2: takes held until they are placed (#takes-kept), long files in the browser's output (#window-pieces), sessions opened, saved and recovered without loss (#given-file, #opened-file, #autosave-slots, #one-open), and the editing commands keep what a clip and the session carry (#note-clip-trim, #time-every-lane, #copy-lanes, #warp-cut, #convert-all, #range-pitch).
 Last updated: 2026-12-23 · v2.49.1: the browser's right-click menu under one rule for every page (#browser-menu); Refresh, Back and closing no longer end a take unasked (#recording-guard).
 Last updated: 2026-12-21 · v2.49.0: menu keys, long lists, Preferences, Home's side panel and the dock's tour as the family has them (#family-pass).
 Last updated: 2026-12-21 · v2.48.6, no frontend change: the version only (../backend/HASHOUT_LOG.md#stdin-deadlock).
@@ -73,6 +74,7 @@ frontend/
     │   ├── workspace-layout.ts  the browser and agent columns' widths and visibility, kept between visits
     │   ├── browser-menu.ts      the family's file: the browser's own right-click menu only where text is typed
     │   ├── reload-guard.ts      the family's file: Refresh and Back keys held, and leaving asked about, while a take is held
+    │   ├── autosave-slot.ts     this start of the page's own autosave file: kept and dropped, one request at a time
     │   ├── session.ts           wires lanes, import, undo and redo buttons, shortcuts
     │   ├── lanes.ts             keyed track lanes, clip boxes, canvas waveforms
     │   ├── import.ts            Import button, file picker, drop on the stage, notice line
@@ -100,7 +102,8 @@ frontend/
     │   ├── player.ts            AudioContext at the session rate, media into the worklet, bounce()
     │   ├── player-worklet.ts    AudioWorklet hosting the wasm player (public/core, built at install)
     │   ├── notes.ts             note clips rendered through the engine with the session's synth (renderNoteMedia)
-    │   ├── recorder.ts          microphone into the player's context, take assembly, float32 WAV encoder
+    │   ├── windows.ts           which pieces of a long file the session plays next, and the media a clip plays
+    │   ├── recorder.ts          microphone into the player's context, takes as blocks, float32 WAV files; the engine's takes
     │   └── recorder-worklet.ts  AudioWorklet capturing input chunks and peak levels
     ├── styles/
     │   ├── shell.css            formwav shell, tokens only, no z-index
@@ -116,6 +119,22 @@ frontend/
 
 ## Table of contents
 
+- [Steps played while a note clip is rendered again are kept (v2.49.2)](#steps-kept)
+- [Share this session is out of the window (v2.49.2)](#share-out)
+- [The room is asked while guests can come in by the link (v2.49.2)](#room-link)
+- [An export stops when a note clip could not be rendered (v2.49.2)](#notes-not-rendered)
+- [A rate change and a stretch convert everything a clip keeps (v2.49.2)](#convert-all)
+- [A cut or processed warped clip keeps its sound (v2.49.2)](#warp-cut)
+- [Duplicate and range copy carry mute, trim and send lines (v2.49.2)](#copy-lanes)
+- [Insert time and Cut time move every lane; a cleared send keeps its switches (v2.49.2)](#time-every-lane)
+- [A split or trimmed note clip keeps its place when its notes change (v2.49.2)](#note-clip-trim)
+- [Save writes the file that was opened (v2.49.2)](#opened-file)
+- [A session file opened with the app, and Refresh, ask about unsaved changes (v2.49.2)](#given-file)
+- [Every start of the page keeps its own autosave (v2.49.2)](#autosave-slots)
+- [One question before a session is replaced (v2.49.2)](#one-open)
+- [Takes: from the right input, in the right place, held until they are in the session (v2.49.2)](#takes-kept)
+- [Long files are held by what plays next (v2.49.2)](#window-pieces)
+- [A change to a part of a pitched clip is heard at its pitch (v2.49.2)](#range-pitch)
 - [The browser's right-click menu, one rule for every page (v2.49.1)](#browser-menu)
 - [Refresh, Back and closing during a take (v2.49.1)](#recording-guard)
 - [The family pass: menu bar, lists, Preferences, the dock's tour, Home (v2.49.0)](#family-pass)
@@ -245,6 +264,160 @@ frontend/
 - [src/vendor/nodemode/](#src-vendor-nodemode)
 
 ---
+
+## ui/piano-roll.ts · Steps played while a note clip is rendered again are kept (v2.49.2) {#steps-kept}
+
+- refers-to: ui/piano-roll.ts :: `savedNotes`, `loadedNotes`, `stepCommit`, the document subscription
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- Step input commits 1.2 s after the last step, and the clip's new rendering lands 1.5 s and its own time after a commit. The rendering is a document change, and on every one the editor read its notes again: a step played just before it was gone, unasked. While steps wait for their commit, a change that leaves the clips' notes as they were loaded is passed over; one that changes them (Undo) is taken as before.
+
+## main.ts, ui/share.ts · Share this session is out of the window (v2.49.2) {#share-out}
+
+- refers-to: main.ts (the `mountShare` call and import); ui/share.ts (kept, not mounted); ../.docs/wiki/Devices-and-Sharing.md
+- kind: removal
+- logged: v2.49.2 · 2026-12-24
+- Owner decision: File > Share this session leaves the menu. Since a paired device reaches the recording room only (`remote.DEVICE_PATHS`, which stays as narrow as it is), nobody could join, while starting it cleared the undo steps. ui/share.ts, the engine's share hooks and routers/share.py stay for the day there is a safe way in; its strings stay in the tables, which are not edited once written.
+
+## ui/room.ts · The room is asked while guests can come in by the link (v2.49.2) {#room-link}
+
+- refers-to: ui/room.ts :: `syncPolling`, `poll`, `place`
+- kind: fix
+- logged: v2.49.2 · 2026-12-24
+- The window asked the room for takes only while the network switch was on. With the guest link alone a take was sent and never placed until the Room panel was opened again. `syncPolling` polls while the network switch or the link is on, or the panel is open, and is called wherever one of the three changes and at the start.
+- One question at a time, and each arrival is placed once: a slow answer, or a "placed" call that failed, no longer puts the same take on a second track.
+
+## audio/notes.ts, ui/export.ts, ui/editing.ts, ui/normalize.ts, engine/document.ts, ../backend/app/headless.py, i18n/added/notes-not-rendered (25 files) · An export stops when a note clip could not be rendered (v2.49.2) {#notes-not-rendered}
+
+- refers-to: audio/notes.ts :: `bounceNow`, `notesRendered`, `Unrendered`; ui/export.ts :: `run`, the AAF, OMF and OpenTimelineIO branch; ui/editing.ts :: `bounceTrack`; ui/normalize.ts; engine/document.ts :: `refusedByLock`
+- kind: fix
+- logged: v2.49.2 · 2026-12-24
+- One failed rendering ended `bounceNow` with a line in the console: the clips after it were not tried, and the export mixed the audio from before the edit and said "Exported". A failed clip is now passed over (tried again when it changes or at the next bounce) and `bounceNow` returns what is still stale. `notesRendered` turns that into an error that names the clips. The engine's reason goes to the console only: in the sentence it would keep the whole notice in English, since a table cannot hold it.
+- Only what the export would sound stops it: not an inactive or muted track, a muted clip, or a track silenced by another's solo. Stems, a channel per track and ADM objects render every track by itself, so there a solo silences nothing. Consolidate and Commit look at their own track. The AAF, OMF and OpenTimelineIO exports did not wait for the bounce at all; they do now. Loudness waits for it before it measures.
+- An edit-locked clip refused its own new rendering, so a clip locked right after an edit stayed stale. The lock lets a rendering of the notes it already holds through.
+- The headless command line has no instruments to render with, so it says on standard error which clips bounce as they were.
+
+## engine/document.ts, ui/resample.ts · A rate change and a stretch convert everything a clip keeps (v2.49.2) {#convert-all}
+
+- refers-to: engine/document.ts :: `inMedia`, `clipMedia`, `mediaInUse`, `applyCommand` (`resample-session`, `set-clip-media`, `set-clip-notes`, `place-sung`); ui/resample.ts :: `staleMedia`
+- kind: fix
+- logged: v2.49.2 · 2026-12-24
+- `resample-session` listed the fields it converts, and later ones never joined the list: the time track, filter automation, surround paths, the picture's start, the other playlists, warps, and the ids of pitch renders and originals. Track lanes now go through `mapLanes` and the session's through `mapSessionLanes`, so a lane added there is converted too, and every playlist's clips go through the same function as the ones that play.
+- The converted file replaced the old one in the media list even where something else still named it, and Save then refused the session. `mediaInUse` answers what the session needs (clips in every playlist, launcher slots, sampler instruments); only what nobody names is removed, here and where a new rendering replaces a note clip's or a sung track's. A sampler keeps its file at its own rate, since its loop points and offsets are counted in it.
+- ui/resample.ts still starts only for media that plays, and then converts what the other playlists name as well, so a clip never holds media of two rates.
+- `set-clip-media` re-timed the trim, fades and volume line but not the takes, notes, controllers and sung pitch, so another take of a stretched loop started at the wrong place. Both commands use `inMedia`.
+
+## engine/document.ts, engine/editing.ts, ui/lanes.ts, ui/inspector-pane.ts, i18n/added/warp-baked (25 files) · A cut or processed warped clip keeps its sound (v2.49.2) {#warp-cut}
+
+- refers-to: engine/document.ts :: `unwarped`, `warpHolds`, `applyCommand` (`split-clip`, `clear-range`, `set-clip-bounds`, `set-range-media`, `set-clip-media`, `set-clip-take`, `comp-range`, `set-clip-warp`); engine/editing.ts :: `clipPiece`; ui/lanes.ts :: `renderWarp`, `warpedClips`; ui/inspector-pane.ts :: the Warp buttons
+- kind: fix
+- logged: v2.49.2 · 2026-12-24
+- `warp` describes the whole clip as it was at its first marker, so Clear on one half of a split clip brought the whole original back over what follows, and a marker dragged after an effect rendered from the audio before the effect. A command that cuts the clip or replaces its audio now drops `warp`: the warped audio stays as the clip's media, the markers go, and the notice says so. Undo brings both back. Moving a clip, or copying it whole, keeps its warp.
+- `warpHolds` finds the halves that older versions saved with a warp that no longer fits: Clear, Add and a dragged marker take only the markers off them.
+- A warped clip's other takes lie in the warp's source and not in the warped audio, so choosing one played silence. It now goes back to the source with that take, unwarped; a clip whose warp became part of its audio has no other takes left to choose.
+- `set-clip-warp` changes the audio, so it drops a pitch render made from the audio before, as `set-clip-media` does; the old render kept playing and the warp was not heard.
+
+## engine/document.ts, engine/editing.ts · Duplicate and range copy carry mute, trim and send lines (v2.49.2) {#copy-lanes}
+
+- refers-to: engine/editing.ts :: `repeatSpan`, `RangeClip`, `copyRange`, `pasteRange`; engine/document.ts :: `mapHeld`, `heldSteps`, `mapLanes`
+- kind: fix
+- logged: v2.49.2 · 2026-12-24
+- `repeatSpan` worked out every lane and wrote volume, pan and the filters' only. It writes mute, trim, each send's lane and the surround path too (a path that would pass 512 points stays as it was, since the command keeps the first 512). A copied range carries mute and trim; a send belongs to its track's routing and stays there.
+- Mute holds its value to the next point, but the lane helpers read ramps: time opened or cut between an unmuted and a muted point muted the stretch before the step. `mapHeld` gives each step its foot one sample earlier and takes the repeats out after.
+- Trim goes through in gain, as the core plays it.
+
+## engine/document.ts, ui/editing.ts, i18n/added/time-picture (25 files) · Insert time and Cut time move every lane; a cleared send keeps its switches (v2.49.2) {#time-every-lane}
+
+- refers-to: engine/document.ts :: `mapSessionLanes`, `mapPath`, `mapLanes`, `insertMarks`, `cutMarks`, `applyCommand` (`set-send-automation`); ui/editing.ts :: the two menu items' tooltips
+- kind: fix
+- logged: v2.49.2 · 2026-12-24
+- `insertMarks` and `cutMarks` moved markers, regions and the loop only. The master's and the VCAs' automation and the time track now go through the same `insertLane` and `cutLane` as a track's lanes. A logarithmic time track is moved in the logarithm of its speeds, so a ramp cut in two keeps its shape.
+- A track's surround path is a lane of its track, so `mapLanes` carries it: Insert silence and a ripple cut on one track move it too.
+- The picture stays where it is, as before, and the tooltips say so. The translation looks up what stands on each side of "; ", so the clause is one new string.
+- `set-send-automation` with no points built the send again from its bus and level and lost pre, mute and pan; it now only takes the lane out.
+
+## engine/document.ts · A split or trimmed note clip keeps its place when its notes change (v2.49.2) {#note-clip-trim}
+
+- refers-to: engine/document.ts :: `growsWithNotes`, `lastNoteEnd`, `applyCommand` (`set-clip-notes`)
+- kind: fix
+- logged: v2.49.2 · 2026-12-24
+- The bounce set `sourceIn` to 0 and `length` to the whole rendering, from the time when a note clip could not be split or trimmed. After a split both halves keep every note, so each half grew back into the whole clip about two seconds after an edit. The rendering starts at the media's frame 0 and is asked for up to the clip's end, so the clip's own place in it stays valid.
+- `growsWithNotes`: a clip that hides notes past its end never grows; one cut short of its rendering grows only for a note that passes its end; any other grows as before, so a new last note and its release sound. The notes-only edit (no media yet) follows the same rule.
+- Clips a bounce already moved in a saved session cannot be told from untouched ones and are left as they are.
+
+## ui/projects.ts, io/projects-client.ts, ui/autosave.ts, ui/cloud.ts, ui/import.ts, i18n/added/opened-file (25 files) · Save writes the file that was opened (v2.49.2) {#opened-file}
+
+- refers-to: ui/projects.ts :: `known.file`, `ownFile`, `sessionFile`, `savedSessionPath`, `save`, `takeIn`, `open` (`copied`), `giveFile`, `waiting`, `fw-recovered`; io/projects-client.ts :: `SessionFile`, `FileChanged`, `openFile`, `saveFile`; ui/autosave.ts :: `keep` (`file`); ui/cloud.ts :: the upload; ui/import.ts (`{ copy }`); ../backend/HASHOUT_LOG.md#open-in-place
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- A .fmw opened with the app was copied among the saved sessions and Save wrote the copy, so opening the file again showed the old state as "Song (2)". The owner's decision: Save writes the file the person opened. The window keeps its path and stamp with the session; a save sends both, and when the engine answers that the file has changed since, the window asks before it saves over it.
+- It lasts until the session gets another name in the name field: that saves among the saved sessions, which is also the way out when the file is read-only or its folder is gone. Revert reads the file again, the cloud uploads the file, and an autosave carries path and stamp, so recovered work goes back to its file too.
+- A session opened this way is not in the saved sessions list, since there is no copy any more.
+- A .fmw picked or dropped in the window is still a copy, as the page gets no path from the web view; the notice says so. When the saved sessions hold a later version of the file, from the versions that saved the copy, the notice says that.
+- Both ways in go through `takeIn`, so a template opened from a file starts a new session as well; saving it would have written over the template. A session asked for while a save runs opens after it; it was dropped without a word.
+
+## ui/projects.ts, ui/desktop.ts, i18n/added/given-file (25 files) · A session file opened with the app, and Refresh, ask about unsaved changes (v2.49.2) {#given-file}
+
+- refers-to: ui/projects.ts :: `openGivenFile`, `giveFile`, `waiting`, the `beforeunload` listener; ui/desktop.ts :: `guardClose` (listens for `fw-open-file`); ../src-tauri/HASHOUT_LOG.md#open-asks
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- `giveFile` opens a path the shell hands over, at the start (`?open=`) and while the page runs, through the question File > Open asks. A file that comes while a save or another open runs waits for it (the last one wins, as when each navigated). During a take nothing is opened, since the take is not in the document yet and would be lost.
+- Refresh and Back with unsaved changes ask through `beforeunload`. The keys are not held as they are during a take (#recording-guard): an unsaved session can be days old, and Refresh must still be possible.
+
+## ui/autosave-slot.ts (new), ui/autosave.ts, ui/projects.ts, ui/prefs.ts, ../backend/app/routers/projects.py · Every start of the page keeps its own autosave (v2.49.2) {#autosave-slots}
+
+- refers-to: ui/autosave-slot.ts :: `RUN`, `inTurn`, `keepWork`, `dropWork`; ui/autosave.ts :: `keep`, the `fw-saved` and `fw-opened` listeners, the offers; ui/projects.ts :: `save` (`fw-saved` carries the document sent), `guardClose`, `fw-recovered`, the `?open=` hand-over (`fw-opened`); ui/prefs.ts :: `keptRun`; ../backend/app/routers/projects.py :: `_autosave_file`, `_autosaves`, `put_autosave`, `get_autosave`, `delete_autosave`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- There was one file for every autosave. After Cancel at "Recover unsaved work" the next autosave of anything else replaced the kept work, and any save deleted it, though the question promises to ask again. A session opened by double click did it within 30 s without an edit, since that path never raised `fw-opened`.
+- Each start of the page has a random `run` and writes `autosave/<run>.json`. It only ever deletes its own file: when that session is saved, closed without saving, or replaced after the person agreed. A file from an earlier start goes only when it is discarded, or once the recovered work is kept under the new run. `session.json` from older versions is listed like any other.
+- The offers come one after another, newest first, also when a session was opened by double click. The field's key is the run, because the dialog fills in the last answer given under the same title and key, and Discard must not become the default for the next one. An answer of null with the dialog still open means another module took the dialog over (the window's close), so the offers stop there.
+- Saving takes seconds, and an edit made meanwhile counted as saved here: the listener took the document as it was when the save ended. It takes the document that was sent now, and the kept copy goes only when nothing changed since. PUT and DELETE wait for each other, so an autosave on its way cannot land after the delete.
+- `GET /api/autosave` still answers the newest one at the top level, with all of them in `kept`; `DELETE` without a run clears all.
+
+## ui/projects.ts · One question before a session is replaced (v2.49.2) {#one-open}
+
+- refers-to: ui/projects.ts :: the `fw-open-project` listener
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- `fw-open-project` had two listeners, one written for the cloud and one for Home, so with unsaved changes the same question came twice, and Cancel followed by OK opened the session after all. One listener is left, for Home, the cloud and a dropped .fmw.
+
+## ui/record.ts, audio/recorder.ts, audio/recorder-worklet.ts, audio/player.ts, audio/player-worklet.ts, ui/inputs.ts, ui/inspector-pane.ts, ui/prefs.ts, io/media-client.ts, i18n/added/takes-kept (25 files) · Takes: the right input, the right place, held until placed (v2.49.2) {#takes-kept}
+
+- refers-to: ui/record.ts :: `Held`, `Job`, `begin`, `finish`, `settle`, `place`, `beganAt`, `askKept`, `kept`, `absentInput`, `lockedIn`, `end`; audio/recorder.ts :: `Take`, `takeFile`, `wavHeader`, `startRecording`, `startNativeRecordings`, `engineRecordings`, `leftRecordings`, `Lost`; audio/recorder-worklet.ts :: `gap`, `late`; audio/player.ts :: `clock`, `markClock`, `PlayClock`, `play` (`before`); audio/player-worklet.ts :: `report` (`frame`, `heard`); ui/inputs.ts :: `missingInput`, `inputsHidden`, `shownInput`, `met`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- Held: a take lived in `finish` alone, and any failure on the way to the session dropped it. A stopped recording is now a job: each track's take is stopped, stored and placed, each step once, and one that fails stays in `kept` with the reason. A dialog offers to try again, to save a WAV file, or to discard it; Cancel leaves it, Record brings the question back, and `takeHeld` counts it, so leaving the page asks first. A saved file does not let it go by itself, since the page cannot know that the file was written. The choice is never remembered (`text: true`), or Discard could come up as the next default.
+- Each track stands alone: an empty take or a failed one no longer takes the others with it. What could be placed goes in as one step.
+- A take is kept in the blocks it came in, interleaved, and its file is made of those blocks (RF64 past 4 GB), so two hours of stereo is never one array, or two.
+- Place: a take was laid at the playhead as if it had begun there. The player's worklet now says which sample of the session a frame of the context plays, and the recorder's says which frame it began at: the difference is exact. The recorder starts in the same turn as playback, just ahead of it, and what it has from before the playhead is cut off. The input's first block comes some blocks late (19 ms in Chromium): that wait is silence in the take, so it still begins at the playhead. How far the session moves in a frame is measured between two reports (`pace`), so with the playback speed or a time track off 1 the take still begins where it was heard.
+- An engine take has no frame of the context. Both ends are set against `performance.now()`: a position report is late, never early, so the earliest of the first 48 is the truest; each answer of /record/levels was true at some moment between its question and its arrival, so all of them together leave a narrow span. Of ten takes of 3 s in a row, nine were within 2.5 ms and one within 7.4, on two cores under a load of ten; takes of 0.7 s, with fewer answers to go by, were up to 18 ms out under that load. The Latency field takes out what is constant. An engine take is placed as it is in the store, not fetched, decoded and sent back.
+- `place` counts in samples of the session. A take comes at the output's rate, which Playback can set to another one: slicing it by session samples kept seconds 9 to 10 of a punch from 10 to 12.
+- The punch and the loop's takes clear their range with `clear-range`, the command the editor uses. The clip was rebuilt by hand before, and lost its pitch, effects, line, mute and name after the punch. An edit-locked clip refuses that command, so a locked clip in the range is said before the take starts.
+- The right input: a track whose interface is not there recorded the system's default microphone without a word. It now does not start, and names the interface; Monitor input does the same. Names are hidden until the microphone is allowed, so that is asked first. Both input selects show the missing one, as an option that cannot be picked. `met` keeps the names of inputs that have gone, or the sentence naming one would find no translation.
+- An input that ends (the track's `ended` event, or what the engine says once a second) ends the take, places what there is and says why; the system's own words go to the notice's tooltip. Silence stands in for blocks without input, where they were skipped and the rest moved forward.
+- A failed start gives back everything it opened, the engine's take included. Two interfaces through the engine are refused before either starts, since it records one at a time. Stop pressed while a take is still starting ends it once it has.
+- A window loaded again in the middle of an engine take ends it by the id it kept in sessionStorage and offers to place it.
+- Checked in Chromium with its stand-in microphone and a stand-in interface in the engine: one and two tracks, punch at 48 and 96 kHz, a loop of three takes at 96 kHz with 50 ms of latency, a store refused once and then for good, the engine away, a file saved, an input ended, a missing one, an engine take beside a browser one, two interfaces, a failed start, a reload during an engine take, and a second window.
+
+## audio/windows.ts (new), audio/player.ts, audio/player-worklet.ts · Long files are held by what plays next (v2.49.2) {#window-pieces}
+
+- refers-to: audio/windows.ts :: `wantedPieces`, `playedMedia`; audio/player.ts :: `StreamCtl` (`slots`, `want`, `wanted`, `coming`), `refill`, `focusStream`, `pump`, `streamInto`, `focusAll`, `streamInfo`, `Player.load`; audio/player-worklet.ts (`alloc` with `piece`, `release`)
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- A file over 512 MB as floats is held 240 s at a time. The window only ever moved forward, from the first clip of the file it found: after a loop's wrap, or at a cut to an earlier part, nothing was fetched and it played silence, with no message. A pitched clip plays another media than `mediaId` names, so its window never moved at all.
+- `wantedPieces` lists what the session plays in the next 150 s, soonest first: every clip of the file on every track, and past the loop's end what the loop starts again with. So the start of the loop is there before the wrap, and a jump at a cut fetches the part it jumps to and nothing between.
+- A piece no longer wanted stays until another needs its slot (../native/HASHOUT_LOG.md#source-pages). The list never asks for more pieces than there are slots, so memory stays as it was.
+- Checked in Chromium with 40 minute stereo files, the peaks read at every report: a loop from 10:00 to 13:00 over its wrap, a cut from 25:00 to 0:00, a pitched clip past 150 s, one file on two tracks 20 minutes apart (these at four times the speed) and jumps both ways. No silent report, 178 MB in the core throughout.
+
+## engine/document.ts, engine/catalogue.ts, ui/inspector-pane.ts · A change to a part of a pitched clip is heard at its pitch (v2.49.2) {#range-pitch}
+
+- refers-to: engine/document.ts :: `set-range-media` (`pitchMedia`); engine/catalogue.ts (the same); ui/inspector-pane.ts :: `renderPitch`, `atClipPitch`, `healSelection`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- A pitched clip plays a render of its media. An effect on a range put new media in the middle piece and left it the old render, so nothing changed to the ear. The new media is now rendered at the clip's pitch and goes in with it. The callers are the effect, the chain, EQ match and Restore the original.
+- Without `pitchMedia` (an agent's own command) the piece plays its new media unpitched, as `set-clip-media` has always done for a whole clip.
+- Heal selection replaces the whole clip's media, which dropped its pitch; it sets the pitch again in the same step.
 
 ## ui/browser-menu.ts (new), main.ts, ui/context-menu.ts, ui/latency-probe.ts, ../public/splash.html · The browser's right-click menu, one rule for every page (v2.49.1) {#browser-menu}
 

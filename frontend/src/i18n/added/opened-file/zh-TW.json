@@ -1,0 +1,6 @@
+{
+  "Opened a copy of {a}: Save writes the copy, not the file it came from": "已開啟 {a} 的副本：「儲存」寫入的是副本，而不是原始檔案",
+  "The file has changed since formwav opened it. Replace it with this session? What it holds now will be lost.": "formwav 開啟該檔案後，檔案已被變更。要用此工作階段取代它嗎？檔案現在的內容將會遺失。",
+  "Not saved: the file was kept as it is": "未儲存：檔案維持原狀",
+  "Opened {a}; Saved sessions has a later version of it, from when Save wrote a copy": "已開啟 {a}；「已儲存的工作階段」中有它的較新版本，來自「儲存」還寫入副本的時候"
+}

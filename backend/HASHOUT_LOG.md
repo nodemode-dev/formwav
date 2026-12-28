@@ -4,6 +4,7 @@ Living log of all comment content, explainers, rationale, TODOs and removed code
 
 Current build version: v2.50.0
 Last updated: 2026-12-26 · v2.50.0: takes from any number of recorders lined up by their sound anywhere in the session, with clock drift measured and corrected, through the shared library formsync (#app-services-sync).
+Last updated: 2026-12-25 · v2.49.2: files, takes and exports of hours (#long-files, #engine-takes, #long-exports), a session file saved where it was opened (#open-in-place), one autosave for each start of the page (../frontend/HASHOUT_LOG.md#autosave-slots), imports off the event loop (#imports-in-threads), AAF places (#aaf-places), the plug-in scan read line by line (#scan-lines) and the Drive folder (#drive-folder).
 Last updated: 2026-12-23 · v2.49.1, no backend change: the version only (../frontend/HASHOUT_LOG.md#browser-menu and #recording-guard).
 Last updated: 2026-12-21 · v2.49.0: one MCP command (`run mcp`) that also answers while FormWav is closed (#run-mcp), the key file and the cloud sign-ins sealed with AES-GCM, the dock tour's flag in the engine's settings, the window's pipe kept apart from everything the engine loads or starts (#own-stdin), and CI packages from the fastest mirror.
 Last updated: 2026-12-21 · v2.48.6 releases the entry headed "after v2.48.5" (heading left as written): on Windows the engine asks whether its stdin pipe is closed and never waits in a read of it, so NumPy's OpenBLAS can load (#stdin-deadlock). This, not WMI, was the tester's 90 second start; #no-wmi carries the correction.
@@ -81,6 +82,19 @@ backend/
 
 ## Table of contents
 
+- [A slow plug-in scan keeps what it found (v2.49.2)](#scan-lines)
+- [Helpers never wait on their own output, and saved states sit in the data folder (v2.49.2)](#helper-pipes)
+- [Surround and object exports past 4 GB, and markers under a time track (v2.49.2)](#wide-surround)
+- [Exports and measurements of hours work in blocks (v2.49.2)](#long-exports)
+- [A session file opened from a folder is saved there (v2.49.2)](#open-in-place)
+- [File names keep their letters in every script (v2.49.2)](#names-any-script)
+- [The engine answers while a file is imported (v2.49.2)](#imports-in-threads)
+- [The Drive folder follows the account (v2.49.2)](#drive-folder)
+- [An AAF's clips sit where its editor had them (v2.49.2)](#aaf-places)
+- [Files of hours: streamed in, stored without a copy in memory (v2.49.2)](#long-files)
+- [WAVs that were never finished, and 8-bit ones, read as the core reads them (v2.49.2)](#unfinished-wavs)
+- [A media record keeps what its WAV does not say (v2.49.2)](#record-kept)
+- [The engine's takes: written to the data folder, watched, and kept until they are stored (v2.49.2)](#engine-takes)
 - [Keys and cloud sign-ins are never in plain text (v2.49.0)](#sealed-keys)
 - [One command for the MCP server, answered with FormWav closed (v2.49.0)](#run-mcp)
 - [The window's pipe is kept apart from everything the engine loads or starts (v2.49.0)](#own-stdin)
@@ -182,6 +196,132 @@ backend/
 - [.github/workflows](#workflows)
 
 ---
+
+## services/plugins.py, ../native/formwav-host/src/offline.rs, main.rs · A slow plug-in scan keeps what it found (v2.49.2) {#scan-lines}
+
+- refers-to: services/plugins.py :: `scan`, `_host_scan`, `_kept_scan`, `_worth_keeping`, `SCAN_SILENCE`; ../native/HASHOUT_LOG.md#scan-lines
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- The CLAP, VST3 and LADSPA scan had 180 seconds in all, and one file may take 30, so a few hanging modules or some hundred slow ones emptied the whole list for the run. fwhost prints each file's entries as they are read; the limit is now on the time between lines (45 s, above the 30 fwhost gives a file), what came before stays, and an entry says where the scan stopped.
+- With no limit on the whole, a big collection would make every start slow, so `plugin-scan.json` in the data folder keeps each file's entries by fwhost's stamp (format, size, date and path) and this version. Kept: files that were read, and files that hung, which are what makes a scan slow. Any other failure is tried at each start, as it is quick and may be cured from outside. Scan again reads every failed file and every file that needs an executable stack once more.
+- A host from before this change prints one array and no stamps; it is read the same way and nothing is kept.
+
+## services/plugins.py · Helpers never wait on their own output, and saved states sit in the data folder (v2.49.2) {#helper-pipes}
+
+- refers-to: services/plugins.py :: `_Tail`, `_play_live`, `HELPER_SILENCE`, `edit`, `_state_file`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- A plug-in that prints in every block fills a pipe nobody reads in about 64 KB, and then its helper stops inside the print: an editor froze until its hour was up, and a rendering never ended. `_Tail` reads each such pipe on a thread and keeps the end of it for the reason. After the last block the helper also writes the plug-in's state; that is read and dropped, where a large one made each rendering ten seconds longer.
+- A helper that takes more than 120 seconds to start or to answer a block is ended, and the message names it; reads had no limit.
+- Saved states were written to one folder in the system's temporary folder, so on a shared computer the second user could not write there and every plug-in with a saved state failed. They are in `plugin-states` in the data folder, written whole and readable by the user alone; one not used for a day goes when a later engine first writes there.
+
+## services/surround.py, services/adm.py, services/render.py, routers/render.py · Surround and object exports past 4 GB, and markers under a time track (v2.49.2) {#wide-surround}
+
+- refers-to: services/surround.py :: `wav_float`, `_bus`; services/adm.py :: `_pcm24`, `export_session`, `write_bwf`; services/render.py :: `wav_head`, `output_frames`; routers/render.py :: `_with_cues`; ../frontend/src/ui/inspector-pane.ts (the time track's notice), i18n/added/time-track-export (25 files)
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- The surround and ADM writers packed the size in 32 bits, which six channels pass at 62 minutes, after the whole render. `wav_head` writes every WAV's head now: RIFF as before, RF64 (EBU Tech 3306) past what it holds, BW64 (ITU-R BS.2088) for ADM. Files under 4 GB are byte for byte what they were.
+- The surround formats left the time track out while the stereo mix followed it, and an ADM file mixed the two: its objects came from the stereo path and its bed did not. `_bus` follows it, and the object paths' times go through `output_frames`.
+- Cue points and regions in an exported WAV stood at session positions while the audio had moved. `_with_cues` puts them through the same map before a range is applied. The notice for a set time track said that exports are not affected, which had not been true since AU-36.
+
+## services/render.py, services/export.py, services/tools.py, routers/render.py · Exports and measurements of hours work in blocks (v2.49.2) {#long-exports}
+
+- refers-to: services/export.py :: `_dithered`, `encode`, `multichannel`, `frames_of`; services/render.py :: `BLOCK`, `follow_time_track`, `mix_frames`, `as_bytes`, `wav_head`, `float32_head`; routers/render.py :: the stems branch, `_with_cues`; services/tools.py :: `_channel`, `FRAMES_AT_ONCE`, `stats`, `find_similar`, `spectrum`, `_log_spectrogram_png`, `spectrogram_png`, `clip_gain`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- The dither drew two 64-bit random numbers for each sample of the whole mix and kept the scaled copies beside them: 7 times the mix, 9 GB for an hour of stereo. It goes through 2^18 frames at a time and straight into the file ffmpeg reads. The second draw comes from a second generator moved on by the size of the mix (PCG64 `advance`), so the bytes are the ones it always wrote. Ten minutes at 24 bits: 169 MiB beside a 220 MiB mix, most of it the finished file.
+- The time track's warp held nine 64-bit arrays as long as the session; its output times are summed block by block with the last one carried over, which gives the same samples. A track of one point is a constant speed, as playback has always read it; the export ignored it.
+- Stems and multichannel files held every track's mix at once. `mix_frames` gives the longest one's length without rendering, so each track is rendered, encoded and let go in turn.
+- The statistics, the spectrum, the spectrogram, Find similar and Render clip gain convert only the block they work on. Compared with the code before on float and 16-bit files, mono and stereo, short and long: the same answers and the same pictures.
+
+## services/projects.py, routers/projects.py, routers/cloud.py · A session file opened from a folder is saved there (v2.49.2) {#open-in-place}
+
+- refers-to: services/projects.py :: `session_file`, `open_file`, `_later_copy`, `_open`, `save_file`, `_write`, `_stored_media`, `_stamp`, `_unchanged`, `FileChanged`; routers/projects.py :: `open_project_file`, `save_project_file` (POST /projects/save-file), `put_autosave` (`file`), `save_project`; routers/cloud.py :: `UploadInput.file`, `_export`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- `open_file` opens the .fmw where it is, in place of `adopt`; why is in ../frontend/HASHOUT_LOG.md#opened-file. A path that is one of the saved sessions opens by its name.
+- `save_file` writes the session whole to a file beside it, syncs it and swaps it in, as `save` always did (both use `_write`), keeping the file's permissions. The folder must be writable: a write over the file itself could leave half a session.
+- `stamp` is the modification time in nanoseconds and the size, as text, since the number is larger than a page can hold. The revision alone would not tell two sessions of one name apart. It is looked at before the work and again just before the swap. A file that is gone is written anew.
+- Only an absolute path to a .fmw is written. A file that cannot be written (read-only, a full disk, a folder without permission) is a 400 with the system's reason; it was a bare 500, for the saved sessions too.
+
+## services/projects.py, routers/projects.py, routers/midi.py, ../frontend/src/ui/import.ts · File names keep their letters in every script (v2.49.2) {#names-any-script}
+
+- refers-to: services/projects.py :: `_is_mark`, `_path`, `adopt`; routers/projects.py :: `upload_project`, `import_aup`; routers/midi.py :: `import_midi`; ../frontend/src/ui/import.ts :: `importOne` (`headerName`)
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- `adopt` kept ASCII letters only, so an accented name lost its letters and a Cyrillic, Greek or Japanese one became "Session". It keeps what a session name may hold (`NAME`), composed (NFC), since macOS hands names over decomposed.
+- `NAME` has no place for a combining mark, so a Thai name with a vowel sign could not even be typed and saved. Marks (Mn, Mc) are passed over before the name is matched; the length counts them.
+- The three uploads that sent the raw name in a header (../frontend/HASHOUT_LOG.md#fix-x-filename) send it percent-encoded like the others, and their routes decode it.
+
+## routers/media.py, projects.py, room.py, midi.py, services/projects.py, services/transcript.py · The engine answers while a file is imported (v2.49.2) {#imports-in-threads}
+
+- refers-to: routers/media.py :: `import_media`, `import_picture`, `media_draw`, `roomtone_gap`, `media_room_tone`, `media_transcript_speakers`; routers/projects.py :: `import_aup`, `import_omf` (`_omf_session`), `import_aaf`, `open_clips_file`, `upload_project`; routers/room.py :: `take`; routers/midi.py :: `load_soundfont`, `import_midi`; services/projects.py :: `adopt`; services/transcript.py :: `diarize`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- These routes are `async` because they read the request's body, and did their work on the event loop: while ffmpeg decoded a two hour MP3 no other request was answered, so a playing long file ran out of pieces. The work runs in a thread now (`asyncio.to_thread`); a plain `def` route already does.
+- Two things the event loop had kept apart by accident: `adopt` takes the save lock, so two uploads of one name cannot choose the same place, and `diarize` reads the transcript again before it writes the labels, so a word corrected while it measured the voices stays corrected. `media_transcript_word` stays on the loop: it is a read and a write of one small file.
+- The core's side of this, renders and measurements, is in ../native/HASHOUT_LOG.md#detached-core.
+- Checked with each import replaced by one that takes a second: another request waited 1 to 2 s before and is answered at once now, on all fourteen.
+
+## routers/cloud.py · The Drive folder follows the account (v2.49.2) {#drive-folder}
+
+- refers-to: routers/cloud.py :: `_google_folder`, `disconnect`; tests/test_cloud.py (the stand-in Drive answers for its folder)
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- The folder's id was kept beside the account and outlived it, so after connecting another account, or deleting the folder in Drive, every upload failed with "File not found", and nothing in the window could clear it. With the folder in Drive's bin the upload succeeded into the bin. Disconnecting forgets the folder, and each upload asks for the known folder first: gone or in the bin, a new one is made. Any other failure is reported as it is, so a passing fault never makes a second folder.
+
+## services/aaf.py · An AAF's clips sit where its editor had them (v2.49.2) {#aaf-places}
+
+- refers-to: services/aaf.py :: `_clips_in`, `import_aaf` (`sound`, `rate`, `media_for`, `unread`, `left_out`), `export_aaf` (`source_in`)
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- Starts and lengths were counted in each media's own samples, so a 44.1 kHz file in a 48 kHz timeline came in early and short. They count the session's samples now: the timeline's own rate where it is an audio rate, else the first media's, as services/omf.py does. `sourceIn` still counts the media's. The export wrote `sourceIn` as it is, though a source clip's start is in the slot's edit units, so formwav's own AAF moved such a clip's audio on its way back.
+- A transition's length overlaps its neighbours; it was added to the position, so everything after a dissolve was late by twice its length. The dissolve itself is still not carried: both clips play through it.
+- Editors write clip gain, fades and pans as an effect around the clip, and only bare source clips were read. `_clips_in` goes into effects, nested scopes, selectors, essence groups and the sequences in them. What holds no clip, or a second input of an effect, is counted in `missing` rather than dropped in silence.
+- A clip plays the slot of the master it names; the first slot was taken for all, so both sides of a two-slot master played the left.
+
+## services/media.py, routers/media.py, services/effects.py, services/tools.py, services/aup_project.py · Files of hours (v2.49.2) {#long-files}
+
+- refers-to: media.py :: `import_wav_file`, `import_audio_file`, `_move_in`, `_transcode` (a path now), `too_large`, `disk_reason`, `MAX_IMPORT_BYTES`, `_levels`; routers/media.py :: `import_media`, `MAX_PICTURE_BYTES`; effects.py (the shared ffmpeg ending); tools.py :: `stats`; aup_project.py :: `_wav_bytes`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- The import limit was also held against what FormWav made itself, and everything it makes is 32-bit float: 2 GB is 93 minutes of stereo at 48 kHz. So a 110 MB podcast MP3 was refused for its size, and an effect on a long file ran to its end and was then refused. The limit now applies to the bytes that arrive and to nothing else, and never to a recording made here (`take=1`).
+- With the limit gone from the result, memory was next. POST /api/media writes the body to a temporary file in the media folder as it comes, off the event loop once it is there; ffmpeg reads and writes files there, and the result is renamed into the store, so nothing is copied and no file is whole in memory. An arriving file may be 16 GB (`FORMWAV_MAX_IMPORT_MB` still sets it); a picture's movie is still read whole and stays at 2 GB.
+- A body that is refused, or that the disk will not take, is read to its end all the same: a page whose upload is cut off sees a lost connection instead of the reason.
+- `stats`, which Normalize asks for the peak, held the file as 64-bit floats, 5.5 GB for two hours. It goes through a minute at a time; its figures are the same.
+- Past 4 GB a WAV is RF64, from ffmpeg (`-rf64 auto`) and from `_wav_bytes`, which now shares render.py's writer. Effects done in numpy still hold the whole file.
+- Checked: a two hour stereo MP3 over HTTP (120.0 minutes stored, the engine's peak 86 MB, 154 MB after its peaks), its last seconds read back, Normalize on it, and a two hour take of 2.8 GB stored in 13 s.
+
+## services/tools.py · WAVs that were never finished, and 8-bit ones (v2.49.2) {#unfinished-wavs}
+
+- refers-to: tools.py :: `_wav_view`, `_Scaled` (`middle`)
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- A recorder that lost its power leaves a data size of 0, a program writing to a pipe 0xFFFFFFFF. The core takes what is there; `_wav_view` believed the header, so such a file showed its waveform and its length, played silence once it was longer than a minute, and gave every numeric effect nothing. It now follows the core's rule, RF64 included.
+- 8-bit samples are unsigned around 128, so `_Scaled` takes a middle to subtract.
+- Checked: sizes 0, 0xFFFFFFFF and too large, 8-bit, and an RF64 file from ffmpeg, imported and read back through /pcm.
+
+## services/media.py, services/projects.py, headless.py, services/share.py · A media record keeps what its WAV does not say (v2.49.2) {#record-kept}
+
+- refers-to: media.py :: `_record`, `_carried`, `VIDEO_SUFFIX`, `resample_media`; projects.py :: `open_project`, `unpack_clips`; headless.py :: `load`; share.py :: `into_video`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- Opening a session imports its WAVs again, and the record was rebuilt from the WAV alone: the video a sound came from, and the timecode, tape, scene and take of a recorder file that had been converted, were gone, while the session still showed them. A record is now the one there was with the WAV's own facts over it. Media that is new to this computer takes those fields from the session's entry.
+- `video` becomes part of a file name, so from a session it is taken only as a plain suffix.
+- A recorder file converted on its way in, not only later, keeps its timecode too.
+- The movie is not in the .fmw. On a computer without it, writing the sound back says that, where it said the sound had not come from a video.
+
+## routers/native_audio.py · The engine's takes are kept until they are stored (v2.49.2) {#engine-takes}
+
+- refers-to: native_audio.py :: `_rec`, `_ended`, `_drain`, `_header`, `_store`, `_discard`, `_end_left`, `record_start`, `record_levels`, `record_stop`, `WATCHED_SECONDS`, `UNWATCHED_SECONDS`, `HEADER_BYTES`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- A take is written to captures/<date and time> in the data folder, one WAV a track, and not to the system's temporary folder, which on many Linux systems is memory. The header is written first and reads as unfinished until the end, so the files open as they are if nothing gets to finish them; ending a take fills in the header and moves the file into the store, with no second copy to find room for.
+- What the disk will not take waits in memory, in order, and is written once there is room: `_drain` puts each block at the place its frame count gives, so a block written halfway is written again in the same place.
+- `record_stop` answers for one take by its id, as often as it is asked: a store that failed says where the files are and goes on from there the next time, and an answer the page never got is not a take lost.
+- One take runs at a time, and it had no owner: a page that went away left it running until FormWav was restarted, with every later take refused. The page names itself by asking for the levels; 90 seconds without that (a hidden window's timers run once a minute) and the next start ends the old take first and stores it. A take no one watches (the MCP server's, ten minutes at most) has 15 minutes. A window that is recording is never ended by another one.
+- `record_levels` also gives the frames held at that moment, why the input stopped and why the disk refuses.
+- Checked against a stand-in device: every sample in order over four channels; a disk that fills up with a write cut in half, then room again, and nothing missing; a second window refused; a take left behind stored by the next start.
 
 ## services/secrets.py, routers/cloud.py, main.py, requirements*.txt · Keys and cloud sign-ins are never in plain text (v2.49.0) {#sealed-keys}
 

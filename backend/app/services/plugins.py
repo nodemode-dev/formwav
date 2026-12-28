@@ -15,6 +15,7 @@ import base64
 import hashlib
 import json
 import os
+import queue
 import shutil
 import struct
 import subprocess
@@ -25,6 +26,8 @@ import time
 from pathlib import Path
 
 from . import media
+from ..core.paths import data_dir
+from ..core.version import VERSION
 
 REPO_HOST = Path(__file__).resolve().parents[3] / "native" / "formwav-host" / "target"
 _scanned: list[dict] | None = None
@@ -61,13 +64,93 @@ def scan(refresh: bool = False) -> list[dict]:
             apply_folders()
         # built whole, then kept: a request answered while the LV2 scan still ran saw the CLAP and VST3 plugins alone
         try:
-            env = {**os.environ, "FORMWAV_EXECSTACK_HELPER": "1" if execstack_helper() else "0"}
-            done = subprocess.run([host_binary(), "scan"], capture_output=True, timeout=180, env=env)
-            found = json.loads(done.stdout or b"[]") if done.returncode == 0 else []
-        except (media.MediaError, subprocess.TimeoutExpired, ValueError, OSError):
+            found = _host_scan(refresh)
+        except (media.MediaError, OSError):
             found = []
         _scanned = found + _lv2_scan()
         return _scanned
+
+
+#: How long fwhost may say nothing while it scans (it gives one file 30 seconds), and how it words a file that took longer
+SCAN_SILENCE = 45
+SCAN_HUNG = "did not answer within 30 seconds"
+
+
+def _kept_scan() -> dict[str, list[dict]]:
+    """What earlier scans read of each plug-in file, by its stamp (format, size, date and path), from this version."""
+    try:
+        kept = json.loads((data_dir() / "plugin-scan.json").read_text(encoding="utf-8"))
+        return kept["files"] if kept["version"] == VERSION else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def _worth_keeping(entries: list[dict], refresh: bool) -> bool:
+    """Whether a file read before is not read again: one that was read, or one that hung, until a scan is asked for."""
+    if refresh:
+        return not any("error" in e or e.get("execstack") for e in entries)
+    return all("error" not in e or SCAN_HUNG in str(e["error"]) for e in entries)
+
+
+def _host_scan(refresh: bool) -> list[dict]:
+    """fwhost's scan read line by line as each file is done: files unchanged since an earlier scan are taken from it,
+    and a scan that stops keeps what it found and says where it stopped."""
+    kept = {stamp: entries for stamp, entries in _kept_scan().items() if _worth_keeping(entries, refresh)}
+    found: list[dict] = []
+    files: dict[str, list[dict]] = {}
+    stamp, cut = "", ""
+    with tempfile.TemporaryDirectory(prefix="formwav-scan-") as tmp:
+        known = Path(tmp) / "known.txt"
+        known.write_text("\n".join(kept), encoding="utf-8")
+        env = {**os.environ, "FORMWAV_EXECSTACK_HELPER": "1" if execstack_helper() else "0", "FWHOST_SCAN_KNOWN": str(known)}
+        proc = subprocess.Popen([host_binary(), "scan"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+        lines: queue.SimpleQueue = queue.SimpleQueue()
+
+        def read() -> None:
+            for line in proc.stdout or ():
+                lines.put(line)
+            lines.put(None)
+
+        threading.Thread(target=read, daemon=True).start()
+        while True:
+            try:
+                line = lines.get(timeout=SCAN_SILENCE)
+            except queue.Empty:
+                cut = f"the scan gave no answer for {SCAN_SILENCE} seconds"
+                proc.kill()
+                break
+            if line is None:
+                break
+            text = line.decode(errors="replace").strip("[], \t\r\n")
+            try:
+                entry = json.loads(text) if text else None
+            except ValueError:
+                entry = None
+            if not isinstance(entry, dict):
+                continue
+            if "file" in entry:
+                stamp = str(entry["file"])
+                files[stamp] = list(kept.get(stamp, [])) if entry.get("known") else []
+                found += [{**e, "error": f"{e['error']}; Scan again reads it once more"} if "error" in e else e for e in files[stamp]]
+                continue
+            found.append(entry)
+            if stamp and entry.get("format") != "au":
+                files[stamp].append(entry)
+        code = proc.wait()
+    if not cut and code != 0:
+        cut = f"the scan ended early (exit status {code})"
+    if cut:
+        files.pop(stamp, None)
+        files = {**kept, **files}
+        path = stamp.split(" ", 3)[-1]
+        found.append({"format": "scan", "path": path, "name": "Plug-in scan", "error": f"{cut}{f' at {path}' if path else ''}; plug-ins after it are not listed, and Scan again tries once more"})
+    if files:
+        try:
+            data_dir().mkdir(parents=True, exist_ok=True)
+            media._write_atomic(data_dir() / "plugin-scan.json", json.dumps({"version": VERSION, "files": files}).encode())
+        except OSError as err:
+            print(f"formwav: the plug-in scan could not be kept, so the next start reads every file again: {err}", file=sys.stderr)
+    return found
 
 
 EXECSTACK_KEY = "pluginExecStackHelper"
@@ -255,7 +338,34 @@ def instruments() -> list[dict]:
     return [{"id": f"plugin:{p['format']}:{p['path']}", "name": p["name"], "format": p["format"], "editor": p["format"] in ("clap", "vst3") or bool(p.get("editor"))} for p in scan() if "error" not in p and p.get("instrument")]
 
 
-def _play_live(command: list[str], notes: list[tuple[int, int, int, int]], rate: int, label: str, expression: dict, plugin_name: str) -> dict:
+class _Tail:
+    """What a helper writes to a pipe nobody waits on, read as it comes so the helper never stops at a full one; the
+    last 64 KB are kept."""
+
+    KEPT = 1 << 16
+
+    def __init__(self, pipe):
+        self.data = b""
+        self.thread = threading.Thread(target=self._read, args=(pipe,), daemon=True)
+        self.thread.start()
+
+    def _read(self, pipe) -> None:
+        try:
+            while part := pipe.read1(self.KEPT):
+                self.data = (self.data + part)[-self.KEPT :]
+        except (OSError, ValueError):
+            pass
+
+    def lines(self) -> list[str]:
+        self.thread.join(2)
+        return self.data.decode(errors="replace").strip().splitlines()
+
+
+#: How long an instrument's helper may take to start, or to play one block, before it is given up
+HELPER_SILENCE = 120
+
+
+def _play_live(command: list[str],notes: list[tuple[int, int, int, int]], rate: int, label: str, expression: dict, plugin_name: str) -> dict:
     """v2.39.0: a performance with bend or the mod wheel played through the instrument's live helper (the same one a
     keyboard plays), block by block from its start, so every format hears them as MIDI; the helper's latency is taken
     off the front."""
@@ -275,10 +385,22 @@ def _play_live(command: list[str], notes: list[tuple[int, int, int, int]], rate:
         proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
     except OSError as err:
         raise media.MediaError(f"the plugin host could not start: {err}") from err
+    said = _Tail(proc.stderr)
+    heard, hung, over = time.monotonic(), False, threading.Event()
+
+    def watch() -> None:
+        nonlocal hung
+        while not over.wait(1):
+            if time.monotonic() - heard > HELPER_SILENCE:
+                hung = True
+                proc.kill()
+                return
+
+    threading.Thread(target=watch, daemon=True).start()
     try:
         head = proc.stdout.read(4) if proc.stdout else b""
         if len(head) < 4:
-            reason = (proc.stderr.read() if proc.stderr else b"").decode(errors="replace").strip().splitlines()[-1:] or ["it would not start"]
+            reason = [f"it did not start within {HELPER_SILENCE} seconds"] if hung else said.lines()[-1:] or ["it would not start"]
             raise media.MediaError(f"{plugin_name} failed: {reason[0][:300]}")
         latency = max(0, int.from_bytes(head, "little", signed=True))
         block, at, nxt = 4096, 0, 0
@@ -286,6 +408,7 @@ def _play_live(command: list[str], notes: list[tuple[int, int, int, int]], rate:
         silence = bytes(block * 8)
         while at < total + latency:
             n = min(block, total + latency - at)
+            heard = time.monotonic()
             mine = []
             while nxt < len(events) and events[nxt][0] < at + n:
                 frame, status, d1, d2 = events[nxt]
@@ -295,14 +418,16 @@ def _play_live(command: list[str], notes: list[tuple[int, int, int, int]], rate:
             proc.stdin.flush()
             back = proc.stdout.read(n * 8)
             if len(back) < n * 8:
-                raise media.MediaError(f"{plugin_name} stopped while playing")
+                raise media.MediaError(f"{plugin_name} did not answer for {HELPER_SILENCE} seconds while playing" if hung else f"{plugin_name} stopped while playing")
             chunks.append(back)
             at += n
         proc.stdin.write(bytes(8))
         proc.stdin.flush()
+        _Tail(proc.stdout)  # the instrument's state follows the last block
     except (OSError, BrokenPipeError) as err:
-        raise media.MediaError(f"{plugin_name} stopped while playing: {err}") from err
+        raise media.MediaError(f"{plugin_name} did not answer for {HELPER_SILENCE} seconds while playing" if hung else f"{plugin_name} stopped while playing: {err}") from err
     finally:
+        over.set()
         try:
             proc.wait(timeout=10)
         except subprocess.TimeoutExpired:
@@ -451,22 +576,22 @@ def edit(name: str, state: str | None = None, seconds: float = 3600, values: dic
         except OSError as err:
             raise media.MediaError(f"the plugin host could not start: {err}") from err
         _editing[name] = proc
+        printed, said = _Tail(proc.stdout), _Tail(proc.stderr)
         try:
             # not communicate(): it would close the host's standard input, which the host reads as the app's close
             proc.wait(timeout=seconds + 30)
-            stdout, stderr = proc.stdout.read() if proc.stdout else b"", proc.stderr.read() if proc.stderr else b""
         except subprocess.TimeoutExpired as err:
             proc.kill()
             raise media.MediaError(f"{plugin['name']}'s editor did not close") from err
         finally:
             _editing.pop(name, None)
         if proc.returncode != 0 or not out.is_file():
-            reason = (stderr or b"").decode(errors="replace").strip().splitlines()[-1:] or [f"exit status {proc.returncode}"]
+            reason = said.lines()[-1:] or [f"exit status {proc.returncode}"]
             if proc.returncode < 0:
                 reason = [f"the plugin crashed (signal {-proc.returncode}); formwav is unaffected"]
             raise media.MediaError(f"{plugin['name']}'s editor: {reason[0][:300]}")
         # a plug-in's own editor may print to standard output too (an external one does): the report is the last JSON line
-        lines = [line for line in (stdout or b"").decode(errors="replace").splitlines() if line.startswith("{")]
+        lines = [line for line in printed.lines() if line.startswith("{")]
         try:
             report = json.loads(lines[-1]) if lines else {}
         except ValueError:
@@ -621,15 +746,36 @@ def live_insert(entry: dict) -> tuple[str, bytes | None, list[tuple[int, float]]
     return "helper:" + json.dumps(helper_command(fmt, "effect", path, plugin["name"], state, values)), state, values
 
 
+def insert_label(path: str) -> str:
+    """The name of the plug-in an insert's path (live_insert's first value) stands for, for a message about it."""
+    words = json.loads(path[7:]) if path.startswith("helper:") else [path]
+    return next((p["name"] for p in scan() if p.get("path") in words and "error" not in p), path)
+
+
+_states_tidied = False
+
+
 def _state_file(state: bytes | None) -> str:
-    """A saved state as a file a helper reads ("-" for none), kept for the engine's life under its content's hash."""
+    """A saved state as a file a helper reads ("-" for none), under its content's hash in the data folder, readable by
+    this user alone; one not used for a day goes when a later engine first needs the folder."""
+    global _states_tidied
     if not state:
         return "-"
-    folder = Path(tempfile.gettempdir()) / "formwav-live-states"
+    folder = data_dir() / "plugin-states"
     folder.mkdir(parents=True, exist_ok=True)
+    if not _states_tidied:
+        _states_tidied = True
+        for old in folder.iterdir():
+            try:
+                if time.time() - old.stat().st_mtime > 86400:
+                    old.unlink()
+            except OSError:
+                continue
     path = folder / (hashlib.sha256(state).hexdigest()[:32] + ".state")
-    if not path.is_file():
-        path.write_bytes(state)
+    if path.is_file():
+        os.utime(path)
+    else:
+        media._write_atomic(path, state)
     return str(path)
 
 

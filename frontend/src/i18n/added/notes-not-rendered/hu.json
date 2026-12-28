@@ -1,0 +1,9 @@
+{
+  "These note clips could not be rendered": "Ezeket a hangjegyklipeket nem sikerült renderelni",
+  "Could not export": "Az exportálás nem sikerült",
+  "Could not consolidate": "A Consolidate nem sikerült",
+  "Could not commit": "Commit nem lehetséges",
+  "These note clips could not be rendered: {a}": "Ezeket a hangjegyklipeket nem sikerült renderelni: {a}",
+  "These note clips could not be rendered: {a}, {b}": "Ezeket a hangjegyklipeket nem sikerült renderelni: {a}, {b}",
+  "These note clips could not be rendered: {a}, {b}, {c}": "Ezeket a hangjegyklipeket nem sikerült renderelni: {a}, {b}, {c}"
+}

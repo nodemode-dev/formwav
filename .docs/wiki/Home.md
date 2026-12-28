@@ -14,7 +14,7 @@ FormWav is the multitrack audio studio of the Form family: it records, edits, re
 | Plug-in editors on the playing instance on macOS and Windows | **In testing**: built for both, not yet tried at run time (BUILD_NOTES, v2.48.0) |
 | MCP server and agent dock | Stable · see [[Agents-and-MCP]] |
 | Extensions (Form Extension Contract, API 1) | Working · see [[Extensions]] |
-| Paired devices, recording room, shared editing | Working, off by default · see [[Devices-and-Sharing]] |
+| Paired devices, recording room | Working, off by default · see [[Devices-and-Sharing]] |
 | Android APK (Android 14 or later, arm64) | **In testing**: an experimental formcompiler extra; the APK is not run in this repository · see [[Android]] |
 | Interface tests in Firefox | **Not blocking**: the CI job is marked continue-on-error until its first green run |
 
