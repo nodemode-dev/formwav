@@ -21,6 +21,8 @@ models/*
 !models/.gitkeep
 # Downloaded model weights (Whisper for transcripts, formwave's Qwen checkpoints): never committed.
 backend/models/
+# formsync, unpacked by setup/formsync.py from the archive backend/formsync.json pins
+backend/vendor/
 *.log
 .DS_Store
 Icon?

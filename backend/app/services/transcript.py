@@ -222,6 +222,9 @@ def diarize(media_id: str, speakers: int | None = None, model: str = "") -> dict
     for g in labels:
         order.setdefault(int(g), len(order) + 1)
     chunk_label = {good[j]: f"Speaker {order[int(labels[j])]}" for j in range(len(good))}
+    # read again: a word corrected while the voices were measured stays corrected
+    data = json.loads(cache.read_text())
+    words = data.get("words", [])
     last = "Speaker 1"
     for ci, c in enumerate(chunks):
         last = chunk_label.get(ci, last)

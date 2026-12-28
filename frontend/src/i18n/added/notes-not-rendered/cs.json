@@ -1,0 +1,9 @@
+{
+  "These note clips could not be rendered": "Tyto notové klipy se nepodařilo vyrenderovat",
+  "Could not export": "Nelze exportovat",
+  "Could not consolidate": "Nelze konsolidovat",
+  "Could not commit": "Nelze provést commit",
+  "These note clips could not be rendered: {a}": "Tyto notové klipy se nepodařilo vyrenderovat: {a}",
+  "These note clips could not be rendered: {a}, {b}": "Tyto notové klipy se nepodařilo vyrenderovat: {a}, {b}",
+  "These note clips could not be rendered: {a}, {b}, {c}": "Tyto notové klipy se nepodařilo vyrenderovat: {a}, {b}, {c}"
+}

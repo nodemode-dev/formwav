@@ -1,3 +1,7 @@
+import asyncio
+import os
+import tempfile
+from pathlib import Path
 from urllib.parse import unquote
 
 from fastapi import APIRouter, Body, HTTPException, Request, Response
@@ -7,6 +11,7 @@ from ..core.paths import media_dir
 from ..services import media
 
 router = APIRouter()
+MAX_PICTURE_BYTES = 2 * 1024**3
 
 
 def _rate(value: str | None) -> int | None:
@@ -23,16 +28,39 @@ def _rate(value: str | None) -> int | None:
 
 @router.post("/media", status_code=201)
 async def import_media(request: Request) -> dict:
+    """Streamed to disk as it arrives, so a file of hours is never whole in memory; `take=1` marks a recording made here,
+    which the import limit does not apply to."""
     name = unquote(request.headers.get("x-filename", "untitled.wav"))[:255]
-    data = await request.body()
-    if not data:
-        raise HTTPException(400, "the request carried no audio")
+    rate = _rate(request.query_params.get("rate"))
+    most = None if request.query_params.get("take") == "1" else media.MAX_IMPORT_BYTES
+    fd, tmp = tempfile.mkstemp(dir=media_dir(), prefix=".tmp-")
+    size, refused = 0, None
     try:
-        return media.import_audio(name, data, _rate(request.query_params.get("rate")))
+        with os.fdopen(fd, "wb") as part:
+            # what arrives after a refusal is still read, or the page never gets to see the reason
+            async for block in request.stream():
+                size += len(block)
+                if refused or (most and size > most):
+                    continue
+                try:
+                    part.write(block)
+                except OSError as err:
+                    refused = err
+        if refused:
+            raise refused
+        if not size:
+            raise HTTPException(400, "the request carried no audio")
+        if most and size > most:
+            raise HTTPException(415, media.too_large(size))
+        return await asyncio.to_thread(media.import_audio_file, name, Path(tmp), rate)
     except media.CoreMissing as err:
         raise HTTPException(503, str(err)) from err
     except media.MediaError as err:
         raise HTTPException(415, str(err)) from err
+    except OSError as err:
+        raise HTTPException(507, f"the audio could not be written to the disk: {media.disk_reason(err)}") from err
+    finally:
+        Path(tmp).unlink(missing_ok=True)
 
 
 @router.post("/pictures", status_code=201)
@@ -45,14 +73,14 @@ async def import_picture(request: Request) -> dict:
     data = await request.body()
     if not data:
         raise HTTPException(400, "the request carried no movie")
-    if len(data) > media.MAX_IMPORT_BYTES:
-        raise HTTPException(413, "the file is larger than FORMWAV_MAX_IMPORT_MB allows")
+    if len(data) > (most := min(media.MAX_IMPORT_BYTES, MAX_PICTURE_BYTES)):
+        raise HTTPException(413, media.too_large(len(data), most))
     try:
-        info = picture.import_picture(name, data)
+        info = await asyncio.to_thread(picture.import_picture, name, data)
     except media.MediaError as err:
         raise HTTPException(415, str(err)) from err
     try:
-        audio = media.import_audio(name, data, _rate(request.query_params.get("rate")))
+        audio = await asyncio.to_thread(media.import_audio, name, data, _rate(request.query_params.get("rate")))
     except media.MediaError:
         audio = None
     return {"picture": info, "audio": audio}
@@ -150,6 +178,38 @@ def sync_by_sound(body: dict = Body(...)) -> dict:
         raise HTTPException(422, "name a reference and the other takes") from err
     except media.MediaError as err:
         raise HTTPException(404, str(err)) from err
+
+
+@router.post("/media/sync/jobs", status_code=202)
+def start_line_up(body: dict = Body(...)) -> dict:
+    """A session's clips lined up as a job (services/line_up.py): {"clips": [{"id", "media", "start", "length", "in",
+    "fixed"}], "reference": [ids], "drift"}, times in seconds; a fixed clip's audio is never replaced."""
+    from ..services import line_up
+
+    try:
+        return line_up.start(body)
+    except line_up.LineUpError as err:
+        raise HTTPException(err.status, str(err)) from err
+
+
+@router.get("/media/sync/jobs/{job_id}")
+def line_up_status(job_id: str) -> dict:
+    from ..services import line_up
+
+    try:
+        return line_up.status(job_id)
+    except line_up.LineUpError as err:
+        raise HTTPException(err.status, str(err)) from err
+
+
+@router.post("/media/sync/jobs/{job_id}/cancel")
+def cancel_line_up(job_id: str) -> dict:
+    from ..services import line_up
+
+    try:
+        return line_up.cancel(job_id)
+    except line_up.LineUpError as err:
+        raise HTTPException(err.status, str(err)) from err
 
 
 @router.get("/library/catalogue/search")
@@ -488,7 +548,7 @@ async def media_draw(media_id: str, request: Request) -> dict:
     try:
         body = await request.json()
         channel = body.get("channel")
-        return tools.draw(media_id, int(body.get("start", 0)), list(body.get("values", [])), None if channel is None else int(channel))
+        return await asyncio.to_thread(tools.draw, media_id, int(body.get("start", 0)), list(body.get("values", [])), None if channel is None else int(channel))
     except KeyError as err:
         raise HTTPException(404, "no media with that id") from err
     except (media.MediaError, TypeError, ValueError) as err:
@@ -502,7 +562,7 @@ async def roomtone_gap(request: Request) -> dict:
     try:
         b = await request.json()
         edge = lambda e: (str(e["media"]), float(e["from"]), float(e["to"]))  # noqa: E731
-        return tools.gap_tone(edge(b["left"]), edge(b["right"]) if b.get("right") else None, float(b["seconds"]), str(b.get("seed", "")))
+        return await asyncio.to_thread(tools.gap_tone, edge(b["left"]), edge(b["right"]) if b.get("right") else None, float(b["seconds"]), str(b.get("seed", "")))
     except KeyError as err:
         raise HTTPException(404 if "media" not in str(err) and "left" not in str(err) and "seconds" not in str(err) else 422, f"missing or unknown {err}") from err
     except (TypeError, ValueError, media.MediaError) as err:
@@ -522,7 +582,7 @@ async def media_room_tone(media_id: str, request: Request) -> dict:
     except (KeyError, TypeError, ValueError) as err:
         raise HTTPException(422, "send learnFrom, learnTo, fillFrom and fillTo in seconds") from err
     try:
-        return tools.room_tone(media_id, str(b.get("learnMedia", media_id)), *times)
+        return await asyncio.to_thread(tools.room_tone, media_id, str(b.get("learnMedia", media_id)), *times)
     except KeyError as err:
         raise HTTPException(404, "no media with that id") from err
     except media.MediaError as err:
@@ -629,7 +689,7 @@ async def media_transcript_speakers(media_id: str, request: Request) -> dict:
     try:
         b = await request.json() if (await request.body()) else {}
         count = int(b["speakers"]) if isinstance(b, dict) and b.get("speakers") else None
-        return transcript.diarize(media_id, count, str(b.get("model", "")) if isinstance(b, dict) else "")
+        return await asyncio.to_thread(transcript.diarize, media_id, count, str(b.get("model", "")) if isinstance(b, dict) else "")
     except KeyError as err:
         raise HTTPException(404, "no media with that id") from err
     except (media.MediaError, ValueError, TypeError) as err:

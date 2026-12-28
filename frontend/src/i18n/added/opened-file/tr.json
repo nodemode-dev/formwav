@@ -1,0 +1,6 @@
+{
+  "Opened a copy of {a}: Save writes the copy, not the file it came from": "{a} için bir kopya açıldı: Kaydet kopyaya yazar, geldiği dosyaya değil",
+  "The file has changed since formwav opened it. Replace it with this session? What it holds now will be lost.": "Dosya, formwav açtığından beri değişti. Bu oturumla değiştirilsin mi? Şu anki içeriği kaybolacak.",
+  "Not saved: the file was kept as it is": "Kaydedilmedi: dosya olduğu gibi bırakıldı",
+  "Opened {a}; Saved sessions has a later version of it, from when Save wrote a copy": "{a} açıldı; Kayıtlı oturumlar içinde, Kaydet'in kopyaya yazdığı zamandan kalma daha yeni bir sürümü var"
+}

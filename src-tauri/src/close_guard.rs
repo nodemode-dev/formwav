@@ -3,6 +3,7 @@
 //! close request is then held and the page hears `fw-close-requested`, asks, and answers `close_guard` "close" to let
 //! the window go. A page that never armed the guard (the engine's failure page, a page still loading) closes at once,
 //! and a second request more than ASK_LIMIT after an unanswered one closes too, so a stuck page can never trap the window.
+//! While its question is open or it saves, the page answers every further request with "ask", and the window stays.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -10,12 +11,21 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, Runtime, Window, WindowEvent};
 
 const ASK_LIMIT: Duration = Duration::from_secs(8);
+const ASKING_LIMIT: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 pub struct CloseGuard {
     armed: Mutex<bool>,
     allowed: Mutex<bool>,
+    asking: Mutex<bool>,
     asked: Mutex<Option<Instant>>,
+}
+
+impl CloseGuard {
+    fn answered(&self, asking: bool) {
+        *self.asking.lock().unwrap() = asking;
+        *self.asked.lock().unwrap() = None;
+    }
 }
 
 /// The page's side: "ready" arms the guard, "ask" brings the window forward for the question, "close" closes it now,
@@ -24,18 +34,22 @@ pub struct CloseGuard {
 pub fn close_guard(window: tauri::WebviewWindow, action: String) -> Result<(), String> {
     let guard = window.state::<CloseGuard>();
     match action.as_str() {
-        "ready" => *guard.armed.lock().unwrap() = true,
+        "ready" => {
+            *guard.armed.lock().unwrap() = true;
+            guard.answered(false);
+        }
         "off" => *guard.armed.lock().unwrap() = false,
         "ask" => {
+            guard.answered(true);
             let _ = window.unminimize();
             let _ = window.set_focus();
         }
         "close" => {
             *guard.allowed.lock().unwrap() = true;
-            *guard.asked.lock().unwrap() = None;
+            guard.answered(false);
             window.close().map_err(|e| e.to_string())?;
         }
-        "stay" => *guard.asked.lock().unwrap() = None,
+        "stay" => guard.answered(false),
         _ => return Err(format!("close_guard: no action {action}")),
     }
     Ok(())
@@ -54,6 +68,12 @@ pub fn quit<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// Gives a session file opened with the app to the page, which asks about unsaved changes before it opens it; false when
+/// no page listens yet.
+pub fn hand_over(app: &AppHandle, path: &str) -> bool {
+    *app.state::<CloseGuard>().armed.lock().unwrap() && app.emit_to("main", "fw-open-file", path).is_ok()
+}
+
 /// Called for every window event: holds the main window's close while the page decides.
 pub fn on_event(window: &Window, event: &WindowEvent) {
     let WindowEvent::CloseRequested { api, .. } = event else { return };
@@ -64,8 +84,9 @@ pub fn on_event(window: &Window, event: &WindowEvent) {
     if *guard.allowed.lock().unwrap() || !*guard.armed.lock().unwrap() {
         return;
     }
+    let limit = if *guard.asking.lock().unwrap() { ASKING_LIMIT } else { ASK_LIMIT };
     let mut asked = guard.asked.lock().unwrap();
-    if asked.is_some_and(|at| at.elapsed() > ASK_LIMIT) {
+    if asked.is_some_and(|at| at.elapsed() > limit) {
         return;
     }
     api.prevent_close();

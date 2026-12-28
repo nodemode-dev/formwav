@@ -4,13 +4,14 @@ import { homeAtLaunch, setHomeAtLaunch } from "./home";
 import { setDockTourSeen } from "../dock-tour";
 import type { Engine } from "../engine";
 import { armedTrack } from "./arm";
+import { dropWork } from "./autosave-slot";
 import { dockFloating, HEIGHT_KEY } from "./dock";
 import { DEFAULT_PRESETS, PRESETS_KEY } from "./editing";
 import { desktopEntry, isLinuxDesktop, setDesktopEntry, type DesktopEntryStatus } from "./desktop";
 import { ANDROID_PLUGINS, isAndroid, onTermux, probeTermux, startInTermux } from "./platform";
 import { language, LANGUAGES, onLanguage, setLanguage } from "./i18n";
 import { readScale, setScale, UI_SCALE_EVENT, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from "./ui-scale";
-import { inputDevices, onInputsChanged, refreshInputs, setTrackInput, trackInput } from "./inputs";
+import { inputDevices, onInputsChanged, refreshInputs, setTrackInput, shownInput } from "./inputs";
 import { INPUT_QUANTIZE_KEY } from "./midi-input";
 import { MIXER_LAYOUTS, mixerLayout, setMixerLayout } from "./mixer-prefs";
 import { aboutMarkup, mountAbout } from "./prefs-about";
@@ -426,7 +427,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     }
     const track = inputTarget();
     if (select.disabled !== !track) select.disabled = !track;
-    set("input", track ? trackInput(track) : "");
+    set("input", track ? shownInput(select, track) : "");
   };
   const syncQuantize = (set: Setter) => {
     const q = stored(INPUT_QUANTIZE_KEY) as { grid?: string; strength?: number; swing?: number; ends?: boolean } | null;
@@ -676,14 +677,16 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
     });
   });
   const loadTermux = () => probeTermux();
-  // the kept autosave and the plug-ins found, read from the engine each time the dialog opens
+  // the newest kept autosave and the plug-ins found, read from the engine each time the dialog opens
+  let keptRun: string | undefined;
   const refreshStates = async (rescan = false) => {
     const say = (sel: string, text: string) => {
       const el = dialog.querySelector<HTMLElement>(sel);
       if (el && el.textContent !== text) el.textContent = text;
     };
     try {
-      const kept = (await (await fetch("/api/autosave")).json()) as { exists: boolean; name?: string; tracks?: number; savedAt?: number };
+      const kept = (await (await fetch("/api/autosave")).json()) as { exists: boolean; run?: string; name?: string; tracks?: number; savedAt?: number };
+      keptRun = kept.run;
       say("[data-prefs-autosave]", kept.exists ? `${kept.name ?? "Untitled session"}: ${kept.tracks ?? 0} tracks, kept ${new Date((kept.savedAt ?? 0) * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "Nothing kept");
       const discard = dialog.querySelector<HTMLButtonElement>('[data-prefs-act="autosave-discard"]');
       if (discard && discard.disabled === kept.exists) discard.disabled = !kept.exists;
@@ -828,7 +831,7 @@ export function mountPreferences(host: HTMLElement, engine: Engine): void {
       setAccent(DEFAULT_ACCENT);
       sync();
     } else if (act === "autosave-discard") {
-      void fetch("/api/autosave", { method: "DELETE" }).then(() => refreshStates(), () => undefined);
+      if (keptRun) void dropWork(keptRun).then(() => refreshStates(), () => undefined);
     } else if (act === "dock-tour") {
       const asked = { started: false };
       host.dispatchEvent(new CustomEvent("fw-dock-tour", { detail: asked }));

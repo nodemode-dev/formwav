@@ -1205,6 +1205,10 @@ pub trait Insert: Send {
     fn latency(&self) -> usize;
     fn reset(&mut self);
     fn key(&self) -> &str;
+    /// v2.49.2: whether it has stopped working and passes its signal through (Player::failed_insert).
+    fn failed(&self) -> bool {
+        false
+    }
     /// v2.48.0: the helper process the insert plays in, if it plays in one (its editor opens there).
     #[cfg(feature = "native")]
     fn helper(&mut self) -> Option<&mut crate::helper::Helper> {

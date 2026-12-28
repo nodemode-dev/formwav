@@ -1,8 +1,8 @@
 """AAF interchange (PT-30, an exchange format between editors) through pyaaf2 (MIT, pure Python): a session's timeline
 written as an AAF, each track a sound slot of clips and fillers with its audio embedded, and an AAF's timeline read back
 as tracks of clips, its embedded audio imported as media. Clip gain, fades and effects are not carried, only where each
-clip sits and what part of its audio it plays. Audio an AAF only links to (a file outside it) cannot be resolved here and
-is reported."""
+clip sits and what part of its audio it plays, a clip inside an effect included. Audio an AAF only links to (a file
+outside it) cannot be resolved here and is reported."""
 
 import subprocess
 import tempfile
@@ -52,6 +52,8 @@ def export_aaf(doc: dict) -> bytes:
                 pos = 0
                 for clip in sorted((c for c in track.get("clips", []) if c.get("mediaId") in masters), key=lambda c: int(c.get("start", 0))):
                     start, source_in, length = int(clip.get("start", 0)), int(clip.get("sourceIn", 0)), int(clip.get("length", 0))
+                    # sourceIn counts the media's samples, a source clip's start the slot's edit units (the session's)
+                    source_in = round(source_in * rate / int(media.media_info(clip["mediaId"]).get("sampleRate") or rate))
                     if start < pos:  # a sequence cannot overlap: the later clip loses what the earlier still covers
                         cut = pos - start
                         start, source_in, length = pos, source_in + cut, length - cut
@@ -64,10 +66,44 @@ def export_aaf(doc: dict) -> bytes:
         return out.read_bytes()
 
 
+def _clips_in(seg, at: float, end: float, unread: list[str], depth: int = 0) -> list[tuple]:
+    """The source clips a segment plays from `at` to `end` (edit units), each as (clip, start, length): itself, or those
+    inside an effect (its first input), a nested scope (its last slot, the one a scope plays), a selector's choice, an
+    essence group's first or a sequence. What holds no clip that can be read is added to `unread`."""
+    kind = type(seg).__name__
+    if kind == "Filler" or end <= at:
+        return []
+    if kind == "SourceClip":
+        if seg.mob is not None:
+            return [(seg, at, end - at)]
+        if seg.mob_id is None or seg.mob_id.int == 0:  # no source at all: silence
+            return []
+    if kind == "Sequence" and depth < 16:
+        found, pos = [], at
+        for c in seg.components:
+            length = int(getattr(c, "length", 0) or 0)
+            if type(c).__name__ == "Transition":
+                pos -= length  # a transition overlaps the components on either side
+                continue
+            found += _clips_in(c, pos, min(pos + length, end), unread, depth + 1)
+            pos += length
+        return found
+    key = {"OperationGroup": "InputSegments", "NestedScope": "Slots", "Selector": "Selected", "EssenceGroup": "Choices"}.get(kind)
+    inner = seg[key].value if key and key in seg.keys() else None
+    parts = [] if inner is None else [inner] if kind == "Selector" else list(inner)
+    if not parts or depth >= 16:
+        unread.append(kind)
+        return []
+    if kind == "OperationGroup":
+        unread += [kind for other in parts[1:] if _clips_in(other, at, end, [], depth + 1)]
+    return _clips_in(parts[-1] if kind == "NestedScope" else parts[0], at, end, unread, depth + 1)
+
+
 def import_aaf(data: bytes) -> dict:
     """An AAF's top-level timeline as {"sampleRate", "media": {id: info}, "tracks": [{"name", "clips": [...]}],
     "missing": [names]}: each sound slot a track, each source clip a clip at its place (converted from the slot's edit
-    rate to samples), the embedded audio imported as media; linked audio is listed in "missing" and its clips left out."""
+    rate to the session's samples), the embedded audio imported as media; linked audio is listed in "missing" and its
+    clips left out, as are effects that hold no clip formwav can read."""
     import aaf2
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -85,14 +121,19 @@ def import_aaf(data: bytes) -> dict:
             essence = {str(ess.mob_id): ess for ess in f.content.essencedata}
             imported: dict = {}
             missing: list[str] = []
-            rate = 0
+            unread: list[str] = []
+            sound = [s for s in top.slots if str(getattr(s, "media_kind", "")).lower() == "sound"]
+            # the session's rate: the timeline's own where it counts samples, else (it counts frames) the first media's
+            rate = next((int(r) for r in (float(s.edit_rate) for s in sound) if r >= 8000), 0)
 
-            def media_for(master) -> dict | None:
-                key = str(master.mob_id)
+            def media_for(clip) -> dict | None:
+                master = clip.mob
+                named = next((s for s in master.slots if s.slot_id == clip.slot_id), None)
+                key = (str(master.mob_id), named.slot_id if named else 0)
                 if key in imported:
                     return imported[key]
                 # a master mob's slot is a clip of its source mob, which holds the descriptor and the essence
-                seg = master.slots[0].segment if len(master.slots) else None
+                seg = named.segment if named else master.slots[0].segment if len(master.slots) else None
                 source = getattr(seg, "mob", None)
                 if source is not None and not hasattr(source, "descriptor"):
                     source = None
@@ -124,26 +165,22 @@ def import_aaf(data: bytes) -> dict:
                 return info
 
             tracks = []
-            for slot in top.slots:
-                if str(getattr(slot, "media_kind", "")).lower() != "sound":
-                    continue
+            for slot in sound:
                 edit = float(slot.edit_rate)
                 seg = slot.segment
-                comps_in = list(seg.components) if hasattr(seg, "components") else [seg]
-                clips, pos = [], 0
-                for c in comps_in:
-                    length = int(getattr(c, "length", 0) or 0)
-                    if type(c).__name__ == "SourceClip" and getattr(c, "mob", None) is not None:
-                        info = media_for(c.mob)
-                        if info is not None:
-                            per = info["sampleRate"] / edit  # samples per edit unit (1 when the slot runs at the audio rate)
-                            rate = rate or int(info["sampleRate"])
-                            clips.append({"mediaId": info["id"], "start": round(pos * per), "sourceIn": round(int(getattr(c, "start", 0) or 0) * per), "length": round(length * per)})
-                    pos += length
+                clips = []
+                for c, pos, length in _clips_in(seg, 0, float("inf") if type(seg).__name__ == "Sequence" else int(getattr(seg, "length", 0) or 0), unread):
+                    info = media_for(c)
+                    if info is not None:
+                        rate = rate or int(info["sampleRate"])
+                        # start and length in the session's samples, the source's start in the media's own (CLAUDE.md)
+                        start = round(pos * rate / edit)
+                        clips.append({"mediaId": info["id"], "start": start, "sourceIn": round(int(getattr(c, "start", 0) or 0) * info["sampleRate"] / edit), "length": round((pos + length) * rate / edit) - start})
                 tracks.append({"name": str(getattr(slot, "name", "") or f"Track {len(tracks) + 1}"), "clips": clips})
             found = {i["id"]: i for i in imported.values() if i}
             if not found:
                 raise media.MediaError("the AAF's audio is linked to files outside it, which cannot be reached here" if missing else "the AAF holds no audio clips")
+            left_out = [f"{len(unread)} effect{'' if len(unread) == 1 else 's'} without a clip formwav can read"] if unread else []
             # a whole session, as the .aup import gives one: ids for tracks and clips, the usual track fields
             counter = 0
             session_tracks = []
@@ -155,4 +192,4 @@ def import_aaf(data: bytes) -> dict:
                 channels = max((int(found[c["mediaId"]].get("channels", 1)) for c in clips), default=1)
                 session_tracks.append({"id": f"aaf-track-{n}", "name": t["name"], "channels": channels, "gainDb": 0, "mute": False, "solo": False, "pan": 0, "clips": clips})
             doc = {"sampleRate": rate or 48000, "tracks": session_tracks, "media": found, "markers": []}
-            return {"name": str(top.name or "AAF session"), "document": doc, "tracks": len(session_tracks), "clips": counter, "missing": sorted(set(missing))}
+            return {"name": str(top.name or "AAF session"), "document": doc, "tracks": len(session_tracks), "clips": counter, "missing": sorted(set(missing)) + left_out}

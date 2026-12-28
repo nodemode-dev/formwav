@@ -11,6 +11,36 @@ export function trackInput(trackId: string): string {
   return chosen.get(trackId) ?? "";
 }
 
+/** The input a track is set to when it is not among the inputs present; null when it is there or none is set. */
+export function missingInput(trackId: string): { name: string; native: boolean } | null {
+  const want = bound?.get("document").tracks.find((t) => t.id === trackId)?.input;
+  if (!want?.device || chosen.has(trackId)) return null;
+  return { name: want.label || want.device.replace(/^native:/, ""), native: want.device.startsWith("native:") };
+}
+
+/** Whether the browser still hides its inputs' names, as it does until the microphone is allowed. */
+export function inputsHidden(): boolean {
+  return devices.some((d) => !d.native && !d.name);
+}
+
+/** What an input select shows for a track: its input, or a missing one by its name in an option no one can pick. */
+export function shownInput(select: HTMLSelectElement, trackId: string): string {
+  const missing = missingInput(trackId);
+  let option = select.querySelector<HTMLOptionElement>("option[data-missing]");
+  if (missing === null) {
+    option?.remove();
+    return trackInput(trackId);
+  }
+  const text = devices.length && (missing.native || !inputsHidden()) ? `${missing.name} (not connected)` : missing.name;
+  if (!option) {
+    option = new Option("", "missing");
+    option.disabled = true;
+    select.append(option);
+  }
+  if (option.dataset.missing !== text) option.textContent = option.dataset.missing = text;
+  return option.value;
+}
+
 /** Where the choices live: the session (Track.input, set-track-input), so they save, undo and travel; these maps are
  *  the live view, rebuilt from the document and the devices present, a missing id found again by its label. */
 let bound: Engine | null = null;
@@ -87,8 +117,12 @@ export function inputDevices(): InputDevice[] {
   return devices;
 }
 
+/** Every input's name and label this window has met, present or not: messages name one just after it has gone. */
+const met = new Set<string>();
+
 export function inputDeviceNames(): string[] {
-  return devices.flatMap((d) => (d.name ? [d.name] : []));
+  for (const t of bound?.get("document").tracks ?? []) if (t.input?.label) met.add(t.input.label);
+  return [...met];
 }
 
 export function inputSignature(): string {
@@ -124,6 +158,8 @@ export async function refreshInputs(askPermission = false): Promise<InputDevice[
   } catch {
     /* an engine without native capture, or away: browser inputs only */
   }
+  for (const d of all) if (d.kind === "audioinput" && d.label) met.add(d.label);
+  for (const d of next) if (d.name) met.add(d.name).add(d.label);
   const sig = next.map((d) => `${d.id}|${d.label}`).join("\n");
   if (sig !== signature) {
     devices = next;

@@ -1,4 +1,5 @@
 import type { Engine, MediaRef, SessionDoc } from "../engine";
+import { clipMedia } from "../engine/document";
 import { resampleMedia } from "../io/media-client";
 import { setText } from "../vendor/nodemode/dom-stable";
 
@@ -7,11 +8,17 @@ const LOWEST_SESSION_RATE = 44100;
 
 const targetRate = (doc: SessionDoc) => (doc.sampleRate < LOWEST_SESSION_RATE ? 48000 : doc.sampleRate);
 
-/** Media used by clips that does not match the rate the session should run at. */
-function staleMedia(doc: SessionDoc, rate: number): MediaRef[] {
-  const used = new Set(doc.tracks.flatMap((t) => t.clips.map((c) => c.mediaId)));
-  return [...used].map((id) => doc.media[id]).filter((m): m is MediaRef => !!m && m.sampleRate !== rate);
+/** Media the clips name (with `everywhere`, those of the other playlists too) that does not match the rate the session
+ *  should run at. */
+function staleMedia(doc: SessionDoc, rate: number, everywhere = false): MediaRef[] {
+  const clips = doc.tracks.flatMap((t) => [...t.clips, ...(everywhere ? (t.playlists ?? []).flatMap((p) => p.clips) : [])]);
+  return [...new Set(clips.flatMap(clipMedia))].map((id) => doc.media[id]).filter((m): m is MediaRef => !!m && m.sampleRate !== rate);
 }
+
+let converting: Promise<unknown> = Promise.resolve();
+
+/** Settles once no file is being converted to the session's rate, which gives its clips new media. */
+export const mediaSettled = (): Promise<unknown> => converting;
 
 /**
  * Keeps every clip audible: files at another sample rate are converted (soxr, in the engine) and swapped in,
@@ -24,8 +31,8 @@ export function mountResampleRepair(host: HTMLElement, engine: Engine): void {
   const repair = async (doc: SessionDoc) => {
     if (running || doc.tracks.length === 0) return;
     const rate = targetRate(doc);
-    const stale = staleMedia(doc, rate);
-    if (stale.length === 0 && rate === doc.sampleRate) return;
+    if (staleMedia(doc, rate).length === 0 && rate === doc.sampleRate) return;
+    const stale = staleMedia(doc, rate, true);
     running = true;
     const khz = (rate / 1000).toFixed(1);
     setText(notice, `Converting ${stale.length} file${stale.length === 1 ? "" : "s"} to ${khz} kHz so every clip plays`);
@@ -41,9 +48,12 @@ export function mountResampleRepair(host: HTMLElement, engine: Engine): void {
     }
     // Edits made while converting may have added more mismatched media; check once more.
     const now = engine.get("document");
-    if (now !== doc && (staleMedia(now, targetRate(now)).length || now.sampleRate < LOWEST_SESSION_RATE)) void repair(now);
+    if (now !== doc && (staleMedia(now, targetRate(now)).length || now.sampleRate < LOWEST_SESSION_RATE)) await repair(now);
+  };
+  const start = (doc: SessionDoc) => {
+    if (!running) converting = repair(doc);
   };
 
-  engine.subscribe("document", (doc) => void repair(doc));
-  void repair(engine.get("document"));
+  engine.subscribe("document", start);
+  start(engine.get("document"));
 }

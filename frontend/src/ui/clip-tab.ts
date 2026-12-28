@@ -52,7 +52,7 @@ export function mountClipTab(host: HTMLElement, engine: Engine): void {
     `<div class="fw-cf-actions" role="group" aria-label="Clip actions"><button type="button" class="fw-ibtn" data-clip-act="split" title="Split this clip where the playhead is">Split at the playhead</button><button type="button" class="fw-ibtn" data-clip-act="normalize" title="Normalize the selected clips to a loudness target">Normalize</button><button type="button" class="fw-ibtn" data-clip-act="check" title="Measure the recording and list what it needs, in the Inspector">Check the recording</button><button type="button" class="fw-ibtn" data-clip-act="repair" title="Find the clip's problems and propose a repair chain, in the Inspector">Repair assistant</button></div>`,
     `<div class="fw-cf fw-cf-wide fw-cf-three"><span class="fw-cf-label">Separate</span><div class="fw-cf-ara-row"><button type="button" class="fw-ibtn" data-three>Speech, music and effects to three tracks</button></div><output class="fw-cf-ara-state" data-three-state>Three tracks that add up to this clip exactly</output></div>`,
     `<div class="fw-cf fw-cf-wide fw-cf-speech"><span class="fw-cf-label">Speech</span><div class="fw-cf-ara-row"><button type="button" class="fw-ibtn" data-speech>Mark where people speak</button></div><output class="fw-cf-ara-state" data-speech-state>Marks speech as regions, even under music</output></div>`,
-    `<div class="fw-cf fw-cf-wide fw-cf-sync"><span class="fw-cf-label">Line up by sound</span><div class="fw-cf-ara-row"><button type="button" class="fw-ibtn" data-sync>Line up other tracks' takes to this one</button></div><output class="fw-cf-ara-state" data-sync-state>Overlapping takes move to match this clip's sound</output></div>`,
+    `<div class="fw-cf fw-cf-wide fw-cf-sync"><span class="fw-cf-label">Line up by sound</span><div class="fw-cf-ara-row"><button type="button" class="fw-ibtn" data-sync title="Match the recordings on the other tracks, or only the other selected clips, to this clip's track by their sound, however far apart they are">Line up other tracks' takes to this one</button></div><div class="fw-cf-ara-row"><button type="button" class="fw-ibtn" data-sync-cancel disabled>Cancel</button><label class="fw-sam-opt" title="A recorder whose clock ran fast or slow is resampled into new media, so it stays in line to its end; the original file is kept"><input type="checkbox" data-sync-drift checked> Correct clock drift</label></div><output class="fw-cf-ara-state" data-sync-state aria-live="polite">Takes move to match this clip's track, wherever they are in the session</output><ul class="fw-lineup-list" data-sync-list aria-label="What was found for each clip"></ul></div>`,
     `<div class="fw-cf fw-cf-wide fw-cf-ara"><span class="fw-cf-label">ARA plug-in</span><div class="fw-cf-ara-row"><select data-ara-plugin aria-label="ARA plug-in"><option value="">Looking for ARA plug-ins</option></select><button type="button" class="fw-ibtn" data-ara="analyze" disabled>Analyse</button><button type="button" class="fw-ibtn" data-ara="render" disabled>Render</button></div><output class="fw-cf-ara-state" data-ara-state></output></div>`,
   ].join("")}</div>`;
   anchor.before(panel);
@@ -257,52 +257,6 @@ export function mountClipTab(host: HTMLElement, engine: Engine): void {
       if (marks.length) engine.dispatch({ type: "batch", commands: marks });
       const seconds = marks.reduce((n, m) => n + (m.end - m.start), 0) / rate;
       setText(state, marks.length ? `Marked ${marks.length} stretch${marks.length === 1 ? "" : "es"} of speech, ${seconds.toFixed(1)} s in all.` : "No speech found in this clip.");
-    } catch (err) {
-      setText(state, err instanceof Error ? err.message : String(err));
-    } finally {
-      b.disabled = false;
-    }
-  });
-
-  // The comparison's Multitrack recording row: takes from different devices (or a remote room) lined up by their sound
-  // (services/sync.py). The selected clip is the reference; every clip on another track that overlaps it is measured over
-  // the stretch both cover, and those with a strong match move, all in one undo step; weak matches are named and stay.
-  panel.addEventListener("click", async (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-sync]");
-    const hit = b ? find(engine.get("document")) : null;
-    if (!b || !hit) return;
-    const doc = engine.get("document");
-    const rate = doc.sampleRate;
-    const ref = hit.clip;
-    const others = doc.tracks.filter((t) => t.id !== hit.track.id).flatMap((t) => t.clips.filter((c) => c.start < ref.start + ref.length && ref.start < c.start + c.length).map((c) => ({ track: t, clip: c })));
-    const state = panel.querySelector("[data-sync-state]");
-    if (!others.length) return setText(state, "No clip on another track overlaps this one.");
-    b.disabled = true;
-    setText(state, `Listening to ${others.length} take${others.length === 1 ? "" : "s"}...`);
-    try {
-      const lags: { lag: number; confidence: number; aligned: boolean }[] = [];
-      for (const o of others) {
-        const from = Math.max(ref.start, o.clip.start);
-        const span = Math.min(ref.start + ref.length, o.clip.start + o.clip.length) - from;
-        const res = await fetch("/api/media/sync", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ rate, seconds: Math.min(120, span / rate), reference: { media: ref.mediaId, in: (ref.sourceIn + from - ref.start) / rate }, others: [{ media: o.clip.mediaId, in: (o.clip.sourceIn + from - o.clip.start) / rate }] }),
-        });
-        const out = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(typeof out.detail === "string" ? out.detail : `the engine answered ${res.status}`);
-        lags.push(out.lags[0]);
-      }
-      // A late take moves earlier; one that would cross the session's start stays at zero and slips its sound instead
-      const moves: Command[] = others.flatMap((o, i): Command[] => {
-        if (!lags[i].aligned) return [];
-        const to = Math.round(o.clip.start - lags[i].lag * rate);
-        if (to >= 0) return [{ type: "move-clip", trackId: o.track.id, clipId: o.clip.id, start: to }];
-        return [{ type: "set-clip-bounds", trackId: o.track.id, clipId: o.clip.id, start: 0, sourceIn: o.clip.sourceIn - to, length: Math.max(1, o.clip.length + to) }];
-      });
-      if (moves.length) engine.dispatch({ type: "batch", commands: moves });
-      const said = others.map((o, i) => (lags[i].aligned ? `${o.track.name} ${lags[i].lag >= 0 ? "earlier" : "later"} by ${(Math.abs(lags[i].lag) * 1000).toFixed(2)} ms` : `${o.track.name} left (no clear match)`));
-      setText(state, `Lined up: ${said.join("; ")}.`);
     } catch (err) {
       setText(state, err instanceof Error ? err.message : String(err));
     } finally {

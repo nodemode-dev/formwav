@@ -18,7 +18,7 @@ The Home side panel can be dragged to any width.
 |---|---|
 | New session (Cmd or Ctrl N) | An empty session at this session's sample rate |
 | New from template… | A new session from one of the templates above, or one you saved |
-| Save (Cmd or Ctrl S) | Saves the session. The first save asks for a name |
+| Save (Cmd or Ctrl S) | Saves the session under the name in the name field. A `.fmw` you opened from a folder is saved to that file; give the session another name to keep it among Saved sessions instead. A `.fmw` dropped on the window or imported opens as a copy |
 | Save as template… | Saves the tracks, buses, routing, effects and automation without the audio, to start new sessions from |
 | Revert to saved | Opens the last saved version again, leaving the changes since |
 | Open… (Cmd or Ctrl O) | Opens a saved session |
@@ -26,7 +26,6 @@ The Home side panel can be dragged to any width.
 | Cloud… | Open from or save to Google Drive or Dropbox (sign in once in Preferences, File Handling) |
 | Import… | Adds any audio or video file, or opens a project from another editor |
 | Export… (Cmd or Ctrl Shift E) | The export dialog, below |
-| Share this session | Shared editing with paired devices (appears once Settings > Devices on this network… is on) |
 
 **Autosave.** While a session has changes that are not saved, FormWav keeps its latest state. If the app closes without saving, the next start offers it back: Recover, Discard, or Cancel to be asked again later. FormWav keeps the open session every 30 seconds; Preferences, File Handling, Autosave shows its state.
 

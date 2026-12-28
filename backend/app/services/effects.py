@@ -2204,15 +2204,14 @@ def apply(media_id: str, name: str, params: dict | None = None) -> dict:
         chain += f",atrim=start_sample={delay},apad=pad_len={delay}"
     stereo = name in STEREO
     af = ("aformat=channel_layouts=stereo," if stereo else "") + chain + f",aresample={rate}"
-    with tempfile.TemporaryDirectory() as tmp:
-        out = Path(tmp) / "effect.wav"
-        cmd = [media._tool("ffmpeg"), "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", str(media_dir() / f"{media_id}.wav"),
-               "-af", af, *([] if stereo else ["-ac", str(channels)]), "-c:a", "pcm_f32le", str(out)]
-        done = subprocess.run(cmd, capture_output=True, timeout=900)
-        if done.returncode != 0 or not out.exists():
-            raise media.MediaError(f"{LABELS.get(name, name)} failed: {done.stderr.decode(errors='replace').strip()[-300:]}")
-        data = out.read_bytes()
     stem = str(info["name"]).rsplit(".", 1)[0]
     spec = PARAMS.get(name, ({}, None))[0]
     detail = "".join(f" {values[k]:g}{spec[k][4]}" for k in spec)
-    return media.import_wav(f"{stem} ({LABELS.get(name, name).rstrip('.')}{detail}).wav", data)
+    with tempfile.TemporaryDirectory(dir=media_dir(), prefix=".tmp-") as tmp:
+        out = Path(tmp) / "effect.wav"
+        cmd = [media._tool("ffmpeg"), "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", str(media_dir() / f"{media_id}.wav"),
+               "-af", af, *([] if stereo else ["-ac", str(channels)]), "-c:a", "pcm_f32le", "-rf64", "auto", str(out)]
+        done = subprocess.run(cmd, capture_output=True, timeout=3600)
+        if done.returncode != 0 or not out.exists():
+            raise media.MediaError(f"{LABELS.get(name, name)} failed: {done.stderr.decode(errors='replace').strip()[-300:]}")
+        return media.import_wav_file(f"{stem} ({LABELS.get(name, name).rstrip('.')}{detail}).wav", out)

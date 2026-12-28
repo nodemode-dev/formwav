@@ -1,0 +1,6 @@
+{
+  "Opened a copy of {a}: Save writes the copy, not the file it came from": "Avattiin kopio kohteesta {a}: Tallenna kirjoittaa kopioon, ei alkuperäiseen tiedostoon",
+  "The file has changed since formwav opened it. Replace it with this session? What it holds now will be lost.": "Tiedosto on muuttunut sen jälkeen, kun formwav avasi sen. Korvataanko se tällä sessiolla? Sen nykyinen sisältö menetetään.",
+  "Not saved: the file was kept as it is": "Ei tallennettu: tiedosto jätettiin ennalleen",
+  "Opened {a}; Saved sessions has a later version of it, from when Save wrote a copy": "{a} avattu; Tallennetuissa sessioissa on siitä uudempi versio ajalta, jolloin Tallenna kirjoitti kopioon"
+}

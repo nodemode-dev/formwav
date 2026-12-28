@@ -1,7 +1,8 @@
 import type { Engine, TransportState } from "../engine";
-import type { Player } from "../audio/player";
-import { encodeWav, startMonitoring, startRecording, type Recording, type Take, startNativeRecordings } from "../audio/recorder";
-import { onMonitorChanged, trackChannels, trackInput, trackMonitor, inputDevices } from "./inputs";
+import type { MediaRef } from "../engine/document";
+import type { PlayClock, Player } from "../audio/player";
+import { leftRecordings, startMonitoring, startRecording, takeFile, type Recording, type Take, startNativeRecordings } from "../audio/recorder";
+import { inputsHidden, missingInput, onMonitorChanged, refreshInputs, trackChannels, trackInput, trackMonitor, inputDevices } from "./inputs";
 import { importFile } from "../io/media-client";
 import { setText } from "../vendor/nodemode/dom-stable";
 import { addRecordingTrack, armedTrack, armedTracks, recordingTrack, setRecordingTrack } from "./arm";
@@ -11,6 +12,35 @@ import { holdPageWhile } from "./reload-guard";
 
 function reason(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+type Dispatchable = Parameters<Engine["dispatch"]>[0];
+
+/** One track's take on its way into the session: stopped, then stored, then placed, each step done once. */
+interface Held {
+  trackId: string | null;
+  rec: Recording;
+  take: Take | null;
+  media: MediaRef | null;
+  name: string;
+}
+
+/** A recording's takes and all that placing them needs, in samples of the session. */
+interface Job {
+  held: Held[];
+  /** where playback began with the recording */
+  from: number;
+  rate: number;
+  /** the latency compensation, in milliseconds */
+  latency: number;
+  clock: Promise<PlayClock | null>;
+  punch: { start: number; end: number } | null;
+  lead: number | null;
+  loop: { start: number; end: number } | null;
+  /** the context frame of the first take that has one, which the others are set against when there is no clock */
+  first: number | null;
+  why: string;
+  detail: string;
 }
 
 let held: () => boolean = () => false;
@@ -146,6 +176,11 @@ export function mountRecord(host: HTMLElement, engine: Engine, player: Player): 
     if (active || trackId !== armedTrack()) return;
     stopPreview();
     if (!on) return;
+    const missing = missingInput(trackId);
+    if (missing && inputDevices().length && (missing.native || !inputsHidden())) {
+      setText(notice, `${missing.name} is not connected: connect it, or choose another input for ${engine.get("document").tracks.find((t) => t.id === trackId)?.name ?? ""}`);
+      return;
+    }
     void startMonitoring(player, trackInput(trackId))
       .then((p) => {
         preview = p;
@@ -160,35 +195,50 @@ export function mountRecord(host: HTMLElement, engine: Engine, player: Player): 
   let loopRange: { start: number; end: number } | null = null;
   let lastPosition = 0;
 
-  /** Cut the track's clips at the punch in and out points: keep what lies outside, remove what lies inside. */
-  const punchCommands = (trackId: string, from: number, to: number): Parameters<Engine["dispatch"]>[0][] => {
-    const commands: Parameters<Engine["dispatch"]>[0][] = [];
-    for (const c of engine.get("document").tracks.find((t) => t.id === trackId)?.clips ?? []) {
-      const end = c.start + c.length;
-      if (end <= from || c.start >= to) continue;
-      if (c.start < from) {
-        commands.push({ type: "set-clip-bounds", trackId, clipId: c.id, start: c.start, sourceIn: c.sourceIn, length: from - c.start });
-        commands.push({ type: "set-clip-fades", trackId, clipId: c.id, fadeIn: Math.min(c.fadeIn ?? 0, from - c.start), fadeOut: 0 });
-      } else commands.push({ type: "remove-clip", trackId, clipId: c.id });
-      if (end > to) {
-        commands.push({
-          type: "paste-clip",
-          trackId,
-          clip: { mediaId: c.mediaId, start: to, length: end - to, sourceIn: c.sourceIn + (to - c.start), gainDb: c.gainDb, fadeIn: 0, fadeOut: Math.min(c.fadeOut ?? 0, end - to), fadeShape: c.fadeShape },
-        });
-      }
-    }
-    return commands;
+  /** Whether an edit-locked clip of an armed track lies in the range a take is to replace. */
+  const lockedIn = (range: { start: number; end: number }): boolean =>
+    engine.get("document").tracks.some((t) => armedTracks().includes(t.id) && t.clips.some((c) => c.lock === "edit" && c.start < range.end && c.start + c.length > range.start));
+
+  /** Why the armed tracks cannot record from the inputs they are set to; null when every one is there. */
+  const absentInput = async (): Promise<string | null> => {
+    const gone = () => armedTracks().find((id) => missingInput(id));
+    const first = gone();
+    if (!first) return null;
+    const browser = !missingInput(first)?.native;
+    await refreshInputs(browser && (!inputDevices().some((d) => !d.native) || inputsHidden()));
+    const id = gone();
+    const missing = id ? missingInput(id) : null;
+    if (!missing) return null;
+    if (!missing.native && inputsHidden()) throw new DOMException("", "NotAllowedError");
+    return `${missing.name} is not connected: connect it, or choose another input for ${engine.get("document").tracks.find((t) => t.id === id)?.name ?? ""}`;
   };
   let busy = false;
   let takes = 0;
-  held = () => active !== null || busy || midiTakeHeld();
+  /** Where the playback that a take started began (0 for one on the fly), and it set against the recorders' clocks. */
+  let rolledFrom = 0;
+  let clock: Promise<PlayClock | null> = Promise.resolve(null);
+  /** A take asked to end while it was still starting ends once it has started. */
+  let starting = false;
+  const endings: { why: string; detail: string }[] = [];
+  const end = (why = "", detail = "") => {
+    if (starting) endings.push({ why, detail });
+    else void finish(why, detail);
+  };
+  held = () => active !== null || busy || kept !== null || midiTakeHeld();
   holdPageWhile(takeHeld);
 
   const begin = async () => {
     busy = true;
+    starting = true;
+    endings.length = 0;
+    const opened: Recording[] = [];
     try {
       setText(notice, "Waiting for the microphone");
+      const absent = await absentInput();
+      if (absent) {
+        setText(notice, absent);
+        return;
+      }
       const doc = engine.get("document");
       const armed = doc.tracks.find((t) => t.id === armedTrack());
       setRecordingTrack(armed?.id ?? null);
@@ -198,6 +248,14 @@ export function mountRecord(host: HTMLElement, engine: Engine, player: Player): 
       onTheFly = engine.get("transport").playing;
       punchRange = !onTheFly && punchEnabled() && armed && doc.loop && doc.loop.end > Math.max(doc.loop.start, position) ? { start: doc.loop.start, end: doc.loop.end } : null;
       loopRange = !onTheFly && !punchRange && doc.loop?.enabled && doc.loop.end > Math.max(doc.loop.start, position) ? { start: doc.loop.start, end: doc.loop.end } : null;
+      const replaced = punchRange ?? loopRange;
+      if (replaced && lockedIn(replaced)) {
+        punchRange = null;
+        loopRange = null;
+        setRecordingTrack(null);
+        setText(notice, "A locked clip is in the way: Clip > Edit lock or Time lock unlocks it");
+        return;
+      }
       // the roll: playback and capture start the pre-roll before the punch point (or the playhead); the take keeps
       // only the punch range, or with no punch range only what follows the playhead (lead-in recording)
       const roll = onTheFly ? 0 : Math.round(prerollSeconds() * doc.sampleRate);
@@ -208,6 +266,7 @@ export function mountRecord(host: HTMLElement, engine: Engine, player: Player): 
       // the player must be at the roll point first, or the label and the audio disagree
       if (rollFrom !== position) player.seek(rollFrom);
       lastPosition = rollFrom;
+      rolledFrom = onTheFly ? 0 : rollFrom;
       stopPreview();
       // Tracks on an interface the engine captures in full (native inputs) record through the engine, one take per
       // interface; the rest through the browser as before
@@ -220,19 +279,25 @@ export function mountRecord(host: HTMLElement, engine: Engine, player: Player): 
               const device = trackInput(id).slice("native:".length);
               return { trackId: id, device, channels: trackChannels(id) ?? [0], name: doc.tracks.find((t) => t.id === id)?.name ?? "", width: inputDevices().find((d) => d.id === trackInput(id))?.channels };
             }),
-            !!armed && natives.includes(armed.id),
+            !!armed && natives.includes(armed.id) && !onTheFly,
             doc.sampleRate,
+            end,
           )
         : new Map<string, Recording>();
+      opened.push(...nativeRecs.values());
       const primaryNative = armed ? nativeRecs.get(armed.id) : undefined;
-      active = primaryNative ?? await startRecording(player, rollFrom, showLevel, armed ? trackInput(armed.id) : "", armed ? trackMonitor(armed.id) : false, !onTheFly, armed ? trackChannels(armed.id) : null);
-      if (onTheFly && !primaryNative) active = { ...active, startPosition: engine.get("transport").positionSamples };
+      active = primaryNative ?? await startRecording(player, rollFrom, showLevel, armed ? trackInput(armed.id) : "", armed ? trackMonitor(armed.id) : false, !onTheFly, armed ? trackChannels(armed.id) : null, end);
+      if (!primaryNative) opened.push(active);
+      clock = player.clock();
+      if (onTheFly) active = { ...active, startPosition: engine.get("transport").positionSamples };
       const missed: string[] = [];
       for (const id of armedTracks().slice(1)) {
         const track = doc.tracks.find((t) => t.id === id);
         if (!track) continue;
         try {
-          extras.push({ trackId: id, rec: nativeRecs.get(id) ?? await startRecording(player, rollFrom, laneLevel(id), trackInput(id), trackMonitor(id), false, trackChannels(id)) });
+          const rec = nativeRecs.get(id) ?? await startRecording(player, rollFrom, laneLevel(id), trackInput(id), trackMonitor(id), false, trackChannels(id), end);
+          if (!nativeRecs.has(id)) opened.push(rec);
+          extras.push({ trackId: id, rec });
           addRecordingTrack(id);
         } catch {
           missed.push(track.name);
@@ -256,8 +321,9 @@ export function mountRecord(host: HTMLElement, engine: Engine, player: Player): 
       );
     } catch (err) {
       active = null;
-      for (const x of extras) void x.rec.stop();
+      for (const rec of opened) void rec.discard().catch(() => undefined);
       extras = [];
+      if (opened.length && !onTheFly) player.stop();
       punchRange = null;
       onTheFly = false;
       setRecordingTrack(null);
@@ -265,120 +331,223 @@ export function mountRecord(host: HTMLElement, engine: Engine, player: Player): 
       setText(notice, refused ? "Microphone access was refused" : `Could not start recording: ${reason(err)}`);
     } finally {
       busy = false;
+      starting = false;
+      if (endings.length && active) void finish(endings[0].why, endings[0].detail);
     }
   };
 
-  const finish = async () => {
+  /** Ends the take. `why` is what ended it when that was not the person. */
+  const finish = async (why = "", detail = "") => {
     const current = active;
-    if (!current) return;
+    if (!current || busy) return;
     active = null;
-    const others = extras;
+    const all = [{ trackId: recordingTrack(), rec: current }, ...extras];
     extras = [];
     busy = true;
     engine.setTransport({ recording: false });
     // a punch made on the fly ends on the fly: playback goes on
     if (!onTheFly) player.stop();
     onTheFly = false;
+    setText(notice, all.length > 1 ? `Saving ${all.length} takes` : "Saving take");
+    const rate = engine.get("document").sampleRate;
+    const job: Job = { held: all.map((x) => ({ ...x, take: null, media: null, name: "" })), from: rolledFrom, rate, latency: latencyMs(), clock, punch: punchRange, lead: leadIn, loop: loopRange, first: null, why, detail };
+    punchRange = null;
+    leadIn = null;
+    loopRange = null;
+    await settle(job);
+  };
+
+  /** The session sample a take's first sample was played against, by the clocks when they are known. */
+  const beganAt = (t: Take, rec: Recording, job: Job, at: PlayClock | null): number => {
+    const frame = t.startFrame ?? -1;
+    const ratio = t.sampleRate / job.rate;
+    if (at && at.frame >= 0 && frame >= 0) return Math.round(at.heard - (at.frame - frame) * (at.pace || at.speed / ratio));
+    if (at && typeof t.began === "number") return Math.round(at.position + ((t.began - at.at) / 1000) * job.rate * at.speed);
+    return rec.startPosition + (job.first !== null && frame >= 0 ? Math.round((frame - job.first) / ratio) : 0);
+  };
+
+  /** One take stored and its clip added to `commands`; a string says why there is nothing to place. Everything here is
+   *  in samples of the session, a take's own frames only where its file is cut. */
+  const place = async (h: Held, job: Job, at: PlayClock | null, commands: Dispatchable[]): Promise<string | { name: string; passes: number }> => {
+    const t = h.take as Take;
+    if (!t.frames) return "Nothing was recorded";
+    const { punch, lead, loop } = job;
+    const target = h.trackId;
+    const ratio = t.sampleRate / job.rate;
+    const lag = Math.round((job.latency / 1000) * job.rate);
+    const began = beganAt(t, h.rec, job, at);
+    const early = Math.max(0, job.from - began);
+    const start = began + early;
+    const drop = Math.max(0, lag - start);
+    const origin = start - lag + drop;
+    const skip = early + drop;
+    const frames = Math.floor(t.frames / ratio) - skip;
+    if (frames <= 0) return "The take is shorter than the latency compensation; nothing was recorded";
+    let from = 0;
+    let to = frames;
+    if (punch && target) {
+      from = Math.max(0, punch.start - origin);
+      to = Math.min(frames, punch.end - origin);
+      if (to <= from) return "Stopped before the punch range; nothing was recorded";
+    } else if (lead !== null) {
+      // lead-in recording: the pre-roll was heard, not kept; the take begins at the playhead where Record was pressed
+      from = Math.max(0, lead - origin);
+      if (from >= frames) return "Stopped during the pre-roll; nothing was recorded";
+    }
+    h.name ||= t.media?.name ?? `Take ${++takes}.wav`;
+    h.media ??= t.media ?? (await store(takeFile(t, h.name, Math.round((skip + from) * ratio), Math.min(t.frames, Math.round((skip + to) * ratio)))));
+    // a take the engine captured is stored whole, a page's from where it is kept
+    const base = t.media ? skip + from : 0;
+    let place = origin + from;
+    let clip: { sourceIn: number; length: number; takes?: number[]; take?: number } = { sourceIn: base, length: to - from };
+    let passes = 0;
+    if (!punch && loop) {
+      const length = loop.end - loop.start;
+      const first = origin <= loop.start ? loop.start - origin : loop.end - origin;
+      const offsets: number[] = [];
+      for (let o = first; o + length <= frames; o += length) offsets.push(base + o);
+      passes = offsets.length;
+      if (passes) {
+        clip = { sourceIn: offsets[passes - 1], length, takes: offsets, take: passes - 1 };
+        place = loop.start;
+      }
+    }
+    if ((punch || passes) && target) commands.push({ type: "clear-range", trackId: target, start: place, end: place + clip.length, ripple: false });
+    commands.push({ type: "import-media", media: h.media, at: place, trackId: target ?? undefined, clip });
+    return { name: h.name, passes };
+  };
+
+  const store = (file: File): Promise<MediaRef> =>
+    importFile(file, engine.get("document").sampleRate, true).catch((err: unknown) => {
+      throw err instanceof TypeError ? new Error("the engine did not answer") : err;
+    });
+
+  /** Every take of a recording stopped, stored and placed in one step; one that could not be stored stays held. */
+  const settle = async (job: Job) => {
+    busy = true;
+    kept = null;
+    const failures = new Map<Held, string>();
     try {
-      setText(notice, others.length ? `Saving ${others.length + 1} takes` : "Saving take");
-      const take = await current.stop();
-      const otherTakes = await Promise.all(others.map((x) => x.rec.stop()));
-      showLevel(0);
-      for (const x of others) laneLevel(x.trackId)(0);
-      if (!take.frames) {
-        setText(notice, "Nothing was recorded");
-        return;
-      }
-      const punch = punchRange;
-      punchRange = null;
-      const lead = leadIn;
-      leadIn = null;
-      const loop = loopRange;
-      loopRange = null;
-      const lag = Math.round((latencyMs() / 1000) * take.sampleRate);
-      const commands: Parameters<Engine["dispatch"]>[0][] = [];
-      /** One take onto one track, `offset` frames after the primary's first sample; a string says why nothing was placed. */
-      const place = async (t: Take, target: string | null, offset: number): Promise<string | { name: string; shape?: { takes: number[] } }> => {
-        const start = current.startPosition + offset;
-        const drop = Math.max(0, lag - start);
-        const origin = start - lag + drop;
-        const frames = t.frames - drop;
-        if (frames <= 0) return "The take is shorter than the latency compensation; nothing was recorded";
-        let channels = drop ? t.channels.map((c) => c.subarray(drop)) : t.channels;
-        let at = origin;
-        if (punch && target) {
-          const from = Math.max(0, punch.start - origin);
-          const to = Math.min(frames, punch.end - origin);
-          if (to <= from) return "Stopped before the punch range; nothing was recorded";
-          channels = channels.map((c) => c.slice(from, to));
-          at = origin + from;
-        } else if (lead !== null) {
-          // lead-in recording: the pre-roll was heard, not kept; the take begins at the playhead where Record was pressed
-          const from = Math.max(0, lead - origin);
-          if (from >= frames) return "Stopped during the pre-roll; nothing was recorded";
-          channels = channels.map((c) => c.subarray(from));
-          at = origin + from;
-        }
-        takes++;
-        const file = new File([encodeWav(channels, t.sampleRate)], `Take ${takes}.wav`, { type: "audio/wav" });
-        const session = engine.get("document");
-        const media = await importFile(file, session.tracks.length ? session.sampleRate : undefined);
-        let shape: { sourceIn: number; length: number; takes: number[]; take: number } | undefined;
-        if (!punch && loop) {
-          const length = loop.end - loop.start;
-          const first = origin <= loop.start ? loop.start - origin : loop.end - origin;
-          const offsets: number[] = [];
-          for (let o = first; o + length <= frames; o += length) offsets.push(o);
-          if (offsets.length) {
-            shape = { sourceIn: offsets[offsets.length - 1], length, takes: offsets, take: offsets.length - 1 };
-            at = loop.start;
+      await Promise.all(
+        job.held.map(async (h) => {
+          try {
+            h.take ??= await h.rec.stop();
+          } catch (err) {
+            failures.set(h, reason(err));
           }
-        }
-        const cuts = (punch || shape) && target ? punchCommands(target, at, at + (shape ? shape.length : channels[0].length)) : [];
-        commands.push(...cuts, { type: "import-media", media, at, trackId: target ?? undefined, clip: shape });
-        return { name: file.name, shape };
-      };
-      const target = recordingTrack();
-      const main = await place(take, target, 0);
-      if (typeof main === "string") {
-        setText(notice, main);
-        return;
-      }
-      let placed = 0;
-      for (let i = 0; i < others.length; i++) {
-        const t = otherTakes[i];
-        if (!t.frames) continue;
-        const aligned = (t.startFrame ?? -1) >= 0 && (take.startFrame ?? -1) >= 0;
-        if (typeof (await place(t, others[i].trackId, aligned ? (t.startFrame as number) - (take.startFrame as number) : 0)) !== "string") placed++;
-      }
-      engine.dispatch({ type: "batch", commands });
-      const shifted = lag ? ` (shifted ${latencyMs()} ms earlier for latency)` : "";
-      const more = placed ? ` and ${placed} more take${placed === 1 ? "" : "s"} on their tracks` : "";
-      setText(
-        notice,
-        punch && target
-          ? `Punched in ${main.name}${more}${shifted}`
-          : main.shape
-            ? `Recorded ${main.shape.takes.length} take${main.shape.takes.length === 1 ? "" : "s"} in ${main.name}${more}; the last one plays${shifted}`
-            : `Recorded ${main.name}${more}${shifted}`,
+        }),
       );
-    } catch (err) {
-      setText(notice, `Could not save the take: ${reason(err)}`);
+      showLevel(0);
+      for (const h of job.held.slice(1)) if (h.trackId) laneLevel(h.trackId)(0);
+      job.first ??= job.held.map((h) => h.take?.startFrame ?? -1).find((f) => f >= 0) ?? null;
+      const at = await job.clock;
+      const commands: Dispatchable[] = [];
+      const placed: { name: string; passes: number }[] = [];
+      const empty: { trackId: string | null; why: string }[] = [];
+      for (const h of job.held) {
+        if (failures.has(h)) continue;
+        try {
+          const done = await place(h, job, at, commands);
+          if (typeof done === "string") empty.push({ trackId: h.trackId, why: done });
+          else placed.push(done);
+        } catch (err) {
+          failures.set(h, reason(err));
+        }
+      }
+      if (commands.length) engine.dispatch({ type: "batch", commands });
+      const nameOf = (id: string | null) => engine.get("document").tracks.find((t) => t.id === id)?.name ?? "";
+      const main = placed[0];
+      if (failures.size) {
+        kept = { ...job, held: job.held.filter((h) => failures.has(h)) };
+        problem = failures.values().next().value ?? "";
+        setText(notice, `Could not save the take: ${problem}`);
+      } else if (job.why) setText(notice, `${job.why}; ${main ? "what was recorded until then is kept" : "nothing was recorded"}`);
+      else if (!main) setText(notice, empty[0]?.why ?? "Nothing was recorded");
+      else {
+        const shifted = job.latency ? ` (shifted ${job.latency} ms earlier for latency)` : "";
+        const others = placed.length - 1;
+        const more = others ? ` and ${others} more take${others === 1 ? "" : "s"} on their tracks` : "";
+        const without = empty.map((e) => `; ${nameOf(e.trackId)}: ${e.why}`).join("");
+        setText(
+          notice,
+          (job.punch && job.held[0].trackId
+            ? `Punched in ${main.name}${more}${shifted}`
+            : main.passes
+              ? `Recorded ${main.passes} take${main.passes === 1 ? "" : "s"} in ${main.name}${more}; the last one plays${shifted}`
+              : `Recorded ${main.name}${more}${shifted}`) + without,
+        );
+      }
+      if (job.detail) {
+        console.warn("formwav recording:", job.detail);
+        // after the shell has copied the notice into its own tooltip
+        window.setTimeout(() => notice?.setAttribute("title", job.detail));
+      }
     } finally {
       busy = false;
       setRecordingTrack(null);
     }
+    if (kept) void askKept();
   };
+
+  let kept: Job | null = null;
+  let problem = "";
+  let asking = false;
+
+  /** What to do with takes that are not in the session: they stay held until they are stored or let go. */
+  const askKept = async () => {
+    const job = kept;
+    if (!job || asking) return;
+    asking = true;
+    const inPage = job.held.filter((h) => h.take?.blocks.length);
+    const answer = await new Promise<Record<string, unknown> | null>((done) =>
+      host.dispatchEvent(
+        new CustomEvent("fw-ask", {
+          detail: {
+            title: "This take is not in the session yet",
+            note: `It is held until it is stored; Cancel leaves it held, and Record brings this question back${problem ? `: ${problem}` : ""}`,
+            fields: [{ key: "what", label: "Take", value: "place", text: true, options: [["place", "Put it in the session"], ...(inPage.length ? [["file", "Save it as a WAV file"]] : []), ["drop", "Discard it"]] }],
+            ok: "Continue",
+            done,
+          },
+        }),
+      ),
+    );
+    asking = false;
+    if (kept !== job || busy) return;
+    if (answer?.what === "place") await settle(job);
+    else if (answer?.what === "file") {
+      for (const h of inPage) {
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(takeFile(h.take as Take, (h.name ||= `Take ${++takes}.wav`)));
+        link.download = h.name;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(link.href), 600_000);
+      }
+      setText(notice, "The take was handed over as a WAV file and is still held here; Record brings the question back");
+    } else if (answer?.what === "drop") {
+      kept = null;
+      for (const h of job.held) if (!h.take) void h.rec.discard().catch(() => undefined);
+      setText(notice, "The take was discarded");
+    }
+  };
+
+  void leftRecordings().then((left) => {
+    if (!left || kept || active) return;
+    const held = [...left.recordings].map(([trackId, rec]) => ({ trackId, rec, take: null, media: null, name: "" }));
+    kept = { held, from: left.from, rate: left.rate, latency: latencyMs(), clock: Promise.resolve(null), punch: null, lead: null, loop: null, first: null, why: "", detail: "" };
+    setText(notice, "The engine was still recording when this window was loaded again; press Record to place that take");
+  });
 
   const toggle = () => {
     if (busy || !supported) return;
     if (active) void finish();
+    else if (kept) void askKept();
     else void begin();
   };
 
   record?.addEventListener("click", toggle);
   stop?.addEventListener("click", () => {
-    if (active) void finish();
+    if (active) end();
   });
   window.addEventListener("keydown", (e) => {
     const target = e.target as HTMLElement | null;

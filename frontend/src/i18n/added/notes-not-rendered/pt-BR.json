@@ -1,0 +1,9 @@
+{
+  "These note clips could not be rendered": "Não foi possível renderizar estes clipes de notas",
+  "Could not export": "Não foi possível exportar",
+  "Could not consolidate": "Não foi possível consolidar",
+  "Could not commit": "Não foi possível fazer commit",
+  "These note clips could not be rendered: {a}": "Não foi possível renderizar estes clipes de notas: {a}",
+  "These note clips could not be rendered: {a}, {b}": "Não foi possível renderizar estes clipes de notas: {a}, {b}",
+  "These note clips could not be rendered: {a}, {b}, {c}": "Não foi possível renderizar estes clipes de notas: {a}, {b}, {c}"
+}

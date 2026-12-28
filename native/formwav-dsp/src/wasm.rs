@@ -45,18 +45,29 @@ pub unsafe extern "C" fn fw_source_alloc(player: *mut Player, id: u32, rate: u32
     frames
 }
 
-/// AP-05: a source `frames` long held as a window of `window` frames (a file larger than memory), filled by
-/// `fw_source_write` around the playhead; returns the frames held, or -1.
+/// AP-05: a source `frames` long of which `window` frames are held (a file larger than memory), in pages of `page`
+/// frames that `fw_source_write` fills and `fw_source_release` gives back; returns the frames held, or -1.
 ///
 /// # Safety
 /// `player` must come from `fw_player_new` and not have been freed.
 #[no_mangle]
-pub unsafe extern "C" fn fw_source_alloc_window(player: *mut Player, id: u32, rate: u32, channels: u32, frames: f64, window: f64) -> f64 {
-    if !(frames >= 0.0) || !(window >= 0.0) || channels == 0 || channels > 32 {
+pub unsafe extern "C" fn fw_source_alloc_window(player: *mut Player, id: u32, rate: u32, channels: u32, frames: f64, window: f64, page: f64) -> f64 {
+    if !(frames >= 0.0) || !(window >= 0.0) || !(page >= 1.0) || channels == 0 || channels > 32 {
         return -1.0;
     }
-    (*player).alloc_source_window(id, rate, channels as usize, frames as usize, window as usize);
+    (*player).alloc_source_pages(id, rate, channels as usize, frames as usize, page as usize, (window / page) as usize);
     window.min(frames)
+}
+
+/// The page starting at `offset` let go, its place free for another.
+///
+/// # Safety
+/// `player` must come from `fw_player_new` and not have been freed.
+#[no_mangle]
+pub unsafe extern "C" fn fw_source_release(player: *mut Player, id: u32, offset: f64) {
+    if offset >= 0.0 {
+        (*player).release_page(id, offset as usize);
+    }
 }
 
 /// Interleaved f32 frames written into a source from `offset`; returns the frames written.

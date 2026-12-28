@@ -65,7 +65,7 @@ def timeline(doc: dict, name: str = "formwav session") -> tuple[dict, list[str]]
                 frames = int(ref.get("frames") or 0)
                 if clip["mediaId"] not in used:
                     used.append(clip["mediaId"])
-                meta = {k2: clip[k2] for k2 in ("gainDb", "fadeIn", "fadeOut", "fadeInShape", "fadeOutShape", "name", "notes") if k2 in clip}
+                meta = {k2: clip[k2] for k2 in ("gainDb", "fadeIn", "fadeOut", "fadeShape", "fadeOutShape", "name", "notes") if k2 in clip}
                 children.append({
                     "OTIO_SCHEMA": "Clip.2",
                     "name": str(clip.get("name") or str(ref.get("name") or clip["mediaId"]).rsplit(".", 1)[0]),
@@ -90,9 +90,10 @@ def timeline(doc: dict, name: str = "formwav session") -> tuple[dict, list[str]]
                 "kind": "Audio",
             })
     markers = []
-    for m in doc.get("markers") or []:
-        at = int(m.get("at") or 0)
-        end = int(m.get("end") or at)
+    points = [(m, m.get("at"), m.get("end")) for m in doc.get("markers") or []] + [(r, r.get("start"), r.get("end")) for r in doc.get("regions") or []]
+    for m, first, last in points:
+        at = int(first or 0)
+        end = int(last or at)
         markers.append({"OTIO_SCHEMA": "Marker.2", "name": str(m.get("label") or ""), "metadata": {"formwav": {"id": m.get("id")}}, "marked_range": _range(at, max(0, end - at), rate), "color": "RED" if end > at else "GREEN", "comment": str(m.get("comment") or "")})
     stack = {"OTIO_SCHEMA": "Stack.1", "name": "tracks", "metadata": {}, "source_range": None, "effects": [], "markers": markers, "enabled": True, "children": tracks}
     return {"OTIO_SCHEMA": "Timeline.1", "name": name, "metadata": {"formwav": {"sampleRate": rate}}, "global_start_time": _rt(0, rate), "tracks": stack}, used

@@ -2,7 +2,9 @@
 
 Living log of all comment content, explainers, rationale, TODOs and removed code for the Rust side. Source files stay comment-free per dev-rules `sub-skills/hashout-log/SUB-SKILL.md`; everything they would have said lives here. Read this first, then edit code surgically.
 
-Current build version: v2.49.1
+Current build version: v2.50.0
+Last updated: 2026-12-26 · v2.50.0, no native change: the version only.
+Last updated: 2026-12-25 · v2.49.2: WAV files read from disk and past 4 GB (#wav-files), long sources in pages (#source-pages), what a capture says of itself (#input-says), other threads run while the core works (#detached-core), a render ends when a plug-in stops (#render-stops), mono LV2 effects on both channels (#lv2-twin) and the scan's lines (#scan-lines).
 Last updated: 2026-12-23 · v2.49.1, no native change: the version only.
 Last updated: 2026-12-21 · v2.49.0, no native change: the version only.
 Last updated: 2026-12-21 · v2.48.6, no native change: the version only (../backend/HASHOUT_LOG.md#stdin-deadlock).
@@ -66,6 +68,13 @@ native/
 
 ## Table of contents
 
+- [The scan prints each file as it is done (v2.49.2)](#scan-lines)
+- [A render ends when one of its plug-ins stops (v2.49.2)](#render-stops)
+- [The core lets other threads run while it works (v2.49.2)](#detached-core)
+- [A mono LV2 effect on a track runs once a channel (v2.49.2)](#lv2-twin)
+- [WAV files read from disk: RF64, unfinished headers, peaks a block at a time (v2.49.2)](#wav-files)
+- [A long source held in pages, any pages in any order (v2.49.2)](#source-pages)
+- [What a capture says of itself, and every input sample type (v2.49.2)](#input-says)
 - [A plug-in's own editor on the live instance that plays (v2.48.0)](#live-editor)
 - [The engine finds the helper that plays a plug-in, and moves a CLAP insert into one (v2.48.0)](#live-editor-engine)
 - [Plug-in instruments as note sources on the native output (v2.42.0)](#note-plugins)
@@ -103,6 +112,70 @@ native/
 - [Plug-in host and helper fixes (v2.26.2)](#host-fixes-2-26-2)
 
 ---
+
+## formwav-host/src/offline.rs, main.rs · The scan prints each file as it is done (v2.49.2) {#scan-lines}
+
+- refers-to: formwav-host/src/offline.rs :: `scan`, `stamp`; main.rs :: the `scan` command; ../backend/HASHOUT_LOG.md#scan-lines
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- `fwhost scan` printed its array at the end, so an engine that stopped waiting got nothing. It prints one entry a line, flushed after each file, with the separators at the line starts, so the whole is still one JSON array and every line is complete when it arrives. A file with no plug-ins gives an empty line, which tells the reader that the scan goes on.
+- With FWHOST_SCAN_KNOWN (a file of stamps, one a line) each file is told first as `{"file": stamp, "known": ...}` and a known one is not read. The stamp of a bundle counts the files in its own folder, in Contents and in Contents' folders but Resources, since a folder's own date does not move when a binary inside it is replaced.
+
+## formwav-dsp/src/fx.rs, helper.rs, plugin.rs, render.rs, python.rs · A render ends when one of its plug-ins stops (v2.49.2) {#render-stops}
+
+- refers-to: fx.rs :: `Insert::failed`; helper.rs :: `HelperInsert::failed`, `RENDER_WAIT`, `Io::piece`; plugin.rs :: `ClapInsert::failed`; render.rs :: `failed_insert`; python.rs :: `still_whole`, `CHECK_BLOCKS`, `mix`; ../backend/app/services/render.py :: `core_mix`; ../backend/app/services/plugins.py :: `insert_label`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- An insert that fails passes its signal through, which is right while playing. A render used the same code and nobody asked afterwards, so an export went on without the plug-in and reported success. A render asks every 1024 blocks and at its end, and ends with an error; playback is unchanged.
+- A helper that hangs was waited for without a limit. In a render each block has 60 s now, and one that takes longer counts as stopped.
+- The core knows an insert only by its path (for a helper, its command line), so the engine puts the plug-in's name in the message, also when a plug-in will not start.
+
+## formwav-dsp/src/python.rs · The core lets other threads run while it works (v2.49.2) {#detached-core}
+
+- refers-to: python.rs :: `render` (`mix`), `peaks`, `loudness`, `true_peak` (`planar`), `onsets`, `render_notes`, `render_sampled`, `render_multisampled`, `render_instrument`, `process_chain` (`run_chain`), `NativeOutput.load_wav`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- Each of these held Python's lock from its first line to its last, so while a long mix was rendered or a file measured the engine answered nothing: no waveforms, no pieces for a long file that plays, no position from the native output. The Rust work runs in `py.detach` now. The sources are read in place, as slices of the bytes objects the call holds.
+- `mix` and `run_chain` are the old bodies, moved out as they were, since a closure of that length would have to be indented anew. They report failures as text, because a Python error cannot be made without the lock.
+- Two renders can run at once now, where the lock had put them one after the other; each has its own player, and loading a CLAP library has its own lock (plugin.rs `LOADED`).
+
+## formwav-lv2/fwlv2.c · A mono LV2 effect on a track runs once a channel (v2.49.2) {#lv2-twin}
+
+- refers-to: fwlv2.c :: `Twin`, `twin_for`, `twin_run`, `live` (`twin`, `summed`, `right`)
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- `live` gave a plug-in's one input the left channel and copied its one output to both sides, so on a stereo track the right was lost and the rest became mono, live and in exports, while `run` (the same plug-in applied to a clip) runs it once a channel. A one in, one out effect has a second instance for the right now, run after the first over the same frames, the latency block too, so both stay in step.
+- The second instance reads the first one's control inputs and CV blocks and a copy of its atom inputs, so the editor's changes reach both; its meters and atom outputs go nowhere. An editor that writes into the instance itself (instance access) changes the left alone.
+- One input and two or more outputs: the input hears the average of left and right. A second instance that will not start falls back to that too.
+- Checked on Linux with a made mono plug-in (a gain and a sample of delay) in the helper's own protocol: right only, left only and both, fixed blocks, a saved state; 1.0 in and 0.0 out on the right before.
+
+## formwav-dsp/src/wav.rs, peaks.rs, python.rs, formwav-host/src/wav.rs · WAV files read from disk (v2.49.2) {#wav-files}
+
+- refers-to: wav.rs :: `layout` (now told the file's whole length beside the bytes it is given), `planar`, `file_layout`, `probe_wav_file`, `wav_file_blocks`; peaks.rs :: `peak_pyramid_file`, `reduce`; python.rs :: `probe_file`, `peaks_file`, `level_tuples`; formwav-host/src/wav.rs :: `read`, `write`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- Importing a file asked the core for its format and its peaks with the whole file in memory, and the peaks decoded it a second time: 5.5 GB by count for a two hour stereo file. `probe_file` reads the header alone (64 KB, more only when the chunks before the samples are longer), and `peaks_file` holds one block of 262144 frames.
+- A float WAV over 4 GB (three hours of stereo at 48 kHz) is RF64: the data size reads 0xFFFFFFFF and the ds64 chunk holds it. 0xFFFFFFFF without a ds64, and 0, mean the writer never came back to fill it in: the samples are what is there. fwhost follows the same rules, where a size of 0 gave a plug-in no audio at all.
+- Checked: both readers over a plain file, sizes 0 and 0xFFFFFFFF, RF64, 300 KB before the samples and an empty file, samples and peaks equal to the whole-file way; the two hour file in ../backend/HASHOUT_LOG.md#long-files.
+
+## formwav-dsp/src/render.rs, wasm.rs · A long source held in pages (v2.49.2) {#source-pages}
+
+- refers-to: render.rs :: `SourcePages`, `Player.pages`, `alloc_source_pages`, `write_page`, `release_page`, `mix_one` (the read through `at`); wasm.rs :: `fw_source_alloc_window` (a page length more), `fw_source_release`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- The ring behind a windowed source holds one stretch of the file, so a loop's start and its end, or two far parts of one file, could never be there together, and whatever the ring did not hold played as silence. A paged source holds any pages: the page asks for them, the core keeps the table and the free slots. A page written with no slot free is refused rather than pushing another out, so what is let go is always the caller's choice (../frontend/HASHOUT_LOG.md#window-pieces).
+- The ring stays for note sources, which are filled in order as they play.
+- Checked: in the built wasm, six pages written out of order and read back sample by sample, across a page's edge and at the file's short last page; a page released and its slot used again.
+
+## formwav-dsp/src/native.rs, python.rs · What a capture says of itself, and every input sample type (v2.49.2) {#input-says}
+
+- refers-to: native.rs :: `InputShared` (`captured`, `heard`, `failed`), `ends_input`, `input_rank`, `STALLED`, `NativeInput::captured`, `NativeInput::failure`, `NativeInput::open`; python.rs :: `PyNativeInput`
+- kind: fix
+- logged: v2.49.2 · 2026-12-25
+- `captured` is the take's length at the moment of asking: the frames delivered plus the time since the last block. Counting blocks alone would be up to a block (21 ms at 48 kHz) behind, and differently each time.
+- `failure` is set by the stream errors that end an input (the device gone, the stream invalid, the host away, access withdrawn), and by two seconds without a block, which is how some drivers show an unplugged device. An overrun, a reroute or a refused realtime priority is not an end.
+- Input took float, 32 and 16-bit samples, output every type: an interface that lists only 24-bit was refused. Inputs now take the same types as outputs. The choice takes a type it can read first, then the most channels, then the widest type, where a type it could not read used to win by coming last.
+- Not met on hardware here: the capture was compiled, and its callers run against a stand-in device.
 
 ## formwav-host/src/live_editor.rs (new), live.rs, window.rs, editors.rs, main.rs, formwav-lv2/fwlv2.c · A plug-in's own editor on the live instance that plays (v2.48.0) {#live-editor}
 

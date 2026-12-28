@@ -233,17 +233,25 @@ async def native(ws: WebSocket) -> None:
 # The comparison's Multitrack recording row: capture through the engine, every channel of an interface (a browser's
 # capture stops at two). One recording at a time; a thread drains the take every quarter second into a file per track
 # (the channels that track records), so a long take with many channels never sits whole in memory.
+import logging  # noqa: E402
+import shutil  # noqa: E402
 import struct  # noqa: E402
 import tempfile  # noqa: E402
 import threading  # noqa: E402
 import time  # noqa: E402
+import uuid  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 from fastapi import HTTPException  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
-_rec: dict = {"input": None}
+from ..core.paths import data_dir  # noqa: E402
+
+_rec: dict = {"now": None}
+_ended: dict[str, dict] = {}
 _rec_lock = threading.Lock()
+WATCHED_SECONDS, UNWATCHED_SECONDS = 90, 900
+HEADER_BYTES = 80
 
 
 class RecordTrack(BaseModel):
@@ -257,6 +265,7 @@ class RecordStart(BaseModel):
     rate: int = 48000
     deviceChannels: int | None = None  # the interface's width, as an I/O set-up names it; the most it offers when absent
     tracks: list[RecordTrack]
+    watched: bool = False  # the caller asks for /record/levels while it records, so its silence means it has gone
 
 
 def _capture() -> object:
@@ -267,20 +276,90 @@ def _capture() -> object:
 
 
 def _drain(rec: dict, raw: bytes) -> None:
-    """Interleaved frames from the device, split into each track's channels and appended to its file."""
+    """Interleaved frames from the device, split into each track's channels and appended to its file. What a full disk
+    would not take waits, whole and in order, for the next call."""
     import numpy as np
 
-    if not raw:
-        return
-    x = np.frombuffer(raw, dtype="<f4").reshape(-1, rec["channels"])
-    for t in rec["tracks"]:
-        rec["files"][t.trackId].write(np.ascontiguousarray(x[:, t.channels]).tobytes())
+    if raw:
+        rec["waiting"].append(raw)
+    while rec["waiting"]:
+        x = np.frombuffer(rec["waiting"][0], dtype="<f4").reshape(-1, rec["channels"])
+        for t in rec["tracks"]:
+            f = rec["files"][t.trackId]
+            f.seek(HEADER_BYTES + rec["frames"] * 4 * len(t.channels))
+            part = memoryview(np.ascontiguousarray(x[:, t.channels])).cast("B")
+            while part:
+                part = part[f.write(part):]
+        rec["frames"] += x.shape[0]
+        rec["waiting"].pop(0)
 
 
-def _wav_f32(path: Path, channels: int, rate: int) -> bytes:
-    data = path.read_bytes()
-    header = b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 3, channels, rate, rate * 4 * channels, 4 * channels, 32)
-    return header + b"data" + struct.pack("<I", len(data)) + data
+def _header(channels: int, rate: int, frames: int = 0) -> bytes:
+    """A float WAV's header, always HEADER_BYTES long. Without frames it reads as unfinished (all that follows is the
+    take, should nobody get to finish it); past 4 GB it is RF64."""
+    width = 4 * channels
+    size = frames * width
+    fmt = b"fmt " + struct.pack("<IHHIIHH", 16, 3, channels, rate, rate * width, width, 32)
+    if HEADER_BYTES + size > 0xFFFFFFFF:
+        ds64 = b"ds64" + struct.pack("<IQQQI", 28, HEADER_BYTES - 8 + size, size, frames, 0)
+        return b"RF64" + struct.pack("<I", 0xFFFFFFFF) + b"WAVE" + ds64 + fmt + b"data" + struct.pack("<I", 0xFFFFFFFF)
+    return b"RIFF" + struct.pack("<I", HEADER_BYTES - 8 + size) + b"WAVEJUNK" + struct.pack("<I28x", 28) + fmt + b"data" + struct.pack("<I", size)
+
+
+def _store(rec: dict) -> list[dict]:
+    """The take ended, if it still runs, and each track's file moved into the media store. A failure keeps everything
+    where it is, so asking again goes on from there."""
+    with rec["lock"]:
+        try:
+            if rec["input"] is not None:
+                rec["stop"].set()
+                rec["thread"].join()
+                rest = rec["input"].stop()
+                rec["input"].close()
+                rec["input"] = None
+                if rest:
+                    rec["waiting"].append(rest)
+            _drain(rec, b"")
+            for t in rec["tracks"]:
+                if t.trackId in rec["stored"]:
+                    continue
+                f = rec["files"][t.trackId]
+                if not f.closed:
+                    f.seek(0)
+                    f.write(_header(len(t.channels), rec["rate"], rec["frames"]))
+                    f.close()
+                label = t.name or f"input {'+'.join(str(c + 1) for c in t.channels)}"
+                rec["stored"][t.trackId] = media.import_wav_file(f"{label} (native take).wav", Path(f.name))
+        except OSError as err:
+            raise HTTPException(507, f"the recording could not be stored: {media.disk_reason(err)}; it is kept in this folder: {rec['folder']}") from err
+        shutil.rmtree(rec["folder"], ignore_errors=True)
+        return [{"trackId": t.trackId, "channels": t.channels, "media": rec["stored"][t.trackId]} for t in rec["tracks"]]
+
+
+def _discard(rec: dict) -> None:
+    with rec["lock"]:
+        rec["stop"].set()
+        rec["thread"].join()
+        if rec["input"] is not None:
+            rec["input"].close()
+            rec["input"] = None
+        for f in rec["files"].values():
+            f.close()
+        shutil.rmtree(rec["folder"], ignore_errors=True)
+
+
+def _end_left() -> None:
+    """A take whose window has gone ends the way its own stop would have ended it, its audio in the media store."""
+    with _rec_lock:
+        rec = _rec["now"]
+        if rec is None or time.monotonic() < rec["until"]:
+            return
+        _rec["now"] = None
+        _ended[rec["id"]] = rec
+    try:
+        _store(rec)
+    except HTTPException as err:
+        logging.getLogger("formwav").warning("a take left recording: %s", err.detail)
 
 
 @router.get("/inputs")
@@ -298,9 +377,10 @@ def record_start(body: RecordStart) -> dict:
     core = _capture()
     if not body.tracks or any(not t.channels or min(t.channels) < 0 for t in body.tracks):
         raise HTTPException(422, "each track names the channels it records")
+    _end_left()
     with _rec_lock:
-        if _rec["input"] is not None:
-            raise HTTPException(409, "a native take is already recording")
+        if _rec["now"] is not None:
+            raise HTTPException(409, "the engine is already recording for another window")
         try:
             inp = core.NativeInput(body.rate, body.device, body.deviceChannels)
         except ValueError as err:
@@ -309,50 +389,64 @@ def record_start(body: RecordStart) -> dict:
         if inp.channels < need:
             inp.close()
             raise HTTPException(422, f"{inp.device} has {inp.channels} channels; channel {need} was asked for")
-        scratch = Path(tempfile.mkdtemp(prefix="formwav-capture-"))
-        rec = {"input": inp, "channels": inp.channels, "rate": inp.rate, "device": inp.device, "tracks": body.tracks, "scratch": scratch,
-               "files": {t.trackId: open(scratch / f"{t.trackId}.f32", "wb") for t in body.tracks}, "stop": threading.Event()}
+        try:
+            (data_dir() / "captures").mkdir(parents=True, exist_ok=True)
+            folder = Path(tempfile.mkdtemp(prefix=time.strftime("%Y-%m-%d_%H.%M_"), dir=data_dir() / "captures"))
+            files = {t.trackId: open(folder / f"{i + 1}.wav", "wb", buffering=0) for i, t in enumerate(body.tracks)}
+            for t in body.tracks:
+                files[t.trackId].write(_header(len(t.channels), inp.rate))
+        except OSError as err:
+            inp.close()
+            raise HTTPException(507, f"the audio could not be written to the disk: {media.disk_reason(err)}") from err
+        rec = {"id": uuid.uuid4().hex, "input": inp, "channels": inp.channels, "rate": inp.rate, "device": inp.device, "tracks": body.tracks, "folder": folder,
+               "files": files, "frames": 0, "waiting": [], "unwritten": None, "stored": {}, "lock": threading.Lock(), "stop": threading.Event(),
+               "until": time.monotonic() + (WATCHED_SECONDS if body.watched else UNWATCHED_SECONDS)}
 
         def drainer() -> None:
             while not rec["stop"].wait(0.25):
-                _drain(rec, inp.drain())
+                try:
+                    _drain(rec, inp.drain())
+                    rec["unwritten"] = None
+                except OSError as err:
+                    rec["unwritten"] = media.disk_reason(err)
 
         inp.start()
         rec["started"] = time.time()
         rec["thread"] = threading.Thread(target=drainer, name="formwav-capture-drain", daemon=True)
         rec["thread"].start()
-        _rec.update(rec)
-        return {"started": rec["started"], "device": inp.device, "channels": inp.channels, "rate": inp.rate}
+        _rec["now"] = rec
+        return {"take": rec["id"], "started": rec["started"], "device": inp.device, "channels": inp.channels, "rate": inp.rate}
 
 
 @router.get("/record/levels")
-def record_levels() -> dict:
+def record_levels(take: str | None = None) -> dict:
+    """What the take is doing: its channels' peaks, the frames it holds at this moment, why its input gives nothing more
+    (`failed`) and why the disk does not take what it gives (`unwritten`)."""
     with _rec_lock:
-        inp = _rec["input"]
-        return {"recording": inp is not None, "peaks": inp.peaks() if inp is not None else []}
+        rec = _rec["now"]
+        if rec is None or take not in (None, rec["id"]):
+            return {"recording": False, "peaks": [], "captured": None, "failed": None, "unwritten": None}
+        if take:
+            rec["until"] = time.monotonic() + WATCHED_SECONDS
+        inp = rec["input"]
+        return {"recording": True, "peaks": inp.peaks(), "captured": inp.captured(), "failed": inp.failure(), "unwritten": rec["unwritten"]}
 
 
 @router.post("/record/stop")
-def record_stop() -> dict:
-    """Ends the take: each track's channels become a float WAV in the media store, with the take's start (engine clock)."""
+def record_stop(take: str | None = None, discard: bool = False) -> dict:
+    """Ends the take: each track's channels become a float WAV in the media store, with the take's start (engine clock).
+    Asked again for the same take it answers the same, or stores what an earlier try could not; `discard` drops it."""
     with _rec_lock:
-        rec = dict(_rec)
-        if rec["input"] is None:
+        rec = _rec["now"]
+        if rec is not None and take in (None, rec["id"]):
+            _rec["now"] = None
+            _ended[rec["id"]] = rec
+        else:
+            rec = _ended.get(take or "")
+        if rec is None:
             raise HTTPException(409, "no native take is recording")
-        _rec.clear()
-        _rec["input"] = None
-    rec["stop"].set()
-    rec["thread"].join()
-    inp = rec["input"]
-    _drain(rec, inp.stop())
-    inp.close()
-    takes = []
-    for t in rec["tracks"]:
-        f = rec["files"][t.trackId]
-        f.close()
-        data = _wav_f32(Path(f.name), len(t.channels), rec["rate"])
-        label = t.name or f"input {'+'.join(str(c + 1) for c in t.channels)}"
-        takes.append({"trackId": t.trackId, "channels": t.channels, "media": media.import_wav(f"{label} (native take).wav", data)})
-        Path(f.name).unlink(missing_ok=True)
-    rec["scratch"].rmdir()
-    return {"started": rec["started"], "device": rec["device"], "rate": rec["rate"], "takes": takes}
+    if discard:
+        _discard(rec)
+        _ended.pop(rec["id"], None)
+        return {"take": rec["id"], "started": rec["started"], "device": rec["device"], "rate": rec["rate"], "takes": []}
+    return {"take": rec["id"], "started": rec["started"], "device": rec["device"], "rate": rec["rate"], "takes": _store(rec)}

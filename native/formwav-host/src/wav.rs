@@ -11,16 +11,28 @@ pub struct Audio {
 pub fn read(path: &str) -> Result<Audio, String> {
     let mut bytes = Vec::new();
     std::fs::File::open(path).and_then(|mut f| f.read_to_end(&mut bytes)).map_err(|e| format!("could not read {path}: {e}"))?;
-    if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+    if bytes.len() < 12 || !matches!(&bytes[0..4], b"RIFF" | b"RF64") || &bytes[8..12] != b"WAVE" {
         return Err(format!("{path} is not a WAV file"));
     }
     let (mut format, mut channels, mut rate, mut bits, mut data) = (0u16, 0usize, 0u32, 0u16, None);
     let mut pos = 12;
+    let mut long = 0;
     while pos + 8 <= bytes.len() {
         let id = &bytes[pos..pos + 4];
-        let size = u32::from_le_bytes(bytes[pos + 4..pos + 8].try_into().unwrap()) as usize;
-        let body = &bytes[pos + 8..(pos + 8 + size).min(bytes.len())];
-        if id == b"fmt " && body.len() >= 16 {
+        let mut size = u32::from_le_bytes(bytes[pos + 4..pos + 8].try_into().unwrap()) as usize;
+        let available = bytes.len() - pos - 8;
+        if id == b"data" {
+            if size == u32::MAX as usize {
+                size = long;
+            }
+            if size == 0 || size > available {
+                size = available;
+            }
+        }
+        let body = &bytes[pos + 8..pos + 8 + size.min(available)];
+        if id == b"ds64" && body.len() >= 16 {
+            long = u64::from_le_bytes(body[8..16].try_into().unwrap()) as usize;
+        } else if id == b"fmt " && body.len() >= 16 {
             format = u16::from_le_bytes([body[0], body[1]]);
             channels = u16::from_le_bytes([body[2], body[3]]) as usize;
             rate = u32::from_le_bytes(body[4..8].try_into().unwrap());
@@ -54,10 +66,10 @@ pub fn read(path: &str) -> Result<Audio, String> {
 pub fn write(path: &str, audio: &Audio) -> Result<(), String> {
     let channels = audio.channels.len();
     let frames = audio.channels.first().map_or(0, |c| c.len());
-    let data_len = (frames * channels * 4) as u32;
-    let mut out = Vec::with_capacity(44 + data_len as usize);
+    let data_len = u32::try_from(frames * channels * 4).unwrap_or(u32::MAX);
+    let mut out = Vec::with_capacity(44 + frames * channels * 4);
     out.extend_from_slice(b"RIFF");
-    out.extend_from_slice(&(36 + data_len).to_le_bytes());
+    out.extend_from_slice(&data_len.saturating_add(36).to_le_bytes());
     out.extend_from_slice(b"WAVEfmt ");
     out.extend_from_slice(&16u32.to_le_bytes());
     out.extend_from_slice(&3u16.to_le_bytes());

@@ -1,0 +1,9 @@
+{
+  "These note clips could not be rendered": "Klip not ini tidak dapat dirender",
+  "Could not export": "Tidak dapat mengekspor",
+  "Could not consolidate": "Tidak dapat menjalankan Consolidate",
+  "Could not commit": "Tidak dapat commit",
+  "These note clips could not be rendered: {a}": "Klip not ini tidak dapat dirender: {a}",
+  "These note clips could not be rendered: {a}, {b}": "Klip not ini tidak dapat dirender: {a}, {b}",
+  "These note clips could not be rendered: {a}, {b}, {c}": "Klip not ini tidak dapat dirender: {a}, {b}, {c}"
+}

@@ -24144,6 +24144,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 [[ end file backend/app/services/cmudict/LICENSE ]]
 
 ==============================================================================
+vendored: formsync 0.1.0
+Licence: Apache-2.0
+Source: https://github.com/nodemode-dev/formai-binaries/releases/tag/formsync-0.1.0
+Note: Fetched by setup/formsync.py, checked against the sha256 in backend/formsync.json, unpacked into backend/vendor/formsync and frozen into the engine. The same owner and licence as formwav: its licence text is formwav's LICENSE.
+
+==============================================================================
 vendored: libnyquist 2.4.2
 Licence: LicenseRef-Nyquist (BSD-style)
 Source: https://www.cs.cmu.edu/~music/nyquist/

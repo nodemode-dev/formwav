@@ -1,7 +1,10 @@
+import errno
 import hashlib
+import io
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -16,7 +19,8 @@ except ImportError:
     core = None
 
 MEDIA_ID = re.compile(r"^[0-9a-f]{64}$")
-MAX_IMPORT_BYTES = int(os.environ.get("FORMWAV_MAX_IMPORT_MB", "2048")) * 1024 * 1024
+VIDEO_SUFFIX = re.compile(r"^\.[a-z0-9.]{1,12}\Z")
+MAX_IMPORT_BYTES = int(os.environ.get("FORMWAV_MAX_IMPORT_MB", "16384")) * 1024 * 1024
 
 
 class CoreMissing(RuntimeError):
@@ -66,44 +70,101 @@ def _check_id(media_id: str) -> None:
         raise MediaError("a media id is 64 lowercase hex characters")
 
 
-def import_wav(name: str, data: bytes) -> dict:
+def import_wav(name: str, data: bytes, carried: dict | None = None) -> dict:
+    """Stores a WAV; `carried` is what a session's own entry for it knows that the WAV itself does not say."""
     native = _require_core()
-    if len(data) > MAX_IMPORT_BYTES:
-        raise MediaError("the file is larger than FORMWAV_MAX_IMPORT_MB allows")
     try:
-        rate, channels, frames, fmt = native.probe(data)
+        probed = native.probe(data)
     except ValueError as err:
         raise MediaError(f"not a readable WAV file: {err}") from err
     media_id = hashlib.sha256(data).hexdigest()
-    folder = media_dir()
-    audio = folder / f"{media_id}.wav"
+    audio = media_dir() / f"{media_id}.wav"
     if not audio.exists():
         _write_atomic(audio, data)
-    info = {"id": media_id, "name": name, "sampleRate": rate, "channels": channels, "frames": frames, "format": fmt, **_bwf_meta(data, rate)}
-    meta = folder / f"{media_id}.json"
-    payload = json.dumps(info).encode()
+    return _record(media_id, name, probed, _bwf_meta(io.BytesIO(data), probed[0]), carried)
+
+
+def import_wav_file(name: str, path: Path, carried: dict | None = None) -> dict:
+    """`import_wav` for a WAV on disk, which is moved into the store: read in blocks, never whole."""
+    native = _require_core()
     try:
-        same = meta.read_bytes() == payload
-    except OSError:
-        same = False
-    if not same:
-        _write_atomic(meta, payload)
+        probed = native.probe_file(str(path))
+    except ValueError as err:
+        raise MediaError(f"not a readable WAV file: {err}") from err
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        said = _bwf_meta(fh, probed[0])
+        fh.seek(0)
+        while block := fh.read(1 << 20):
+            digest.update(block)
+    media_id = digest.hexdigest()
+    audio = media_dir() / f"{media_id}.wav"
+    if not audio.exists():
+        _move_in(path, audio)
+    return _record(media_id, name, probed, said, carried)
+
+
+def _move_in(path: Path, target: Path) -> None:
+    with open(path, "rb+") as fh:
+        os.fsync(fh.fileno())
+    try:
+        _replace(str(path), target)
+    except OSError as err:
+        if err.errno != errno.EXDEV:
+            raise
+        fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=".tmp-")
+        os.close(fd)
+        try:
+            shutil.copyfile(path, tmp)
+            _replace(tmp, target)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+
+
+def _record(media_id: str, name: str, probed: tuple, said: dict, carried: dict | None) -> dict:
+    rate, channels, frames, fmt = probed
+    meta = media_dir() / f"{media_id}.json"
+    try:
+        old = json.loads(meta.read_bytes())
+    except (OSError, ValueError):
+        old = {}
+    known = old if isinstance(old, dict) else {}
+    info = {**_carried(carried), **known, "id": media_id, "name": name, "sampleRate": rate, "channels": channels, "frames": frames, "format": fmt, **said}
+    if info != old:
+        _write_atomic(meta, json.dumps(info).encode())
     return info
 
 
-def _bwf_meta(data: bytes, rate: int) -> dict:
+def _carried(entry: object) -> dict:
+    if not isinstance(entry, dict):
+        return {}
+    out = {k: entry[k][:200] for k in ("tape", "scene", "take") if isinstance(entry.get(k), str)}
+    if isinstance(entry.get("timecode"), (int, float)):
+        out["timecode"] = entry["timecode"]
+    if isinstance(entry.get("video"), str) and VIDEO_SUFFIX.match(entry["video"]):
+        out["video"] = entry["video"]
+    return out
+
+
+def _bwf_meta(fh, rate: int) -> dict:
     """PT-31: a field recorder's broadcast WAV metadata: the bext chunk's TimeReference (samples since midnight, at
     byte 338 of the chunk) as `timecode` in seconds, and iXML's TAPE, SCENE and TAKE when present; {} for other WAVs."""
     import re
 
     out: dict = {}
-    if len(data) < 12 or data[:4] not in (b"RIFF", b"RF64") or data[8:12] != b"WAVE":
+    head = fh.read(12)
+    if head[:4] not in (b"RIFF", b"RF64") or head[8:12] != b"WAVE":
         return out
-    i = 12
-    while i + 8 <= len(data):
-        cid, size = data[i : i + 4], int.from_bytes(data[i + 4 : i + 8], "little")
-        body = data[i + 8 : i + 8 + min(size, 1 << 20)] if cid in (b"bext", b"iXML") else b""
-        if cid == b"bext" and len(body) >= 346 and rate > 0:
+    long = 0
+    while len(chunk := fh.read(8)) == 8:
+        cid, size = chunk[:4], int.from_bytes(chunk[4:], "little")
+        if cid == b"data" and size == 0xFFFFFFFF:
+            size = long
+        body = fh.read(min(size, 1 << 20)) if cid in (b"bext", b"iXML", b"ds64") else b""
+        if cid == b"ds64":
+            long = int.from_bytes(body[8:16], "little")
+        elif cid == b"bext" and len(body) >= 346 and rate > 0:
             out["timecode"] = int.from_bytes(body[338:346], "little") / rate
         elif cid == b"iXML":
             text = body.decode("utf-8", "replace")
@@ -111,9 +172,9 @@ def _bwf_meta(data: bytes, rate: int) -> dict:
                 hit = re.search(rf"<{tag}>([^<]*)</{tag}>", text)
                 if hit and hit.group(1).strip():
                     out[key] = hit.group(1).strip()
-        if cid == b"data" and size > len(data):  # an unsized data chunk ends the walk
+        if cid == b"data" and size == 0:  # an unsized data chunk ends the walk
             break
-        i += 8 + size + (size & 1)
+        fh.seek(size + (size & 1) - len(body), 1)
     return out
 
 
@@ -160,7 +221,7 @@ def _has_video(path: Path) -> bool:
     return any(not (s.get("disposition") or {}).get("attached_pic") for s in streams)
 
 
-def _transcode(src: Path, out: Path, rate: int, channels: int) -> bytes:
+def _transcode(src: Path, out: Path, rate: int, channels: int) -> Path:
     """Decodes `src` to 32-bit float WAV at `rate`: resampled with soxr (ffmpeg's own resampler if soxr is missing),
     mono kept mono, more than two channels downmixed to stereo. Output goes to a file, as a WAV header needs a seekable target."""
     import subprocess
@@ -168,10 +229,10 @@ def _transcode(src: Path, out: Path, rate: int, channels: int) -> bytes:
     detail = ""
     for resampler in ("soxr:precision=28", "swr"):
         cmd = [_tool("ffmpeg"), "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", str(src), "-map", "0:a:0", "-vn",
-               "-af", f"aresample={rate}:resampler={resampler}", "-ac", str(min(channels, 2)), "-c:a", "pcm_f32le", str(out)]
-        done = subprocess.run(cmd, capture_output=True, timeout=900)
+               "-af", f"aresample={rate}:resampler={resampler}", "-ac", str(min(channels, 2)), "-c:a", "pcm_f32le", "-rf64", "auto", str(out)]
+        done = subprocess.run(cmd, capture_output=True, timeout=3600)
         if done.returncode == 0 and out.exists() and out.stat().st_size > 44:
-            return out.read_bytes()
+            return out
         detail = done.stderr.decode(errors="replace").strip()[-300:]
     raise MediaError(f"could not decode this file: {detail}")
 
@@ -179,50 +240,61 @@ def _transcode(src: Path, out: Path, rate: int, channels: int) -> bytes:
 def import_audio(name: str, data: bytes, rate: int | None = None) -> dict:
     """Imports any audio (or the audio of a video) at `rate`, the session's rate. With no session yet, a file at a
     standard rate keeps it and anything else becomes 48 kHz. A WAV already at the target rate is stored byte for byte."""
-    import tempfile
-
-    native = _require_core()
+    _require_core()
     if len(data) > MAX_IMPORT_BYTES:
-        raise MediaError("the file is larger than FORMWAV_MAX_IMPORT_MB allows")
+        raise MediaError(too_large(len(data)))
+    fd, tmp = tempfile.mkstemp(dir=media_dir(), prefix=".tmp-")
     try:
-        wav_rate = native.probe(data)[0]
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        return import_audio_file(name, Path(tmp), rate)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
+def too_large(size: int, most: int | None = None) -> str:
+    return f"this file is {size / 2**30:.1f} GB; formwav imports files of up to {(most or MAX_IMPORT_BYTES) / 2**30:g} GB"
+
+
+def disk_reason(err: OSError) -> str:
+    return "the disk is full" if err.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", None)) else err.strerror or str(err)
+
+
+def import_audio_file(name: str, path: Path, rate: int | None = None) -> dict:
+    """`import_audio` for a file on disk, which it uses up."""
+    native = _require_core()
+    try:
+        wav_rate = native.probe_file(str(path))[0]
         if (rate is None and wav_rate in STANDARD_RATES) or wav_rate == rate:
-            return import_wav(name, data)
+            return import_wav_file(name, path)
     except ValueError:
         pass
     suffix = "".join(c for c in Path(name).suffix[:12].lower() if c.isalnum() or c == ".") or ".mp4"
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(dir=media_dir(), prefix=".tmp-") as tmp:
         src = Path(tmp) / ("source" + suffix)
-        src.write_bytes(data)
+        _replace(str(path), src)
         native_rate, channels = _probe_stream(src)
         target = rate or (native_rate if native_rate in STANDARD_RATES else 48000)
-        wav = _transcode(src, Path(tmp) / "decoded.wav", target, channels)
-        picture = _has_video(src)
-    info = import_wav(name, wav)
-    if picture:
-        # AP-02: the video kept beside its audio and named in the record, so the edited audio can be written back
-        _write_atomic(media_dir() / f"{info['id']}.video{suffix}", data)
-        info = {**info, "video": suffix}
-        _write_atomic(media_dir() / f"{info['id']}.json", json.dumps(info).encode())
+        with open(src, "rb") as fh:
+            said = _bwf_meta(fh, native_rate)
+        info = import_wav_file(name, _transcode(src, Path(tmp) / "decoded.wav", target, channels), said)
+        if _has_video(src):
+            # AP-02: the video kept beside its audio and named in the record, so the edited audio can be written back
+            _move_in(src, media_dir() / f"{info['id']}.video{suffix}")
+            info = {**info, "video": suffix}
+            _write_atomic(media_dir() / f"{info['id']}.json", json.dumps(info).encode())
     return info
 
 
 def resample_media(media_id: str, rate: int) -> dict:
     """A stored media file converted to `rate` (a new media id); the original is kept."""
-    import tempfile
-
     info = media_info(media_id)
     if info["sampleRate"] == rate:
         return info
-    with tempfile.TemporaryDirectory() as tmp:
-        wav = _transcode(media_dir() / f"{media_id}.wav", Path(tmp) / "resampled.wav", rate, int(info["channels"]))
-    out = import_wav(info["name"], wav)
     # PT-31: the transcode drops the bext and iXML chunks, so a recorder file's timecode and tape carry over here
     carried = {k: info[k] for k in ("timecode", "tape", "scene", "take") if k in info}
-    if carried and any(k not in out for k in carried):
-        out = {**out, **carried}
-        _write_atomic(media_dir() / f"{out['id']}.json", json.dumps(out).encode())
-    return out
+    with tempfile.TemporaryDirectory(dir=media_dir(), prefix=".tmp-") as tmp:
+        return import_wav_file(info["name"], _transcode(media_dir() / f"{media_id}.wav", Path(tmp) / "resampled.wav", rate, int(info["channels"])), carried)
 
 
 def list_media(query: str = "", limit: int = 100, offset: int = 0) -> dict:
@@ -255,7 +327,7 @@ def media_info(media_id: str) -> dict:
 @lru_cache(maxsize=8)
 def _levels(media_id: str) -> tuple:
     native = _require_core()
-    return tuple(native.peaks((media_dir() / f"{media_id}.wav").read_bytes()))
+    return tuple(native.peaks_file(str(media_dir() / f"{media_id}.wav")))
 
 
 def peaks(media_id: str, samples_per_peak: int) -> tuple[int, int, int, bytes]:

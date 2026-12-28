@@ -1,0 +1,6 @@
+{
+  "Opened a copy of {a}: Save writes the copy, not the file it came from": "Åbnede en kopi af {a}: Gem skriver i kopien, ikke i den oprindelige fil",
+  "The file has changed since formwav opened it. Replace it with this session? What it holds now will be lost.": "Filen er ændret, siden formwav åbnede den. Erstat den med denne session? Det, den indeholder nu, går tabt.",
+  "Not saved: the file was kept as it is": "Ikke gemt: filen blev beholdt, som den er",
+  "Opened {a}; Saved sessions has a later version of it, from when Save wrote a copy": "Åbnede {a}; under Gemte sessioner ligger en nyere version fra dengang, Gem skrev i en kopi"
+}
