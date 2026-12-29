@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.50.1
+
+A small release for Android. On macOS, Windows and Linux nothing changes.
+
+### Changed
+
+- On Android the engine answers only FormWav's own window. Agents still go through its Allow question.
+
 ## 2.50.0
 
 FormWav lines up everything that was recorded at one event, from any number of devices, by its sound.
