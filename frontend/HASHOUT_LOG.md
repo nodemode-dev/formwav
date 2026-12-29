@@ -2,8 +2,8 @@
 
 Living log of all comment content, explainers, rationale, TODOs and removed code for the frontend. formwav's own source files stay comment-free per dev-rules `sub-skills/hashout-log/SUB-SKILL.md`; everything they would have said lives here. Files under `src/vendor/` are third-party copies kept verbatim, upstream comments included, so they can be resynced. Read this first, then edit code surgically.
 
-Current build version: v2.50.0
-Last updated: 2026-12-26 · v2.50.0: Line up by sound works over the whole session, with clock drift, progress, Cancel and a result for each clip (#line-up).
+Current build version: v2.50.1
+Last updated: 2026-12-29 · v2.50.1, no window change: the version only. 2026-12-26 · v2.50.0: Line up by sound works over the whole session, with clock drift, progress, Cancel and a result for each clip (#line-up).
 Last updated: 2026-12-25 · v2.49.2: takes held until they are placed (#takes-kept), long files in the browser's output (#window-pieces), sessions opened, saved and recovered without loss (#given-file, #opened-file, #autosave-slots, #one-open), and the editing commands keep what a clip and the session carry (#note-clip-trim, #time-every-lane, #copy-lanes, #warp-cut, #convert-all, #range-pitch).
 Last updated: 2026-12-23 · v2.49.1: the browser's right-click menu under one rule for every page (#browser-menu); Refresh, Back and closing no longer end a take unasked (#recording-guard).
 Last updated: 2026-12-21 · v2.49.0: menu keys, long lists, Preferences, Home's side panel and the dock's tour as the family has them (#family-pass).
