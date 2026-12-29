@@ -2,8 +2,8 @@
 
 Living log of all comment content, explainers, rationale, TODOs and removed code for the Rust side. Source files stay comment-free per dev-rules `sub-skills/hashout-log/SUB-SKILL.md`; everything they would have said lives here. Read this first, then edit code surgically.
 
-Current build version: v2.50.0
-Last updated: 2026-12-26 · v2.50.0, no native change: the version only.
+Current build version: v2.50.1
+Last updated: 2026-12-29 · v2.50.1, no native change: the version only.
 Last updated: 2026-12-25 · v2.49.2: WAV files read from disk and past 4 GB (#wav-files), long sources in pages (#source-pages), what a capture says of itself (#input-says), other threads run while the core works (#detached-core), a render ends when a plug-in stops (#render-stops), mono LV2 effects on both channels (#lv2-twin) and the scan's lines (#scan-lines).
 Last updated: 2026-12-23 · v2.49.1, no native change: the version only.
 Last updated: 2026-12-21 · v2.49.0, no native change: the version only.

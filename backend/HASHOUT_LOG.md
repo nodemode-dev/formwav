@@ -2,8 +2,8 @@
 
 Living log of all comment content, explainers, rationale, TODOs and removed code for the backend. Source files stay comment-free per dev-rules `sub-skills/hashout-log/SUB-SKILL.md`; everything they would have said lives here, indexed. Read this first, then edit code surgically.
 
-Current build version: v2.50.0
-Last updated: 2026-12-26 · v2.50.0: takes from any number of recorders lined up by their sound anywhere in the session, with clock drift measured and corrected, through the shared library formsync (#app-services-sync).
+Current build version: v2.50.1
+Last updated: 2026-12-29 · v2.50.1: on Android the engine answers its own window only, no desktop change (android/HASHOUT_LOG.md). 2026-12-26 · v2.50.0: takes from any number of recorders lined up by their sound anywhere in the session, with clock drift measured and corrected, through the shared library formsync (#app-services-sync).
 Last updated: 2026-12-25 · v2.49.2: files, takes and exports of hours (#long-files, #engine-takes, #long-exports), a session file saved where it was opened (#open-in-place), one autosave for each start of the page (../frontend/HASHOUT_LOG.md#autosave-slots), imports off the event loop (#imports-in-threads), AAF places (#aaf-places), the plug-in scan read line by line (#scan-lines) and the Drive folder (#drive-folder).
 Last updated: 2026-12-23 · v2.49.1, no backend change: the version only (../frontend/HASHOUT_LOG.md#browser-menu and #recording-guard).
 Last updated: 2026-12-21 · v2.49.0: one MCP command (`run mcp`) that also answers while FormWav is closed (#run-mcp), the key file and the cloud sign-ins sealed with AES-GCM, the dock tour's flag in the engine's settings, the window's pipe kept apart from everything the engine loads or starts (#own-stdin), and CI packages from the fastest mirror.

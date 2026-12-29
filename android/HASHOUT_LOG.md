@@ -2,6 +2,14 @@
 
 Newest first. Times are US Eastern.
 
+## 2026-12-29 · 2.50.1, the engine answers its own window only
+
+- Every app on a device can reach 127.0.0.1. `OwnWindowOnly` in `backend/formwav_android.py` wraps the whole app, so whatever is under `/api/` needs the window key, a route added later too. The desktop engine is untouched. `/mcp` keeps its own Allow question for every tool.
+- Sounds, pictures and downloads cannot carry a header. The shell sets the key as a cookie (HttpOnly, SameSite=Strict) before it loads the page, and the check takes it for GET and HEAD only. A change still needs the header.
+- Open: `/api/extensions/files/`, because an extension's frame is sealed, has no origin and gets no cookie, and `/api/cloud/google/callback`, which the browser opens after a sign-in and which checks its own state.
+- The sockets asked for the key already.
+- Run: the engine started through `formwav_android.start` on Linux without the audio core, asked with and without the key, and the built window in Chrome with the cookie. No APK was built and no device was tried.
+
 ## 2026-12-16 17:39 EST · 2.48.1, FFmpeg for Android from 7.1.5-3
 
 - formwav 2.48.0's android extra stopped at step 4 of `setup/build_android` with "formai-binaries has no aarch64-linux-android release of ffmpeg yet": `backend/app/ffmpeg_record.py` named 7.1.5-2, which has no Android build. formai-binaries published 7.1.5-3, which adds `ffmpeg-lgpl-7.1.5-3-aarch64-linux-android.tar.gz` beside the same desktop builds.
