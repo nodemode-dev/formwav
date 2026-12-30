@@ -2,7 +2,7 @@
 
 FormWav is the multitrack audio studio of the Form family: it records, edits, repairs, mixes and exports audio on the person's own machine, with no account and no upload. A vanilla TypeScript and Vite window holds the open session and applies every edit through one pure command reducer. A Python and FastAPI engine on 127.0.0.1 stores media and sessions, runs the offline effects, local models and exports, and serves the MCP server. One Rust audio core (`native/formwav-dsp`) mixes in both places: as WebAssembly in the window and as a Python module in the engine, so what plays is what exports. Plug-ins (CLAP, VST3, LV2, LADSPA, Audio Unit) run in separate helper programs built from `native/`.
 
-**Current version:** v2.48.1 · **Stack:** TypeScript and Vite, Python 3.12 and FastAPI, Rust (cpal, pyo3, wasm32), Tauri 2 · **Platforms:** macOS, Windows, Linux, Android (experimental), web (from source)
+**Current version:** v2.50.1 · **Stack:** TypeScript and Vite, Python 3.12 and FastAPI, Rust (cpal, pyo3, wasm32), Tauri 2 · **Platforms:** macOS, Windows, Linux, Android (experimental), web (from source)
 
 ## Status at a glance
 
