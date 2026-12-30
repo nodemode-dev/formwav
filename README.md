@@ -161,6 +161,21 @@ formwav loads extensions made to the Form Extension Contract: installed through 
 - **Paired devices record, and nothing more:** a phone or computer paired in Settings > Devices on this network opens the recording room, records on its own microphone and sends the take. Everything else (sessions, effects, code, providers and models) is used from the formwav window only.
 - **26 languages:** English by default, with 25 more interface languages.
 
+<!-- formbench:start -->
+## FormBench
+
+<p>
+  <a href="https://formai.tools/benchmarks/formwav/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://formai.tools/benchmarks/formwav/score-dark.svg">
+      <img src="https://formai.tools/benchmarks/formwav/score.svg" alt="FormWav's current FormBench scores: Parity and Beyond" width="720">
+    </picture>
+  </a>
+</p>
+
+How FormWav compares with what it replaces and with its open rivals, check by check: [formai.tools/benchmarks/formwav](https://formai.tools/benchmarks/formwav/). The picture always shows the newest scores.
+<!-- formbench:end -->
+
 ## Download
 
 | Platform | Download | Release |
